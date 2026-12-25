@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Platform, Text, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { access, prepare, signIn } from './account';
-import { find, isList, videoID } from './links';
+import { find, isList, onPhone, videoID } from './links';
 import { Capsule, IconButton, space, type, useEdges, useLook } from './look';
 import { watch } from './player';
 import { Welcome } from './Welcome';
@@ -11,18 +11,19 @@ import { type Channel, add, his, keepChannels, now, turn, useStore } from './sto
 
 const bridge = `window.otium={postMessage:t=>window.ReactNativeWebView.postMessage(t)};\n${script}\n;true;`;
 const isPad = Platform.OS === 'ios' && Platform.isPad;
+const at = isPad ? (link: string) => link : onPhone;
 /** The wide page on an iPad, also where YouTube once took it for a phone. */
-export const home = `https://www.youtube.com/${isPad ? '?app=desktop&persist_app=1' : ''}`;
+export const home = isPad ? 'https://www.youtube.com/?app=desktop&persist_app=1' : 'https://m.youtube.com/';
 /** The browser's own name with ours at the end. */
 const name = `Mozilla/5.0 (${isPad ? 'Macintosh; Intel Mac OS X 10_15_7' : 'iPhone; CPU iPhone OS 18_7 like Mac OS X'}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${Platform.Version} ${isPad ? 'Safari/605.1.15' : 'Mobile/15E148 Safari/604.1'} Otium`;
 export type YouTubeHandle = { show: (link: string) => void; home: () => void };
 type Heard = { link?: string; keep?: string; list?: string; title?: string; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
 
 export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolean; below: number; openMenu: () => void; openAdd: () => void }>(function YouTube({ first, isWide, below, openMenu, openAdd }, ref) {
-  const look = useLook(), edges = useEdges(), store = useStore(), page = useRef<WebView<object>>(null), asked = useRef(0), isThere = useRef(false), waiting = useRef<((list: Awaited<ReturnType<NonNullable<typeof his.read>>>) => void) | null>(null);
-  const [start] = useState(first), [address, setAddress] = useState(first), [canGoBack, setCanGoBack] = useState(false), [failure, setFailure] = useState<string | null>(null), [pageTitle, setPageTitle] = useState(''), [isSent, setSent] = useState(first !== home);
+  const look = useLook(), edges = useEdges(), store = useStore(), page = useRef<WebView<object>>(null), asked = useRef(0), isThere = useRef(false), moved = useRef({ url: '', at: 0 }), waiting = useRef<((list: Awaited<ReturnType<NonNullable<typeof his.read>>>) => void) | null>(null);
+  const [start] = useState(at(first)), [address, setAddress] = useState(first), [canGoBack, setCanGoBack] = useState(false), [failure, setFailure] = useState<string | null>(null), [pageTitle, setPageTitle] = useState(''), [isSent, setSent] = useState(first !== home);
   const run = (script: string) => page.current?.injectJavaScript(`${script};true;`);
-  const go = (to: string) => { setFailure(null); run(`location.href=${JSON.stringify(to)}`); };
+  const go = (to: string) => { setFailure(null); run(`location.href=${JSON.stringify(at(to))}`); };
   useImperativeHandle(ref, () => ({ show: link => { setSent(true); go(link); }, home: () => go(home) }));
 
   const kept = JSON.stringify(store.items.filter(one => one.state === 'ready' && one.link).map(one => videoID(one.link!)));
@@ -69,6 +70,8 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
     if (!isTopFrame) return true;
     const link = /^https?:\/\/([\w-]+\.)?(youtube\.com|youtu\.be)\//.test(url) ? find(url)[0] : undefined;
     if (link && !isList(link)) { watch(link); return false; }
+    // Right back again means that YouTube insists: then it may.
+    if (at(url) !== url && !(moved.current.url === url && Date.now() - moved.current.at < 3000)) { moved.current = { url, at: Date.now() }; go(url); return false; }
     const host = url.match(/^https?:\/\/([^/?#]+)/)?.[1] ?? '';
     // YouTube's own buttons for signing in lead to the same place as ours.
     if (host === 'accounts.google.com') { if (!now().isIn) void signIn(); return false; }

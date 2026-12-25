@@ -3,6 +3,9 @@ export function find(text: string): string[] {
   return [...new Set(text.split(/[\s<>"'()[\],]+/).map(clean).filter(link => link !== null))];
 }
 
+/** On an iPhone, iOS opens the YouTube app when a page leads to YouTube's other address. So Otium keeps to the phone's one. */
+export const onPhone = (link: string) => link.replace(/^https?:\/\/(www\.)?youtube\.com(?=[/?#]|$)/i, 'https://m.youtube.com');
+
 export const isList = (link: string) => !link.includes('/watch?');
 export const videoID = (link: string) => link.match(/[?&]v=([\w-]{11})/)?.[1];
 
