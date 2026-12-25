@@ -27,7 +27,6 @@
           <Button x:Name="DislikeButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Dislike" AutomationProperties.Name="Dislike" Click="Dislike"><o:Icon x:Name="DislikeIcon" Is="liked" Size="22" RenderTransformOrigin="0.5,0.5"><o:Icon.RenderTransform><RotateTransform Angle="180"/></o:Icon.RenderTransform></o:Icon></Button>
           <Button x:Name="MarkButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Add to a YouTube playlist" AutomationProperties.Name="Add to a YouTube playlist" Click="AskMarks"><o:Icon Is="bookmark" Size="22"/></Button>
           <Button x:Name="ShareButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Share" AutomationProperties.Name="Share" Click="Share"><o:Icon Is="share" Size="22"/></Button>
-          <Button x:Name="GeminiButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Ask Gemini about this video" AutomationProperties.Name="Ask Gemini about this video" Click="AskGemini"><o:Icon Is="gemini" Size="22"/></Button>
           </StackPanel>
         </DockPanel>
         <DockPanel x:Name="TimeRow" Height="44">

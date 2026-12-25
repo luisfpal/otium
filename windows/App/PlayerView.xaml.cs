@@ -332,15 +332,6 @@ public partial class PlayerView : UserControl
     private void Dislike(object sender, RoutedEventArgs e) => Think(DislikeButton, () => YouTube!.Rate("DISLIKE"));
     private void Follow(object sender, RoutedEventArgs e) => Think(FollowButton, () => YouTube!.Follow());
 
-    /// <summary>Gemini's page opens, and the link waits to be pasted: it takes none from outside.</summary>
-    private void AskGemini(object sender, RoutedEventArgs e)
-    {
-        if (player.Now?.Link is not { } link) return;
-        try { Clipboard.SetText(link); } catch (System.Runtime.InteropServices.COMException) { Say("Another program holds the clipboard. Try again."); return; }
-        Say("The link is copied. Paste it in Gemini and ask.");
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://gemini.google.com/app") { UseShellExecute = true });
-    }
-
     private void Share(object sender, RoutedEventArgs e) { if (player.Now is { Link: { } link } now) Sharing.Link(Window.GetWindow(this)!, link, now.Title, Say); }
 
     private void AskSave(object sender, RoutedEventArgs e)

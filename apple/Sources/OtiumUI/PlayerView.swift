@@ -19,7 +19,6 @@ struct PlayerView: View {
     @State private var pulled: CGFloat = 0
     @State private var isTurned = false
     @FocusState private var hasKeys: Bool
-    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private var isVideo: Bool { player.now?.kind == .video }
@@ -306,22 +305,9 @@ struct PlayerView: View {
                 ShareLink(item: link) { Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityLabel("Share").help("Share")
                     .simultaneousGesture(TapGesture().onEnded(read))
-                IconButton(name: "Ask Gemini about this video", symbol: "sparkle") { askGemini(link) }
             }
             .frame(maxWidth: wide ? nil : .infinity)
         }
-    }
-
-    /// Gemini's page opens, and the link waits to be pasted: it takes none from outside.
-    private func askGemini(_ link: URL) {
-        #if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(link.absoluteString, forType: .string)
-        #else
-        UIPasteboard.general.url = link
-        #endif
-        player.store.say("The link is copied. Paste it in Gemini and ask.")
-        openURL(URL(string: "https://gemini.google.com/app")!)
     }
 
     private var sleepChip: some View {

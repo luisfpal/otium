@@ -292,7 +292,6 @@ private fun Thoughts(youTube: YouTube, store: Store, link: String, title: String
     Box(Modifier.rotate(180f)) { RoundButton(if (like == "DISLIKE") R.drawable.ic_liked_on else R.drawable.ic_liked, if (like == "DISLIKE") "Take the dislike back" else "Dislike", if (like == "DISLIKE") lit else Color.White) { rate("DISLIKE") } }
     RoundButton(R.drawable.ic_bookmark, "Add to a YouTube playlist") { touch(); youTube.mark(link, title) }
     RoundButton(R.drawable.ic_share, "Share") { store.share(link) }
-    RoundButton(R.drawable.ic_gemini, "Ask Gemini about this video") { store.askGemini(link) }
 }
 
 @Composable

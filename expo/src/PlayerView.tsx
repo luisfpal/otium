@@ -1,10 +1,9 @@
 import Slider from '@react-native-community/slider';
-import * as Clipboard from 'expo-clipboard';
 import * as Screen from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { type SubtitleTrack, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { formats } from './engine';
@@ -155,18 +154,8 @@ function Thoughts({ isWide, touch }: { isWide: boolean; touch: () => void }) {
       <IconButton name={like === 'DISLIKE' ? 'Take the dislike back' : 'Dislike'} icon={like === 'DISLIKE' ? 'hand.thumbsdown.fill' : 'hand.thumbsdown'} color={like === 'DISLIKE' ? film.accent : film.ink} onPress={think('DISLIKE')} />
       <IconButton name="Add to a YouTube playlist" icon="bookmark" color={film.ink} onPress={() => { touch(); mark(link, now.title); }} />
       <IconButton name="Share" icon="square.and.arrow.up" color={film.ink} onPress={() => void Share.share({ url: link })} />
-      <IconButton name="Ask Gemini about this video" icon="sparkle" color={film.ink} onPress={() => void askGemini(link)} />
     </View>
   );
-}
-
-let wasTold = false;
-/** Gemini takes no link from outside, so it waits to be pasted. He is told once. */
-async function askGemini(link: string) {
-  await Clipboard.setStringAsync(link);
-  const open = () => void Linking.openURL('https://gemini.google.com/app');
-  if (wasTold) return open();
-  Alert.alert('The link is copied', 'Paste it in Gemini and ask about the video.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Open Gemini', onPress: () => { wasTold = true; open(); } }]);
 }
 
 /** Subtitles, once the video says which it has. */
