@@ -55,14 +55,17 @@ fun MarkSheet(youTube: YouTube) {
                 if (now.problem == null) CircularProgressIndicator(Modifier.size(28.dp), colors.primary, Look.ring)
                 else Capsule(colors.surfaceContainer, youTube::askLists, height = Look.touch) { Text("Try again", Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onSurface) }
             }
-            else -> LazyColumn(Modifier.navigationBarsPadding()) {
+            else -> Column(Modifier.navigationBarsPadding()) { LazyColumn(Modifier.weight(1f, fill = false)) {
                 items(lists, key = { it.id }) { one ->
                     MarkRow(one.title, when (one.id) { "LL" -> R.drawable.ic_liked; "WL" -> R.drawable.ic_later; else -> R.drawable.ic_playlist }, Modifier.toggleable(one.on, role = Role.Checkbox) { youTube.put(one) }) {
                         if (one.on) Icon(painterResource(R.drawable.ic_done), null, tint = colors.primary)
                     }
                 }
-                item(key = "new") {
-                    MarkRow("New playlist", R.drawable.ic_add, Modifier.clickable(enabled = !now.isMaking, role = Role.Button) { naming = true }) { if (now.isMaking) CircularProgressIndicator(Modifier.size(22.dp), colors.primary, Look.ring) }
+            }
+                // Always in reach, however many lists he has.
+                Capsule(colors.surfaceContainer, { if (!now.isMaking) naming = true }, Modifier.fillMaxWidth().padding(horizontal = Look.edge, vertical = Look.gap)) {
+                    if (now.isMaking) CircularProgressIndicator(Modifier.size(22.dp), colors.primary, Look.ring) else Icon(painterResource(R.drawable.ic_add), null, tint = colors.onSurface)
+                    Text("New playlist", style = Look.action, color = colors.onSurface)
                 }
             }
         }

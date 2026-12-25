@@ -48,8 +48,10 @@ struct MarkView: View {
                             row(one.title, one.id == "LL" ? "hand.thumbsup" : one.id == "WL" ? "clock" : "music.note.list", isOn: one.isOn) { youTube.put(one) }
                                 .accessibilityAddTraits(one.isOn ? .isSelected : [])
                         }
-                        row(now.isMaking ? "Making it…" : "New Playlist", "plus", isOn: false) { name = ""; isNaming = true }.disabled(now.isMaking)
                     }
+                    // Always in reach, however many lists he has.
+                    Button { name = ""; isNaming = true } label: { Label(now.isMaking ? "Making it…" : "New Playlist", systemImage: "plus").frame(maxWidth: .infinity) }
+                        .buttonStyle(.glass).controlSize(.large).tint(Look.ink).disabled(now.isMaking).padding(.horizontal, 20).padding(.vertical, Look.gap)
                 } else {
                     Group { if now.problem == nil { ProgressView() } else { Button("Try Again") { youTube.askLists() }.buttonStyle(.glass) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
