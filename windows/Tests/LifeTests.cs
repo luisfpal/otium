@@ -269,6 +269,25 @@ public class LifeTests
         Assert.Equal(items[0].Id, player.Now!.Id);
     });
 
+    [Fact] public void TheSleepTimerWinsOverRepeat() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var player = desk.Player(store);
+        player.PlayAll(await desk.Files(store, "rain.mp3"));
+        while (player.Queue.Repeat != Repeat.One) player.TurnRepeat();
+        desk.Backend.Say(new Report.Playing(true));
+        player.SleepAfter(1);
+        desk.Clock = desk.Clock.AddSeconds(61);
+        desk.Backend.Say(new Report.Time(61));
+        // The round ended at the very moment it was stopped, and says so late.
+        desk.Backend.Say(new Report.Ended());
+        Assert.DoesNotContain("play", desk.Backend.Did.Skip(desk.Backend.Did.IndexOf("pause")));
+        player.Play();
+        desk.Backend.Say(new Report.Ended());
+        Assert.Equal("play", desk.Backend.Did[^1]);
+    });
+
     [Fact] public void AFileThatIsGoneSaysSo() => Loop.Run(async () =>
     {
         using var desk = new Desk();

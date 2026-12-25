@@ -35,6 +35,13 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(20) };
     private readonly Source source = JsonSerializer.Deserialize<Source>(File.ReadAllText(Path.Combine(shared, "updates.json")), Shared.Json)!;
 
+    /// <summary>2.2 and not 2.2.0, as everywhere else.</summary>
+    public string Installed { get; } = installed.EndsWith(".0") && installed.Count(one => one == '.') == 2 ? installed[..^2] : installed;
+    /// <summary>The newer version that is here and not in place yet.</summary>
+    public string? Ready { get; private set; }
+    private string looked = "Looking for a newer version…";
+    public string Says => Ready is null ? looked : $"Version {Ready} is here. Click to restart";
+
     /// <summary>The setup file of the version that waits.</summary>
     public string? Setup { get; private set; }
     public event Action? Changed;
@@ -43,11 +50,19 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     {
         while (true)
         {
-            // Offline, or nothing published yet: the version in place stays, and the next look comes.
-            try { await Look(); }
-            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or JsonException or CryptographicException or FormatException or UnauthorizedAccessException) { Trace.WriteLine(error); }
+            await TryLook();
             await Task.Delay(TimeSpan.FromHours(6));
         }
+    }
+
+    /// <summary>Offline, or nothing published yet: the version in place stays, and the next look comes.</summary>
+    public async Task TryLook()
+    {
+        looked = "Looking for a newer version…";
+        Changed?.Invoke();
+        try { await Look(); looked = "This is the newest version"; }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or JsonException or CryptographicException or FormatException or UnauthorizedAccessException) { Trace.WriteLine(error); looked = "Could not look for a newer version"; }
+        Changed?.Invoke();
     }
 
     public async Task Look()
@@ -65,8 +80,7 @@ public sealed class AppUpdate(string shared, string installed, string folder)
             if (Sum(coming) != file.Sha256) throw new InvalidDataException($"{file.Name} {release.Version} has the wrong checksum");
             File.Move(coming, ready);
         }
-        Setup = ready;
-        Changed?.Invoke();
+        (Setup, Ready) = (ready, release.Version);
     }
 
     private void Clean() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }

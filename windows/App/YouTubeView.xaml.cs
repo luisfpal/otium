@@ -18,7 +18,10 @@ public partial class YouTubeView : UserControl
     private const string First = "https://www.youtube.com/";
     private const string Runtime = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 
-    private sealed record Tap(string? Link, string? Keep, string? List, string? Title, Tap[]? Items, Channel[]? Channels, bool Stale);
+    /// <summary>One of his playlists on YouTube, and whether the video is in it.</summary>
+    private sealed record HisList(string Id, string Title, bool On);
+    private sealed record Marks(string Id, HisList[]? Lists, string? Problem);
+    private sealed record Tap(string? Link, string? Keep, string? List, string? Mark, Marks? Marks, string? Title, Tap[]? Items, Channel[]? Channels, bool Stale);
 
     private readonly string folder, script;
     private WebView2? page;
@@ -36,6 +39,8 @@ public partial class YouTubeView : UserControl
     public event Action<string, string?>? VideoChosen, Kept;
     public event Action<string, string?>? ListChosen;
     public event Action? SaveAsked, AccountChanged;
+    /// <summary>One sentence for the top of the window.</summary>
+    public event Action<string>? Said;
 
     public YouTubeView(string folder, string script)
     {
@@ -144,6 +149,7 @@ public partial class YouTubeView : UserControl
         var core = page!.CoreWebView2;
         await core.ExecuteScriptAsync($"window.otiumPage?.pass({JsonSerializer.Serialize(pass)})");
         if (reading is not null) await core.ExecuteScriptAsync("void window.otiumPage.read()");
+        if (pass is not null && marking is { Lists: null }) AskLists();
         if (!IsSignedIn)
         {
             channelsAsked = default;
@@ -164,11 +170,83 @@ public partial class YouTubeView : UserControl
         if (Clean(tap.Link) is { } link) VideoChosen?.Invoke(link, title);
         if (Clean(tap.Keep) is { } keep) Kept?.Invoke(keep, title);
         if (Clean(tap.List) is { } list) ListChosen?.Invoke(list, title);
+        if (Clean(tap.Mark) is { } marked) { var menu = MarkMenu(marked, title); menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true; }
+        if (tap.Marks is { } marks) HearMarks(marks);
         // Nothing found means that YouTube changed its page sooner than that he left every channel.
         if (tap.Channels?.Select(one => Clean(one.Link) is { } whole ? one with { Link = whole } : null).OfType<Channel>().ToArray() is { Length: > 0 } found) Keep(found);
         if (tap.Items is null) return;
         var entries = tap.Items.Select(item => Clean(item.Link) is { } one ? new Entry(one, item.Title, null, null) : null).OfType<Entry>().ToList();
         reading?.TrySetResult(entries.Count == 0 ? null : new(title, entries));
+    }
+
+    // His playlists on YouTube
+
+    /// <summary>The video he is putting in his playlists, and the menu for that. The lists come from YouTube.</summary>
+    private sealed class Marking(string id, ContextMenu menu) { public string Id => id; public ContextMenu Menu => menu; public HisList[]? Lists; public string? Problem, Made; }
+    private Marking? marking;
+
+    /// <summary>Likes a video and puts it in his playlists. The menu fills as YouTube answers.</summary>
+    public ContextMenu MarkMenu(string link, string? title)
+    {
+        marking = new(Links.VideoId(link)!, Look.Menu());
+        if (IsSignedIn) AskLists();
+        ShowMarks();
+        return marking.Menu;
+    }
+
+    private async void AskLists()
+    {
+        if (marking is not { } now) return;
+        // Without a page yet, the first one asks again as it arrives.
+        if (page?.CoreWebView2 is null) await Start(); else Tell($"window.otiumPage?.marks({JsonSerializer.Serialize(now.Id)})");
+    }
+
+    private void Tell(string script) => _ = page?.CoreWebView2?.ExecuteScriptAsync("void " + script);
+
+    private void ShowMarks()
+    {
+        if (marking is not { } now) return;
+        var rows = now.Menu.Items;
+        rows.Clear();
+        rows.Add(Look.Heading("Add to a playlist"));
+        if (!IsSignedIn) { rows.Add(Look.Do("Sign in to YouTube", SignIn, icon: "person")); return; }
+        if (now.Problem is not null) rows.Add(Look.Heading(now.Problem));
+        if (now.Lists is null) { rows.Add(now.Problem is null ? Look.Heading("Looking…") : Look.Do("Try again", () => { now.Problem = null; AskLists(); })); return; }
+        foreach (var one in now.Lists)
+        {
+            var row = Look.Do(one.Title, () => Put(one), one.On);
+            row.StaysOpenOnClick = true;
+            rows.Add(row);
+        }
+        rows.Add(Look.Do("New playlist", Make, icon: "add"));
+    }
+
+    /// <summary>Shown at once. YouTube says so if it did not take it, and then the truth is asked for.</summary>
+    private void Put(HisList one)
+    {
+        if (marking is not { Lists: { } lists } now) return;
+        now.Problem = null;
+        now.Lists = [.. lists.Select(other => other.Id == one.Id ? other with { On = !one.On } : other)];
+        Tell($"window.otiumPage?.put({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(one.Id)},{(one.On ? "false" : "true")})");
+        ShowMarks();
+    }
+
+    private void Make()
+    {
+        if (marking is not { } now || NameWindow.Ask(Window.GetWindow(this)!, "New playlist", "", "Create") is not { } name) return;
+        now.Made = name.Trim();
+        Tell($"window.otiumPage?.make({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(now.Made)})");
+    }
+
+    private void HearMarks(Marks marks)
+    {
+        if (marking is not { } now || now.Id != marks.Id) return;
+        // The menu is gone by the time a new list is there.
+        if (now.Made is { } made) { Said?.Invoke(marks.Lists is null ? marks.Problem ?? "YouTube did not answer." : $"Added to {made}"); now.Made = null; }
+        else if (marks.Lists is null && !now.Menu.IsOpen) Said?.Invoke(marks.Problem ?? "YouTube did not answer.");
+        if (marks.Lists is not null) now.Lists = marks.Lists;
+        else { now.Problem = marks.Problem ?? "YouTube did not answer."; if (now.Lists is not null) AskLists(); }
+        ShowMarks();
     }
 
     /// <summary>Opens a playlist that only he can see and reads it from the page, down to its end.</summary>

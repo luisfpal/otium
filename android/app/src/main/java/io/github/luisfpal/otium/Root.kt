@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Unit, onSave: () -> Unit) {
     val store = app.store
     val player = app.player
-    if (floating && player.now != null) return PlayerScreen(player, true, float)
+    if (floating && player.now != null) return PlayerScreen(player, true, float) { _, _ -> }
     var onYouTube by rememberSaveable { mutableStateOf(false) }
     var list by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(player) { player.onPage = { onYouTube = true; app.youTube.watch(it) } }
@@ -71,7 +71,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Uni
 
     // From the very edge the finger means Back, so only the button opens it.
     CompositionLocalProvider(LocalContentColor provides colors.onBackground) { ModalNavigationDrawer(
-        { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
+        { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, app.update, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
     ) { Box(Modifier.fillMaxSize().background(colors.background)) {
         // Under the open player nothing is there for a screen reader either.
         Column(Modifier.fillMaxSize().then(if (player.isOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
@@ -92,10 +92,11 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Uni
             }
         }
         AnimatedVisibility(player.isOpen && player.now != null, enter = slideInVertically(spring(stiffness = 400f)) { it }, exit = slideOutVertically(spring(stiffness = 400f)) { it }) {
-            PlayerScreen(player, false, float)
+            PlayerScreen(player, false, float, app.youTube::mark)
         }
         Notice(store.notice, Modifier.align(Alignment.TopCenter))
     } } }
+    MarkSheet(app.youTube)
     if (app.isAdding) AddSheet(store, { app.isAdding = false; store.forgetReadings() }, onPaste, onSave)
 }
 

@@ -252,7 +252,7 @@ public partial class PlayerView : UserControl
     public void ShowSaving()
     {
         var link = player.Now is { Id: null, Link: { } one } && !player.IsLive ? one : null;
-        ShareButton.Visibility = player.Now?.Link is null ? Visibility.Collapsed : Visibility.Visible;
+        MarkButton.Visibility = ShareButton.Visibility = player.Now?.Link is null ? Visibility.Collapsed : Visibility.Visible;
         SaveButton.Visibility = link is null ? Visibility.Collapsed : Visibility.Visible;
         var saving = player.Store.Library.FirstOrDefault(item => item.Link == link);
         var isBusy = saving?.IsUnfinished == true;
@@ -269,6 +269,11 @@ public partial class PlayerView : UserControl
         menu.Closed += (_, _) => { isReading = false; Touch(); };
         Look.Open(menu, under);
     }
+
+    /// <summary>The menu that puts a video in his playlists on YouTube.</summary>
+    public Func<string, string?, ContextMenu>? MarkMenu;
+
+    private void AskMarks(object sender, RoutedEventArgs e) { if (player.Now is { Link: { } link } now && MarkMenu is not null) Ask(MarkMenu(link, now.Title), MarkButton); }
 
     private void AskWords(object sender, RoutedEventArgs e)
     {

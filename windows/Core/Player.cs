@@ -195,6 +195,7 @@ public sealed class Player
     private void Open(string where, double at)
     {
         (address, Time, IsWaiting) = (where, at, true);
+        stopped = default;
         backend.Open(where, at, Speed, Quality);
         backend.SetVolume(Volume);
         Changed?.Invoke();
@@ -236,10 +237,14 @@ public sealed class Player
         Changed?.Invoke();
     }
 
+    private DateTime stopped;
+
     private void Finished()
     {
         Time = 0;
         KeepPlace();
+        // The end can be reported just after he, or the sleep timer, stopped it.
+        if (clock() - stopped < TimeSpan.FromSeconds(1)) { Rest(); return; }
         if (Sleep is { At: null }) { Sleep = null; Rest(); return; }
         if (Queue.Repeat == Repeat.One || (Queue.Items.Count <= 1 && Queue.Repeat == Repeat.All)) { backend.Seek(0); backend.Play(); return; }
         if (Queue.Next(auto: true) is { } next) PlayQueued(next); else Rest();
@@ -262,11 +267,13 @@ public sealed class Player
         if (Failure is not null && Now is { Id: null, Link: { } link, Title: var title }) { _ = Watch(link, title); return; }
         if (Now is null) return;
         if (Length > Long && Time > 3) Seek(Time - 2);
+        stopped = default;
         backend.Play();
     }
 
     public void Pause()
     {
+        stopped = clock();
         backend.Pause();
         KeepPlace();
     }

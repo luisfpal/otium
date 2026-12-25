@@ -31,7 +31,8 @@ public partial class MainWindow : Window
         LibraryPlace.Content = Look.Labelled("library", "Library");
         YouTubePlace.Content = Look.Labelled("youtube", "YouTube");
         library = new(store, player, covers);
-        youTube.Visibility = Visibility.Collapsed;
+        // Hidden and not collapsed: a page can only be made where there is room for it.
+        youTube.Visibility = Visibility.Hidden;
         PlaceRoom.Children.Add(library);
         PlaceRoom.Children.Add(youTube);
         screen = new(player, frames, covers) { Visibility = Visibility.Collapsed };
@@ -64,7 +65,10 @@ public partial class MainWindow : Window
         DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.UnicodeText) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         Drop += Dropped;
         NewVersion.Content = Look.Labelled("save", "Restart to update");
-        update.Changed += () => NewVersion.Visibility = Visibility.Visible;
+        update.Changed += ShowVersion;
+        ShowVersion();
+        youTube.Said += Say;
+        screen.MarkMenu = youTube.MarkMenu;
         ShowStore();
         ShowPlaying();
         ShowHis();
@@ -91,6 +95,15 @@ public partial class MainWindow : Window
         }
         else if (e.Data.GetData(DataFormats.UnicodeText) is string text) { OpenSaving(); _ = store.Add(text); }
     }
+
+    /// <summary>Which Otium this is, and whether there is a newer one.</summary>
+    private void ShowVersion()
+    {
+        NewVersion.Visibility = update.Ready is null ? Visibility.Collapsed : Visibility.Visible;
+        (VersionText.Text, VersionSays.Text) = ($"Otium {update.Installed}", update.Says);
+    }
+
+    private void AskVersion(object sender, RoutedEventArgs e) { if (update.Ready is null) _ = update.TryLook(); else Restart(sender, e); }
 
     private void Restart(object sender, RoutedEventArgs e) { OpensAgain = true; Close(); }
 
@@ -155,7 +168,7 @@ public partial class MainWindow : Window
     private void Go(string? list)
     {
         this.list = list;
-        (library.Visibility, youTube.Visibility) = (Visibility.Visible, Visibility.Collapsed);
+        (library.Visibility, youTube.Visibility) = (Visibility.Visible, Visibility.Hidden);
         library.Open(list);
     }
 

@@ -7,6 +7,7 @@ import { signIn, signOut } from './account';
 import { Icon, Tap, space, type, useEdges, useLook } from './look';
 import { type Playlist, useStore } from './store';
 import type { YouTubeHandle } from './YouTube';
+import { useVersion, version } from './version';
 
 const places: [string, SFSymbol, string][] = [
   ['Subscriptions', 'rectangle.stack.person.crop', 'feed/subscriptions'], ['Playlists', 'list.and.film', 'feed/playlists'], ['Watch later', 'clock', 'playlist?list=WL'],
@@ -40,7 +41,18 @@ export function YouTubeMenu({ page, onChoose, hasHome }: { page: RefObject<YouTu
           <View style={{ height: space.gap }} /><Line name="Sign out" icon={symbol('rectangle.portrait.and.arrow.right')} onPress={go(() => { signOut(); page.current?.home(); })} />
         </>
       ) : <Line name="Sign in to YouTube" icon={symbol('person.crop.circle')} onPress={go(() => { page.current?.home(); void signIn(); })} />}
+      <VersionLine />
     </>
+  );
+}
+
+/** Which Otium this is, and whether there is a newer one. A tap looks again. */
+function VersionLine() {
+  const colors = useLook(), { says, look } = useVersion();
+  return (
+    <Tap label={`${version}. ${says}`} onPress={look} style={{ marginTop: 16, paddingHorizontal: 12, paddingVertical: 8, gap: 2 }}>
+      <Text style={[type.detail, { color: colors.ink }]}>{version}</Text><Text style={[type.detail, { color: colors.muted }]}>{says}</Text>
+    </Tap>
   );
 }
 

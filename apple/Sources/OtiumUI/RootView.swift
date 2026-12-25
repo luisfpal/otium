@@ -51,7 +51,7 @@ public struct RootView: View {
             // It stays under the edge while something plays, so the picture never has to find a new home.
             if player.now != nil {
                 GeometryReader { box in
-                    PlayerView(player: player).offset(y: player.isOpen ? 0 : box.size.height + 200)
+                    PlayerView(player: player, mark: youTube.mark).offset(y: player.isOpen ? 0 : box.size.height + 200)
                 }
                 .allowsHitTesting(player.isOpen)
                 .accessibilityHidden(!player.isOpen)
@@ -62,6 +62,7 @@ public struct RootView: View {
         .background(WindowBar(isHidden: player.isOpen && player.now != nil))
         #endif
         .overlay(alignment: .top) { Notice(text: store.notice) }
+        .sheet(item: Bindable(youTube).marking) { _ in MarkView(youTube: youTube) }
         .animation(Look.spring, value: player.isOpen)
         .tint(Look.accent)
         .onAppear {
@@ -100,6 +101,9 @@ public struct RootView: View {
                 if let updater, updater.ready != nil { NewVersion(updater: updater) }
                 #endif
                 YouTubeMenu(youTube: youTube, covers: store.covers, hasHome: false) { place = .youTube }
+                #if os(macOS)
+                if let updater { VersionLine(updater: updater) }
+                #endif
             }
             .id(menuVersion)
         }
@@ -157,6 +161,24 @@ private struct NewVersion: View {
         .foregroundStyle(Look.ink)
         .padding(.top, Look.gap)
         .help("Version \(updater.ready ?? "") is here. It also comes by itself the next time you quit.")
+    }
+}
+
+/// Which Otium this is, and whether there is a newer one. A click looks at once.
+private struct VersionLine: View {
+    let updater: Updater
+
+    var body: some View {
+        Button { if updater.ready == nil { Task { await updater.look() } } else { updater.restart() } } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Otium \(updater.version)").foregroundStyle(Look.ink)
+                Text(updater.says).foregroundStyle(Look.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(Look.detail).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, Look.edge)
+        .help(updater.ready == nil ? "Look for a newer version" : "Restart to update")
     }
 }
 

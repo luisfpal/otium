@@ -69,7 +69,7 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
 
     private val source = Shared.json.decodeFromString<Source>(context.assets.open("updates.json").bufferedReader().use { it.readText() })
     private val folder = File(context.filesDir, "update")
-    private val installed get() = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    val installed get() = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     private var file: File? = null
     private var isInFront = false
     private var asksAlways = false
@@ -78,18 +78,37 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
     var needsHim by mutableStateOf(false)
         private set
 
+    /** The newer version that is here and not in place yet. */
+    var ready by mutableStateOf<String?>(null)
+        private set
+    private var looked by mutableStateOf<Looked?>(null)
+    private enum class Looked(val says: String) { Looking("Looking for a newer version…"), Newest("This is the newest version"), Failed("Could not look for a newer version. Tap to try again") }
+
+    val says get() = ready?.let { "Version $it is here. Tap to install it" } ?: looked?.says ?: Looked.Looking.says
+    val next get() = if (ready != null) "Install it" else "Look for a newer version"
+
+    fun tapped() { if (ready != null) install() else if (looked != Looked.Looking) scope.launch { find() } }
+
     fun start() = scope.launch {
         while (true) {
-            try {
-                file = withContext(Dispatchers.IO) { fetch() }
-            } catch (_: IOException) { // Offline, or nothing published yet: the next look comes.
-            } catch (_: GeneralSecurityException) {
-            } catch (_: SerializationException) {
-            } catch (_: IllegalArgumentException) {
-            }
+            find()
             settle()
             delay(6.hours)
         }
+    }
+
+    private suspend fun find() {
+        looked = Looked.Looking
+        try {
+            file = withContext(Dispatchers.IO) { fetch() }
+            ready = file?.nameWithoutExtension
+            looked = Looked.Newest
+        } catch (_: IOException) { looked = Looked.Failed // Offline, or nothing published yet: the next look comes.
+        } catch (_: GeneralSecurityException) { looked = Looked.Failed
+        } catch (_: SerializationException) { looked = Looked.Failed
+        } catch (_: IllegalArgumentException) { looked = Looked.Failed
+        }
+        look()
     }
 
     private fun fetch(): File? {

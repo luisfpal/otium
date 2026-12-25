@@ -5,6 +5,7 @@ import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { access, prepare, signIn } from './account';
 import { find, isList, onPhone, videoID } from './links';
 import { Capsule, IconButton, space, type, useEdges, useLook } from './look';
+import { type Mark, arrived as marksArrived, heard, mark as markVideo, page as marksPage } from './marks';
 import { watch } from './player';
 import { Welcome } from './Welcome';
 import { type Channel, add, his, keepChannels, now, turn, useStore } from './store';
@@ -17,7 +18,7 @@ export const home = isPad ? 'https://www.youtube.com/?app=desktop&persist_app=1'
 /** The browser's own name with ours at the end. */
 const name = `Mozilla/5.0 (${isPad ? 'Macintosh; Intel Mac OS X 10_15_7' : 'iPhone; CPU iPhone OS 18_7 like Mac OS X'}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${Platform.Version} ${isPad ? 'Safari/605.1.15' : 'Mobile/15E148 Safari/604.1'} Otium`;
 export type YouTubeHandle = { show: (link: string) => void; home: () => void };
-type Heard = { link?: string; keep?: string; list?: string; title?: string; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
+type Heard = { mark?: string; marks?: { id: string; lists?: Mark[]; problem?: string }; link?: string; keep?: string; list?: string; title?: string; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
 
 export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolean; below: number; openMenu: () => void; openAdd: () => void }>(function YouTube({ first, isWide, below, openMenu, openAdd }, ref) {
   const look = useLook(), edges = useEdges(), store = useStore(), page = useRef<WebView<object>>(null), asked = useRef(0), isThere = useRef(false), moved = useRef({ url: '', at: 0 }), waiting = useRef<((list: Awaited<ReturnType<NonNullable<typeof his.read>>>) => void) | null>(null);
@@ -39,6 +40,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
     if (!pass && now().isIn) return;
     if (isStale) { if (!pass) return; asked.current = 0; }
     run(`window.otiumPage?.pass(${JSON.stringify(pass)})`);
+    if (pass && isThere.current) { marksPage.run = run; marksArrived(); }
     if (pass && isThere.current && Date.now() - asked.current > 3_600_000) { asked.current = Date.now(); run('void window.otiumPage?.channels()'); }
   };
   useEffect(() => {
@@ -48,7 +50,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
       waiting.current = list => { clearTimeout(late); waiting.current = null; done(list); };
       run(`void window.otiumPage?.read(${JSON.stringify(link.match(/[?&]list=([\w-]+)/)?.[1])})`);
     });
-    return () => { his.read = undefined; };
+    return () => { his.read = undefined; marksPage.run = undefined; };
   }, []);
   useEffect(() => { if (!store.isIn) { asked.current = 0; prepare(); } void introduce(); }, [store.isIn]);
 
@@ -58,6 +60,8 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
     const link = clean(said.link), keep = clean(said.keep), list = clean(said.list);
     if (link) watch(link, title);
     if (keep) turn(keep, title);
+    const marked = clean(said.mark); if (marked) markVideo(marked, title);
+    if (said.marks) heard(said.marks);
     if (list) { add(list, title); openAdd(); }
     if (said.channels?.length) keepChannels(said.channels);
     if (said.stale) void introduce(true);

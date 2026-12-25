@@ -9,6 +9,7 @@
     .otium-save:active svg{transform:scale(.9)}.otium-save:focus-visible svg{outline:2px solid #e5a076}
     .otium-save.on svg{background:#e5a076;stroke:#2a1408}.otium-save path+path{display:none}.otium-save.on path{display:none}.otium-save.on path+path{display:inline}
     .otium-save.busy path{display:none!important}.otium-save.busy::after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid rgb(0 0 0/.18);border-top-color:#111;animation:otium-turn .8s linear infinite}@keyframes otium-turn{to{transform:rotate(1turn)}}
+    .otium-mark{left:auto;right:0}.otium-mark[hidden]{display:none}.otium-mark path+path{display:inline}html:not([otium-in]) .otium-mark{display:none}
     html[otium-in] :is(a[href*="ServiceLogin"],.mobile-topbar-header-content>:is(button,.search-bar)~button,ytd-topbar-menu-button-renderer,#guide-button,ytd-guide-renderer,ytd-background-promo-renderer,ytm-sign-in-promo-with-background-renderer,ytd-channel-renderer #buttons,ytm-subscribe-button-renderer,ytd-subscribe-button-renderer,ytd-grid-channel-renderer #subscribe,ytm-slim-video-action-bar-renderer,ytd-watch-metadata #actions,ytd-comment-action-buttons-renderer,ytm-comment-action-buttons-renderer,ytd-playlist-header-renderer ytd-toggle-button-renderer,yt-page-header-view-model yt-flexible-actions-view-model>:not(.otium-follow)),
     html[otium-in] :is(ytd-menu-renderer,ytm-menu-renderer,ytm-bottom-sheet-renderer,yt-lockup-metadata-view-model button-view-model):not(#otium-mine *),
     html[otium-in] :is(tp-yt-iron-dropdown,tp-yt-paper-dialog,.dialog-container,bottom-sheet-container):has(a[href*="ServiceLogin"]){display:none!important}
@@ -61,25 +62,27 @@
   const title = a => { const box = a.closest(card) || a; return (box.querySelector('#video-title,h3,.media-item-headline,.compact-media-item-headline')?.textContent || a.title || '').trim(); };
   const pageName = () => document.title.replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '');
 
-  // One button on every picture: into the basket, or out of it. On a playlist it takes the whole list.
+  // Two buttons on every picture. Left: into the basket, or out of it; on a playlist it takes the whole list. Right: into his playlists on YouTube.
   let kept = new Set(), busy = new Set();
-  const button = () => {
+  const button = (kind, lines) => {
     const b = document.createElement('button'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    b.className = 'otium-save'; b.type = 'button'; svg.setAttribute('viewBox', '0 0 24 24');
-    for (const d of ['M12 4v11m-5-5 5 5 5-5M5 20h14', 'm5 12.5 4.5 4.5L19 7.5']) { const p = document.createElementNS(svg.namespaceURI, 'path'); p.setAttribute('d', d); svg.append(p); }
+    b.className = kind; b.type = 'button'; svg.setAttribute('viewBox', '0 0 24 24');
+    for (const d of lines) { const p = document.createElementNS(svg.namespaceURI, 'path'); p.setAttribute('d', d); svg.append(p); }
     b.append(svg); return b;
   };
   const mark = () => {
     for (const a of document.querySelectorAll('a[href*="/watch?"],a[href*="/playlist?"]')) {
-      let b = a.querySelector(':scope>.otium-save');
+      let b = a.querySelector(':scope>.otium-save:not(.otium-mark)');
       if (!b) {
         if (a.offsetWidth < 100 || !picture(a) || a.closest('ytd-macro-markers-list-item-renderer,ytd-guide-renderer')) continue;
         if (getComputedStyle(a).position === 'static') a.style.position = 'relative';
         a.style.isolation = 'isolate'; // Or the button floats over YouTube's own bars.
-        a.append(b = button());
+        a.append(b = button('otium-save', ['M12 4v11m-5-5 5 5 5-5M5 20h14', 'm5 12.5 4.5 4.5L19 7.5']));
+        const keeps = button('otium-save otium-mark', ['M6 4h12v16l-6-4.5L6 20z']); keeps.title = 'Add to a YouTube playlist'; keeps.setAttribute('aria-label', keeps.title); a.append(keeps);
       }
       // YouTube uses its cards again for other videos, so the button asks its link every time.
       const list = playlist(a), link = video(a), on = !list && !!link && kept.has(id(link));
+      b.nextElementSibling.hidden = !!list;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
       const turns = !!list && busy.has(new URL(list).searchParams.get('list')); b.classList.toggle('busy', turns); b.setAttribute('aria-busy', turns);
       const name = list ? 'Save this playlist' : on ? 'Leave out' : 'Save'; b.setAttribute('aria-label', name); b.title = name;
@@ -89,9 +92,9 @@
   let pass, shown = null;
   const all = function* (part, name) { if (part && typeof part === 'object') for (const [key, value] of Object.entries(part)) { if (key === name) yield value; yield* all(value, name); } };
   const words = text => (typeof text === 'string' ? text : null) ?? text?.simpleText ?? text?.runs?.map(run => run.text).join('') ?? '';
-  const call = async (path, body) => {
+  const call = async (path, body, client = { clientName: 'TVHTML5', clientVersion: '7.20260311.12.00' }) => {
     const answer = await fetch(`/youtubei/v1/${path}?prettyPrint=false`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pass}` },
-      body: JSON.stringify({ context: { client: { clientName: 'TVHTML5', clientVersion: '7.20260311.12.00', hl: navigator.language } }, ...body }) });
+      body: JSON.stringify({ context: { client: { ...client, hl: navigator.language } }, ...body }) });
     if (answer.status === 401) { pass = undefined; send({ stale: true }); }
     if (!answer.ok) throw new Error(`YouTube answered ${answer.status}.`);
     return answer.json();
@@ -191,12 +194,48 @@
     return JSON.parse(raw[0] !== "'" ? raw : raw.slice(1, -1).replace(/\\(x([\da-f]{2})|u([\da-f]{4})|.)/gi, (_, one, x, u) => x || u ? String.fromCharCode(parseInt(x || u, 16)) : one === 'n' ? '\n' : one));
   };
 
-  // The app asks these four. A private playlist can only be read here, where he is signed in.
+  // Waits for the pass, and for a fresh one if the first was too old.
+  const signed = async work => {
+    for (let tries = 0; ; tries++) {
+      for (let wait = 0; !pass && wait < 80; wait++) await new Promise(done => setTimeout(done, 250));
+      if (!pass) throw new Error('YouTube did not answer.');
+      try { return await work(); } catch (error) { if (pass || tries) throw error; }
+    }
+  };
+  const done = answer => { if (answer.status && answer.status !== 'STATUS_SUCCEEDED') throw new Error('YouTube did not take that.'); return answer; };
+  // The lists he can put a video in, the liked ones first, and which of them hold it.
+  const lists = async id => {
+    const [about, mine] = await Promise.all([call('next', { videoId: id }), call('playlist/get_add_to_playlist', { videoIds: [id] })]);
+    return [{ id: 'LL', title: 'Liked videos', on: [...all(about, 'likeStatus')][0] === 'LIKE' }, ...[...all(mine, 'playlistAddToOptionRenderer')].map(one => ({ id: one.playlistId, title: words(one.title), on: one.containsSelectedVideos === 'ALL' }))];
+  };
+  const tell = async (id, work) => { try { send({ marks: { id, lists: await signed(work) } }); } catch (error) { send({ marks: { id, problem: error.message } }); } };
+
+  // The app asks these. A private playlist can only be read here, where he is signed in.
   window.otiumPage = {
     keep(ids) { kept = new Set(ids); mark(); },
     busy(lists) { busy = new Set(lists); mark(); },
     // The pass of a sign-in through his browser, or null.
     pass(one) { if (one === pass) return; pass = one; known(!!one); greet(!!one); shown = null; void paint(); follow(); },
+    // His playlists and whether this video is in them. The app shows them.
+    marks(id) { void tell(id, () => lists(id)); },
+    // Puts a video in a list or takes it out, and says how things are only if that went wrong.
+    async put(id, list, on) {
+      try {
+        await signed(async () => done(list === 'LL' ? await call(`like/${on ? 'like' : 'removelike'}`, { target: { videoId: id } })
+          : await call('browse/edit_playlist', { playlistId: list, actions: [on ? { action: 'ACTION_ADD_VIDEO', addedVideoId: id } : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: id }] })));
+      } catch (error) { send({ marks: { id, problem: error.message } }); }
+    },
+    // A new list, which only he can see, with this video in it.
+    make(id, title) {
+      void tell(id, async () => {
+        const made = done(await call('playlist/create', { title, videoIds: [id], privacyStatus: 'PRIVATE' }, { clientName: 'WEB', clientVersion: '2.20260311.01.00' })).playlistId;
+        if (!made) throw new Error('YouTube did not make that playlist.');
+        const now = await lists(id).catch(() => []), at = now.find(one => one.id === made);
+        // YouTube needs a moment before it names a new one itself.
+        if (at) at.on = true; else now.splice(Math.min(2, now.length), 0, { id: made, title, on: true });
+        return now;
+      });
+    },
     // The channels he follows, in YouTube's order, from YouTube's own page of them.
     async channels() {
       const found = new Map();
@@ -244,10 +283,11 @@
   document.addEventListener('click', e => {
     const path = e.composedPath(), a = path.find(n => n.tagName === 'A' && n.href);
     if (!a) return;
-    const list = playlist(a), link = video(a), saves = path.some(n => n.classList?.contains('otium-save'));
+    const list = playlist(a), link = video(a), saves = path.some(n => n.classList?.contains('otium-save')), marks = path.some(n => n.classList?.contains('otium-mark'));
     if (!saves && !link) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (saves) send(list ? { list, title: location.pathname === '/playlist' ? pageName() : title(a) } : { keep: link, title: title(a) });
+    if (marks) send({ mark: link, title: title(a) });
+    else if (saves) send(list ? { list, title: location.pathname === '/playlist' ? pageName() : title(a) } : { keep: link, title: title(a) });
     else if (list && location.pathname !== '/playlist') location.href = `/playlist?list=${new URL(list).searchParams.get('list')}`;
     else { for (const one of document.querySelectorAll('video')) one.pause(); send({ link, title: title(a) }); }
   }, true);

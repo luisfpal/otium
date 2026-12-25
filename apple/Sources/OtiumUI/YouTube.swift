@@ -32,6 +32,7 @@ import WebKit
     @ObservationIgnored private var reading: CheckedContinuation<VideoList?, Never>?
     /// The one video that may play in the page, because the app could not get it.
     @ObservationIgnored var allowed: URL?
+    var marking: Marking?
     /// The channels he follows, kept so that they are there before YouTube is.
     private(set) var channels: [Channel] = [] { didSet { settings.set(try? JSONEncoder().encode(channels), forKey: "channels") } }
     @ObservationIgnored private var channelsAsked = Date.distantPast
@@ -122,6 +123,59 @@ import WebKit
         page.evaluateJavaScript("window.otiumPage?.busy(\(String(decoding: lists, as: UTF8.self)))")
     }
 
+    // MARK: His playlists on YouTube
+
+    /// One of them, and whether the video is in it.
+    struct Mark: Identifiable, Equatable { let id: String; let title: String; var isOn: Bool }
+
+    /// The video he is putting in his playlists, while the sheet for that is open. The lists come from YouTube.
+    struct Marking: Identifiable { let id: String; let title: String?; var lists: [Mark]?; var problem: String?; var isMaking = false }
+
+    func mark(_ link: URL, title: String?) {
+        guard let id = Links.videoID(link) else { return }
+        marking = Marking(id: id, title: title)
+        if isSignedIn { askLists() }
+    }
+
+    func askLists() {
+        guard let now = marking else { return }
+        marking?.problem = nil
+        // Without a page yet, the first one asks again as it arrives.
+        if page.url == nil { goHome() } else { page.evaluateJavaScript("window.otiumPage?.marks(\(quoted(now.id)))") }
+    }
+
+    /// Shown at once. YouTube says so if it did not take it, and then the truth is asked for.
+    func put(_ one: Mark) {
+        guard let now = marking, let at = now.lists?.firstIndex(where: { $0.id == one.id }) else { return }
+        marking?.problem = nil
+        marking?.lists?[at].isOn.toggle()
+        page.evaluateJavaScript("void window.otiumPage?.put(\(quoted(now.id)),\(quoted(one.id)),\(!one.isOn))")
+    }
+
+    func make(_ name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let now = marking, !name.isEmpty else { return }
+        marking?.problem = nil
+        marking?.isMaking = true
+        page.evaluateJavaScript("window.otiumPage?.make(\(quoted(now.id)),\(quoted(name)))")
+    }
+
+    private func quoted(_ text: String) -> String { (try? String(decoding: JSONEncoder().encode(text), as: UTF8.self)) ?? "''" }
+
+    private func heard(marks: [String: Any]) {
+        guard let now = marking, marks["id"] as? String == now.id else { return }
+        marking?.isMaking = false
+        if let lists = marks["lists"] as? [[String: Any]] {
+            marking?.lists = lists.compactMap { one in
+                guard let id = one["id"] as? String, let title = one["title"] as? String else { return nil }
+                return Mark(id: id, title: title, isOn: one["on"] as? Bool ?? false)
+            }
+        } else {
+            if now.lists != nil { askLists() }
+            marking?.problem = marks["problem"] as? String ?? "YouTube did not answer."
+        }
+    }
+
     private func askPage(for what: String) { page.evaluateJavaScript("void window.otiumPage.\(what)()") }
 
     fileprivate func arrived() async {
@@ -139,6 +193,7 @@ import WebKit
         if isStale { guard pass != nil else { return }; channelsAsked = .distantPast }
         _ = try? await page.evaluateJavaScript("window.otiumPage?.pass(\(pass.map { "'\($0)'" } ?? "null")); 0")
         if reading != nil { askPage(for: "read") }
+        if pass != nil, marking != nil, marking?.lists == nil { askLists() }
         await lookAtAccount()
         if !isSignedIn {
             channels = []
@@ -182,6 +237,8 @@ import WebKit
         if let video = link("link", in: body) { onVideo(video, title) }
         if let video = link("keep", in: body) { onKeep(video, title) }
         if let list = link("list", in: body) { onList(list, title) }
+        if let video = link("mark", in: body) { mark(video, title: title) }
+        if let marks = body["marks"] as? [String: Any] { heard(marks: marks) }
         if let items = body["items"] as? [[String: Any]] {
             let entries = items.compactMap { item in link("link", in: item).map { ListEntry(link: $0, title: item["title"] as? String) } }
             finish(entries.isEmpty ? nil : VideoList(title: title, entries: entries))

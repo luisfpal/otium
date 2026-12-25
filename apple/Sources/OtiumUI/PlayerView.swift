@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 /// Only what is playing. Everything else leaves after a moment.
 struct PlayerView: View {
     let player: Player
+    /// Puts what plays in his playlists on YouTube.
+    var mark: (URL, String?) -> Void = { _, _ in }
 
     /// What the line under the finger is setting.
     enum Line { case time, speed, sleep }
@@ -201,6 +203,7 @@ struct PlayerView: View {
             #endif
             if isVideo, player.choices.contains(where: { $0.kind == .words }) || player.choices.count > 1 || player.now?.file != nil { ChoiceMenu(player: player, read: read) }
             if let link = player.now?.link {
+                IconButton(name: "Add to a YouTube playlist", symbol: "bookmark", size: 16) { read(); mark(link, player.now?.title) }
                 ShareLink(item: link) { Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityLabel("Share").help("Share")
                     .simultaneousGesture(TapGesture().onEnded(read))

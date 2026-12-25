@@ -8,6 +8,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { formats } from './engine';
 import { Cover, Glass, Icon, IconButton, Sheet, SheetTitle, Tap, ask, clock, film, space, type, useEdges, useLook } from './look';
+import { mark } from './marks';
 import { type Sleep, close, hasNext, next, play, player, previous, seek, setOpen, setSleep, setSpeed, skip, toggle, tryAgain, turnRepeat, upNext, usePlayer, video } from './player';
 import { coverOf, saveNow } from './store';
 
@@ -54,12 +55,13 @@ function Inside() {
       {isVideo && !isPad && <IconButton name={isWide ? 'Leave full screen' : 'Full screen'} icon={isWide ? 'arrow.down.right.and.arrow.up.left' : 'arrow.up.left.and.arrow.down.right'} size={17} color={film.ink}
         onPress={() => void Screen.lockAsync(isWide ? Screen.OrientationLock.PORTRAIT_UP : Screen.OrientationLock.LANDSCAPE_RIGHT)} />}
       {isVideo && <Words touch={touch} />}
+      {!!now!.link && <IconButton name="Add to a YouTube playlist" icon="bookmark" size={19} color={film.ink} onPress={() => mark(now!.link!, now!.title)} />}
       {!!now!.link && <IconButton name="Share" icon="square.and.arrow.up" size={19} color={film.ink} onPress={() => void Share.share({ url: now!.link! })} />}
       {!now!.id && !now!.isLive && <IconButton name="Save" icon="arrow.down.to.line" color={film.ink} onPress={() => ask(formats.map(one => ({ name: one.kind === 'audio' ? `Only sound, ${one.label}` : `Video, ${one.label}`, do: () => saveNow(now!, one.id) })), 'Save to your library')} />}
     </View>
   );
   const problem = why && (
-    <View style={{ position: 'absolute', alignSelf: 'center', top: pictureHeight / 2 - 60, alignItems: 'center', gap: 12, padding: 20, borderRadius: space.big, backgroundColor: 'rgba(0,0,0,.75)', maxWidth: 340 }}>
+    <View style={{ position: 'absolute', alignSelf: 'center', top: (isWide ? 0 : (height - pictureHeight) * 0.3) + pictureHeight / 2 - 60, alignItems: 'center', gap: 12, padding: 20, borderRadius: space.big, backgroundColor: 'rgba(0,0,0,.75)', maxWidth: 340 }}>
       <Text style={[type.title, { color: film.ink, textAlign: 'center' }]}>{why}</Text>
       <Tap onPress={tryAgain} style={{ height: space.touch, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center', backgroundColor: film.fill }}><Text style={[type.title, { color: film.ink }]}>Try again</Text></Tap>
     </View>

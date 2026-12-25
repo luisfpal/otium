@@ -65,7 +65,61 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     /** The playlist or channel on the screen, which can be saved whole. */
     val list get() = address?.let(Links::find)?.firstOrNull()?.takeIf(Links::isList)
 
-    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false)
+    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false)
+
+    /** One of his playlists on YouTube, and whether the video is in it. */
+    @Serializable data class Mark(val id: String, val title: String, val on: Boolean)
+    @Serializable private class Marks(val id: String, val lists: List<Mark>? = null, val problem: String? = null)
+
+    /** The video he is putting in his playlists, while the sheet for that is open. [lists] come from YouTube. */
+    class Marking(val id: String, val title: String?) {
+        var lists by mutableStateOf<List<Mark>?>(null)
+        var problem by mutableStateOf<String?>(null)
+        var isMaking by mutableStateOf(false)
+    }
+    var marking by mutableStateOf<Marking?>(null)
+        private set
+
+    fun mark(link: String, title: String?) {
+        marking = Marking(Links.videoId(link) ?: return, title)
+        if (isSignedIn) askLists()
+    }
+    fun closeMarks() { marking = null }
+
+    fun askLists() {
+        val id = marking?.id ?: return
+        marking?.problem = null
+        // Without a page yet, the first one asks again as it arrives.
+        if (page.url == null) goHome() else page.evaluateJavascript("window.otiumPage?.marks(${quoted(id)})", null)
+    }
+
+    /** Shown at once. YouTube says so if it did not take it, and then the truth is asked for. */
+    fun put(mark: Mark) {
+        val now = marking ?: return
+        now.problem = null
+        now.lists = now.lists?.map { if (it.id == mark.id) it.copy(on = !mark.on) else it }
+        page.evaluateJavascript("void window.otiumPage?.put(${quoted(now.id)},${quoted(mark.id)},${!mark.on})", null)
+    }
+
+    fun make(name: String) {
+        val now = marking ?: return
+        now.problem = null
+        now.isMaking = true
+        page.evaluateJavascript("window.otiumPage?.make(${quoted(now.id)},${quoted(name.trim())})", null)
+    }
+
+    private fun quoted(text: String) = Shared.json.encodeToString(text)
+
+    private fun heard(marks: Marks) {
+        val now = marking?.takeIf { it.id == marks.id } ?: return
+        now.isMaking = false
+        if (marks.lists != null) now.lists = marks.lists
+        else {
+            val had = now.lists != null
+            if (had) askLists()
+            now.problem = marks.problem
+        }
+    }
 
     /** A channel he follows. */
     @Serializable data class Channel(val link: String, val title: String, val picture: String? = null)
@@ -108,6 +162,8 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
         clean(tap.link)?.let { onVideo(it, title) }
         clean(tap.keep)?.let { onKeep(it, title) }
         clean(tap.list)?.let { onList(it, title) }
+        clean(tap.mark)?.let { mark(it, title) }
+        tap.marks?.let(::heard)
         tap.items?.let { items ->
             val entries = items.mapNotNull { item -> clean(item.link)?.let { Engine.Entry(it, item.title, null, null) } }
             reading?.complete(if (entries.isEmpty()) null else Engine.VideoList(title, entries))
@@ -145,6 +201,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
             if (isStale) { if (pass == null) return@launch; channelsAsked = null }
             page.evaluateJavascript("window.otiumPage?.pass(${Shared.json.encodeToString(pass)})", null)
             if (reading != null) askPage("read")
+            if (pass != null && marking?.lists == null) askLists()
             val now = SystemClock.elapsedRealtime()
             if (!isSignedIn) {
                 if (channels.isNotEmpty()) keep(emptyList())

@@ -7,6 +7,11 @@ import OtiumCore
 public final class Updater {
     /// The version that waits for a restart.
     private(set) var ready: String?
+    /// The version that is running.
+    let version: String
+    private enum Looked: String { case looking = "Looking for a newer version…", newest = "This is the newest version", failed = "Could not look for a newer version" }
+    private var looked = Looked.looking
+    var says: String { ready.map { "Version \($0) is here. Click to restart" } ?? looked.rawValue }
     private var fresh: URL?
     private let update: AppUpdate
     private let app: URL
@@ -15,6 +20,7 @@ public final class Updater {
         guard let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")), let version = info["CFBundleShortVersionString"] as? String,
               let update = try? AppUpdate(shared: app.appending(path: "Contents/Resources/shared"), installed: version, app: app, folder: support.appending(path: "update")) else { return nil }
         self.app = app
+        self.version = version
         self.update = update
     }
 
@@ -29,8 +35,11 @@ public final class Updater {
 
     /// Offline, or nothing published yet: the version in place stays, and the next look comes.
     func look() async {
-        guard let found = try? await update.fetch() else { return }
-        (ready, fresh) = (found.version, found.app)
+        looked = .looking
+        do {
+            if let found = try await update.fetch() { (ready, fresh) = (found.version, found.app) }
+            looked = .newest
+        } catch { looked = .failed }
     }
 
     /// Called as the app ends.

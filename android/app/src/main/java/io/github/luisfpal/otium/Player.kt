@@ -190,6 +190,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
     private fun open(uri: Uri, at: Long, with: Backend = phone, subtitles: Uri? = null) {
         if (backend !== with) { backend?.close(); backend = with }
         time = at
+        stopped = 0
         isWaiting = true
         with.volume(1f)
         with.quality(if (qualities.isEmpty()) null else quality)
@@ -242,9 +243,13 @@ class Player(private val context: Context, val store: Store, private val scope: 
         onChange()
     }
 
+    private var stopped = 0L
+
     private fun finished() {
         time = 0
         keepPlace()
+        // The end can be reported just after he, or the sleep timer, stopped it.
+        if (System.currentTimeMillis() - stopped < 1000) return rest()
         if (sleep == Sleep.EndOfThis) { sleep = null; return rest() }
         if (queue.repeat == Repeat.One || (queue.items.size <= 1 && queue.repeat == Repeat.All)) {
             backend?.seek(0)
@@ -277,11 +282,13 @@ class Player(private val context: Context, val store: Store, private val scope: 
         if (failure != null) return
         if (length > LONG && time > 3_000) seek(time - 2_000)
         PlaybackService.start(context)
+        stopped = 0
         backend?.play()
     }
 
     fun pause() {
         if (opened == null) { asking?.cancel(); isWaiting = false; return onChange() }
+        stopped = System.currentTimeMillis()
         backend?.pause()
         keepPlace()
     }

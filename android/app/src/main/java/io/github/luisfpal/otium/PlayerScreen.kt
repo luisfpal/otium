@@ -88,7 +88,7 @@ private enum class Line { Time, Speed, Sleep }
 
 /** Only what is playing. Everything else leaves after a moment. [floating] is the small window over other apps. */
 @Composable
-fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit) {
+fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit, mark: (String, String?) -> Unit) {
     val now = player.now ?: return
     val isVideo = now.kind == Format.Kind.Video
     val screen = LocalConfiguration.current
@@ -130,7 +130,7 @@ fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit) {
             if (!isVideo) Cover(now.thumbnail, now.uri, now.kind, Modifier.align(BiasAlignment(0f, if (wide) -0.7f else -0.36f)).padding(horizontal = 24.dp).then(if (wide) Modifier.height((screen.screenHeightDp * 0.38f).dp) else Modifier.fillMaxWidth().widthIn(max = 560.dp)).aspectRatio(16f / 9).clip(Look.bigShape))
             AnimatedVisibility(shows, Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
                 Box(Modifier.fillMaxSize().background(if (wide && isVideo) Color.Black.copy(alpha = 0.5f) else Color.Transparent).safeDrawingPadding()) {
-                    Top(player, isVideo, wide, float) { choosing = it }
+                    Top(player, isVideo, wide, float, mark) { choosing = it }
                     Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).padding(horizontal = 24.dp, vertical = Look.gap), Arrangement.spacedBy(if (wide) 0.dp else Look.gap)) {
                         if (!wide || !isVideo) Names(now, if (wide) 1 else 2)
                         when (line) {
@@ -175,7 +175,7 @@ private fun BoxScope.Middle(player: Player) {
 }
 
 @Composable
-private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Unit, onMenu: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Unit, mark: (String, String?) -> Unit, onMenu: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
     val activity = LocalActivity.current
     val now = player.now
     val sounds = player.choices.filter { it.kind == Choice.Kind.Sound }
@@ -199,6 +199,7 @@ private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Un
             activity?.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
+    now?.link?.let { link -> RoundButton(R.drawable.ic_bookmark, "Add to a YouTube playlist") { mark(link, now.title) } }
     now?.link?.let { link -> RoundButton(R.drawable.ic_share, "Share") { player.store.share(link) } }
     if (now?.link != null && now.id == null && !player.isLive) SaveMenu(player, now.link, onMenu)
 }

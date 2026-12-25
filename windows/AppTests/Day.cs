@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -23,6 +25,12 @@ public static class Day
         pictures = Directory.CreateDirectory(arguments.FirstOrDefault() ?? "pictures").FullName;
         var home = Directory.CreateTempSubdirectory("otium-").FullName;
         Environment.SetEnvironmentVariable("OTIUM_HOME", home);
+        var page = Path.Combine(AppContext.BaseDirectory, "shared", "youtube.js");
+        if (!File.ReadAllText(page).StartsWith(Answers)) File.WriteAllText(page, Answers + "\n" + File.ReadAllText(page));
+        // Someone who is signed in, with a pass that opens nothing.
+        var pass = JsonSerializer.SerializeToUtf8Bytes(new { Client = "a", Secret = "b", Refresh = "c", Access = "good", Until = DateTime.UtcNow.AddDays(1) });
+        Directory.CreateDirectory(home);
+        File.WriteAllBytes(Path.Combine(home, "account"), ProtectedData.Protect(pass, null, DataProtectionScope.CurrentUser));
         var result = 1;
         var app = new App();
         app.DispatcherUnhandledException += (_, e) => { Console.WriteLine($"CRASH {e.Exception}"); Environment.Exit(2); };
@@ -112,10 +120,44 @@ public static class Day
         var share = (Button)All(window).OfType<PlayerView>().First().FindName("ShareButton");
         await Until(() => share.IsVisible, 5, "a button to share");
         await Picture("10 share");
+        await Marks();
         share.RaiseEvent(new(ButtonBase.ClickEvent));
         await Task.Delay(1500);
         Console.WriteLine($"ok   shared{(Clipboard.ContainsText() && Clipboard.GetText().Contains("aqz-KE-bpKQ") ? ", by copying the link" : " with Windows' panel")}");
         player.Stop();
+    }
+
+    /// <summary>What YouTube answers about his playlists, made up in the shape it gives them.</summary>
+    private const string Answers = """
+        (() => { const real = window.fetch, held = new Set(), names = [['WL', 'Watch later'], ['PLx', 'Music'], ['PLfull', 'Full']]; window.fetch = async (url, o) => {
+          const path = String(url).match(/v1\/([^?]+)/)?.[1]; if (!path || !o?.body) return real(url, o);
+          const b = JSON.parse(o.body), ok = x => new Response(JSON.stringify(x));
+          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : 'INDIFFERENT' } } });
+          if (path === 'like/like') { held.add('LL'); return ok({}); }
+          if (path === 'browse/edit_playlist') { if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); b.actions[0].addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }
+          if (path === 'playlist/get_add_to_playlist') return ok({ p: names.map(([playlistId, simpleText]) => ({ playlistAddToOptionRenderer: { playlistId, title: { simpleText }, containsSelectedVideos: held.has(playlistId) ? 'ALL' : 'NONE' } })) });
+          return ok({}); } })();
+        """;
+
+    private static async Task Marks()
+    {
+        var view = All(window).OfType<YouTubeView>().First();
+        ContextMenu menu = null!;
+        MenuItem? Row(string name) => menu.Items.OfType<MenuItem>().FirstOrDefault(row => (string)row.Header == name);
+        void Ask() { menu = view.MarkMenu("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny"); menu.PlacementTarget = window; menu.Placement = PlacementMode.Center; menu.IsOpen = true; }
+        Ask();
+        // The first page of YouTube is made for this, and may be slow.
+        await Until(() => Row("New playlist") is not null, 60, "his playlists on YouTube");
+        foreach (var name in new[] { "Liked videos", "Music" }) { Check(!Row(name)!.IsChecked, $"not in {name} yet"); Row(name)!.RaiseEvent(new(MenuItem.ClickEvent)); Check(Row(name)!.IsChecked, $"in {name}"); }
+        await Task.Delay(800);
+        await Picture("11 marks", menu);
+        menu.IsOpen = false;
+        Ask();
+        await Until(() => Row("Music") is { IsChecked: true } && Row("Liked videos")!.IsChecked && !Row("Watch later")!.IsChecked, 10, "YouTube remembering both");
+        Row("Full")!.RaiseEvent(new(MenuItem.ClickEvent));
+        await Until(() => Row("Full") is { IsChecked: false } && menu.Items.Count == 7, 10, "a refusal that is told");
+        menu.IsOpen = false;
+        window.Activate();
     }
 
     private static async Task YouTube()
@@ -168,9 +210,9 @@ public static class Day
         Console.WriteLine($"ok   {what} ({watch.Elapsed.TotalSeconds:F1} s)");
     }
 
-    private static BitmapSource Draw(Window from)
+    private static BitmapSource Draw(Control from)
     {
-        var all = (FrameworkElement)from.Content;
+        var all = from is Window whole ? (FrameworkElement)whole.Content : from;
         var picture = new RenderTargetBitmap((int)all.ActualWidth, (int)all.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         var ground = new DrawingVisual();
         using (var draw = ground.RenderOpen()) draw.DrawRectangle(from.Background, null, new(0, 0, all.ActualWidth, all.ActualHeight));
@@ -187,7 +229,7 @@ public static class Day
         return pixels.Distinct().Count();
     }
 
-    private static async Task Picture(string name, Window? from = null)
+    private static async Task Picture(string name, Control? from = null)
     {
         await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
         var file = new PngBitmapEncoder();

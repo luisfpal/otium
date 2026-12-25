@@ -219,6 +219,47 @@ private extension Item {
         player.stop()
     }
 
+    /// Likes a video, puts it in a list, makes a list, and hears when YouTube refuses. YouTube's answers are made up, in the shape it gives them.
+    @Test func aVideoGoesIntoHisPlaylists() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let answers = """
+        (() => { const held = new Set(), names = [['WL', 'Watch later'], ['PLx', 'Music'], ['PLfull', 'Full']]; window.fetch = async (url, o) => {
+          const path = url.match(/v1\\/([^?]+)/)[1], b = JSON.parse(o.body), ok = x => new Response(JSON.stringify(x));
+          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : 'INDIFFERENT' } } });
+          if (path === 'like/like') { held.add('LL'); return ok({}); }
+          if (path === 'playlist/create') { names.push(['PLnew', b.title]); held.add('PLnew'); return ok({ playlistId: 'PLnew' }); }
+          if (path === 'browse/edit_playlist') { if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); b.actions[0].addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }
+          if (path === 'playlist/get_add_to_playlist') return ok({ p: names.map(([playlistId, simpleText]) => ({ playlistAddToOptionRenderer: { playlistId, title: { simpleText }, containsSelectedVideos: held.has(playlistId) ? 'ALL' : 'NONE' } })) });
+          return ok({}); } })();
+        """
+        let script = try String(contentsOf: root.appending(path: "shared/youtube.js"), encoding: .utf8)
+        let page = YouTube(script: answers + script, settings: desk.settings)
+        page.page.loadHTMLString("<html><body></body></html>", baseURL: URL(string: "https://www.youtube.com/watch")!)
+        try await until(10) { (try? await page.page.evaluateJavaScript("typeof otiumPage")) as? String == "object" }
+        try await Task.sleep(for: .seconds(1))
+        page.isSignedInForTests()
+        _ = try await page.page.evaluateJavaScript("otiumPage.pass('good'); 0")
+        func isIn(_ id: String) -> Bool? { page.marking?.lists?.first { $0.id == id }?.isOn }
+
+        page.mark(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: "Big Buck Bunny")
+        try await until(5) { page.marking?.lists != nil }
+        #expect(page.marking?.lists?.map(\.title) == ["Liked videos", "Watch later", "Music", "Full"])
+        for id in ["LL", "PLx"] { page.put(try #require(page.marking?.lists?.first { $0.id == id })); #expect(isIn(id) == true) }
+        try await Task.sleep(for: .milliseconds(500))
+        // Asked again, YouTube says the same.
+        page.mark(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: nil)
+        try await until(5) { page.marking?.lists != nil }
+        #expect(isIn("LL") == true && isIn("PLx") == true && isIn("WL") == false)
+        page.put(try #require(page.marking?.lists?.first { $0.id == "PLfull" }))
+        try await until(5) { page.marking?.problem != nil && isIn("PLfull") == false }
+        page.make(" Road trip ")
+        try await until(5) { page.marking?.lists?.contains { $0.title == "Road trip" && $0.isOn } == true }
+        #expect(page.marking?.problem == nil)
+        let store = try desk.open()
+        for dark in [true, false] { try await desk.look(store, nil, "marks", dark: dark, place: .youTube, youTube: page) }
+    }
+
     @Test func nothingPlaysInsideYouTubesPage() async throws {
         let desk = Desk(), page = desk.page()
         page.page.loadHTMLString("<video id=v></video>", baseURL: URL(string: "https://www.youtube.com/@someone"))

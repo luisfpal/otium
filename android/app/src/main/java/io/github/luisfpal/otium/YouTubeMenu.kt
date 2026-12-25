@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +40,7 @@ private val hisPlaces = listOf(
 
 /** His places on YouTube and the channels he follows, behind the button at the left. */
 @Composable
-fun YouTubeMenu(youTube: YouTube, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Look.gap, vertical = Look.edge)) {
+fun YouTubeMenu(youTube: YouTube, update: AppUpdate, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Look.gap, vertical = Look.edge)) {
     item { Line("Home", R.drawable.ic_home) { close(); youTube.goHome() } }
     if (!youTube.isSignedIn) {
         item { Line("Sign in to YouTube", R.drawable.ic_person) { close(); youTube.signIn() } }
@@ -62,6 +63,16 @@ fun YouTubeMenu(youTube: YouTube, close: () -> Unit) = LazyColumn(Modifier.fillM
         }
         item { Line("Sign out", R.drawable.ic_leave, Modifier.padding(top = Look.gap)) { close(); youTube.signOut() } }
     }
+    item { VersionLine(update) }
+}
+
+/** Which Otium this is, and whether there is a newer one. A tap looks at once. */
+@Composable
+private fun VersionLine(update: AppUpdate) = Column(
+    Modifier.padding(top = Look.gap).fillMaxWidth().clip(Look.thumbnailShape).clickable(onClickLabel = update.next, role = Role.Button, onClick = update::tapped).padding(Look.gap),
+) {
+    Text("Otium ${update.installed}", style = Look.small, color = colors.onSurface)
+    Text(update.says, style = Look.detail, color = if (update.ready != null) colors.primary else colors.onSurfaceVariant)
 }
 
 @Composable

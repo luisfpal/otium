@@ -58,6 +58,7 @@ enum Sleep: Equatable {
     @ObservationIgnored private let system: SystemBackend
     @ObservationIgnored private var vlc: VLCBackend?
     @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var stopped = Date.distantPast
     @ObservationIgnored private var sleeping: Task<Void, Never>?
     @ObservationIgnored private var kept = Date.distantPast
     @ObservationIgnored private var address: URL?
@@ -188,6 +189,7 @@ enum Sleep: Equatable {
     }
 
     private func open(_ url: URL, at seconds: Double) {
+        stopped = .distantPast
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -352,6 +354,8 @@ enum Sleep: Equatable {
     private func finished() {
         time = 0
         keepPlace()
+        // The end can be reported just after he, or the sleep timer, stopped it.
+        if stopped.timeIntervalSinceNow > -1 { return rest() }
         if sleep == .endOfThis {
             sleep = nil
             return rest()
@@ -379,10 +383,12 @@ enum Sleep: Equatable {
     func play() {
         if failure != nil, let link = now?.link, now?.id == nil { failure = nil; let title = now?.title; now = nil; return watch(link, title: title) }
         if length > Self.long, time > 3 { seek(to: time - 2) }
+        stopped = .distantPast
         backend.play()
     }
 
     func pause() {
+        stopped = .now
         backend.pause()
         keepPlace()
     }

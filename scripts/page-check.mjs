@@ -2,12 +2,17 @@
 // node scripts/page-check.mjs phone|wide. Needs Chrome and the network; pictures go to a temporary folder.
 import fs from 'node:fs'; import os from 'node:os'; import { spawn } from 'node:child_process';
 const dir = fs.mkdtempSync(os.tmpdir() + '/otium-page-') + '/', wide = process.argv[2] === 'wide', port = wide ? 9621 : 9622, script = fs.readFileSync(new URL('../shared/youtube.js', import.meta.url), 'utf8');
-const fake = `(() => { const real = fetch, on = new Set(['UCYO_jab_esuFRV4b17AJtAw']); window.__calls = []; window.__said = []; window.otium = { postMessage: t => __said.push(JSON.parse(t)) };
+const fake = `(() => { const real = fetch, on = new Set(['UCYO_jab_esuFRV4b17AJtAw']), held = new Set(); window.__calls = []; window.__said = []; window.otium = { postMessage: t => __said.push(JSON.parse(t)) };
  window.fetch = async (url, o = {}) => { if (!o.headers?.Authorization) return real(url, o); const path = url.match(/v1\\/([^?]+)/)[1], b = JSON.parse(o.body); if (path !== 'browse') __calls.push(path + ' ' + JSON.stringify(b.channelIds ?? b.url));
   if (o.headers.Authorization !== 'Bearer good') return new Response('{}', { status: 401 }); if (path === 'navigation/resolve_url') return real(url, { ...o, headers: { 'Content-Type': 'application/json' } });
   const ok = x => new Response(JSON.stringify(x)); if (path === 'subscription/subscribe') { on.add(b.channelIds[0]); return ok({}); } if (path === 'subscription/unsubscribe') { on.delete(b.channelIds[0]); return ok({}); }
+  if (path === 'next') return ok({ likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : 'INDIFFERENT' } });
+  if (path === 'playlist/get_add_to_playlist') return ok({ contents: [{ addToPlaylistRenderer: { playlists: [['WL', 'Watch later'], ['PLx', 'Music']].map(([id, name]) => ({ playlistAddToOptionRenderer: { playlistId: id, title: { simpleText: name }, containsSelectedVideos: held.has(id) ? 'ALL' : 'NONE' } })) } }] });
+  if (path === 'like/like') { held.add('LL'); return ok({}); } if (path === 'like/removelike') { held.delete('LL'); return ok({}); }
+  if (path === 'browse/edit_playlist') { const one = b.actions[0]; if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); one.addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }
+  if (path === 'playlist/create') return ok({ playlistId: 'PLnew' });
   if (b.browseId?.startsWith('UC')) return ok({ a: [{ subscribeButtonRenderer: { channelId: 'UCother', subscribed: false } }, { subscribeButtonRenderer: { channelId: b.browseId, subscribed: on.has(b.browseId) } }] });
-  if (b.browseId === 'default') return ok({}); return ok({ t: [...on].map(id => ({ tabRenderer: { title: id, thumbnail: { thumbnails: [{ url: '//x.com/a' }] }, endpoint: { browseEndpoint: { params: btoa('xx' + id) } } } })), c: [1, 2, 3].map(n => ({ tileRenderer: { contentType: 'TILE_CONTENT_TYPE_VIDEO', contentId: 'aircAruvnK' + n, metadata: { tileMetadataRenderer: { title: 'Video ' + n } } } })) }) } })();`;
+  if (b.browseId === 'default') return ok({}); return ok({ t: [...on].map(id => ({ tabRenderer: { title: id, thumbnail: { thumbnails: [{ url: '//x.com/a' }] }, endpoint: { browseEndpoint: { params: btoa('xx' + id) } } } })), c: [1, 2, 3].map(n => ({ tileRenderer: { contentType: 'TILE_CONTENT_TYPE_VIDEO', contentId: 'aircAruvnK' + n, header: { tileHeaderRenderer: { thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/aircAruvnKk/mqdefault.jpg' }] } } }, metadata: { tileMetadataRenderer: { title: 'Video ' + n } } } })) }) } })();`;
 const home = fs.mkdtempSync(dir + 'profile-'), b = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${home}`, '--no-first-run', '--lang=en', 'about:blank'], { stdio: 'ignore' });
 const wait = ms => new Promise(r => setTimeout(r, ms)); let t; for (let i = 0; i < 40 && !t; i++) { await wait(250); t = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(x => x.type === 'page')).catch(() => null) }
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let n = 0; const back = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) back.get(d.id)?.(d.result ?? d.error); if (d.method === 'Runtime.exceptionThrown' && /otium|<anonymous>/.test(JSON.stringify(d).slice(0, 3000))) console.log('ERROR', d.params.exceptionDetails.exception?.description?.slice(0, 200)) };
@@ -26,6 +31,16 @@ for (const [p, name] of [['/@3blue1brown', 'chan'], ['/@veritasium/videos', 'oth
   console.log(p, '| strangers:', JSON.stringify(left), '| button:', await run(button), early && '| before the pass: ' + early); await shoot(name);
   if (name === 'chan' || name === 'other') { await run(`document.querySelector('.otium-follow').click()`); await wait(900); const a = await run(button); if (a !== (name === 'chan' ? 'Subscribe' : 'Subscribed')) process.exitCode = 1; await run(`document.querySelector('.otium-follow').click()`); await wait(900); console.log('   taps:', a, '>', await run(button), JSON.stringify(await run('__calls')), 'channels told', await run(`__said.filter(x => x.channels).map(x => x.channels.length).join()`)); }
 }
+// The second button on a picture, his lists, and what happens in them.
+const last = `JSON.stringify(__said.filter(x => x.marks).at(-1)?.marks)`, step = async (what, expression, right) => { await run(expression); await wait(700); const said = await run(last); if (!right(JSON.parse(said ?? 'null'))) { process.exitCode = 1; console.log('WRONG', what, said); } else console.log('ok', what, said); };
+const on = (list, is) => said => said?.lists?.find(one => one.id === list)?.on === is;
+await wait(600); await shoot('two-buttons'); await run(`document.querySelector('#otium-mine .otium-mark:not([hidden])').click()`); const tapped = await run(`JSON.stringify(__said.at(-1))`); if (!/"mark":"https/.test(tapped)) process.exitCode = 1; console.log('second button:', tapped);
+await step('lists', `otiumPage.marks('aircAruvnK1')`, on('LL', false));
+await step('liked', `(async () => { await otiumPage.put('aircAruvnK1', 'LL', true); otiumPage.marks('aircAruvnK1') })()`, on('LL', true));
+await step('in Music', `(async () => { await otiumPage.put('aircAruvnK1', 'PLx', true); otiumPage.marks('aircAruvnK1') })()`, on('PLx', true));
+await step('out again', `(async () => { await otiumPage.put('aircAruvnK1', 'PLx', false); await otiumPage.put('aircAruvnK1', 'LL', false); otiumPage.marks('aircAruvnK1') })()`, said => on('PLx', false)(said) && on('LL', false)(said));
+await step('refused', `otiumPage.put('aircAruvnK1', 'PLfull', true)`, said => !!said?.problem);
+await step('a new one', `otiumPage.make('aircAruvnK1', 'Road trip')`, on('PLnew', true));
 // From one channel to another without a new page, then a pass that ran out.
 await run(`otiumPage.pass('old')`); await wait(1200); console.log('old pass says stale:', await run(`__said.some(x => x.stale)`));
 await run(`otiumPage.pass(null)`); await wait(300); console.log('signed out:', await run(`document.documentElement.hasAttribute('otium-in') + ' ' + localStorage.getItem('otium-in') + ' ' + !!document.getElementById('otium-mine')`));

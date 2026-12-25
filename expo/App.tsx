@@ -7,9 +7,11 @@ import { AddSheet } from './src/AddSheet';
 import { Library } from './src/Library';
 import { Drawer, Sidebar, YouTubeMenu } from './src/Menu';
 import { Notice } from './src/Notice';
+import { MarkSheet } from './src/MarkSheet';
 import { MiniPlayer, PlayerView } from './src/PlayerView';
 import { YouTube, type YouTubeHandle, home } from './src/YouTube';
 import { Glass, Icon, Tap, space, type, useEdges, useLook } from './src/look';
+import { page as marksPage } from './src/marks';
 import { usePlayer } from './src/player';
 import { fill, useStore } from './src/store';
 
@@ -23,6 +25,7 @@ function Root() {
   useEffect(fill, []);
   // YouTube is loaded when he first goes there, not while the library opens.
   const [first, setFirst] = useState<string | null>(null), start = (at: string) => { setFirst(at); };
+  useEffect(() => { marksPage.open = () => setFirst(at => at ?? home); }, []);
   const early: YouTubeHandle = { show: start, home: () => start(home) };
   const go = (to: 'library' | 'youtube') => { setPlace(to); if (to === 'youtube') setFirst(at => at ?? home); };
   const tabs = isWide ? 0 : 62, below = edges.bottom + tabs + (now ? 72 : 0) + 12, menu = { page: { get current() { return page.current ?? early; } } };
@@ -50,6 +53,7 @@ function Root() {
       </View>
       <Drawer isOpen={showsMenu} onClose={() => setShowsMenu(false)}><YouTubeMenu {...menu} hasHome onChoose={() => setShowsMenu(false)} /></Drawer>
       <PlayerView />
+      <MarkSheet />
       <AddSheet isOpen={isAdding} onClose={() => setAdding(false)} />
       <Notice top={edges.top + 8} />
     </View>

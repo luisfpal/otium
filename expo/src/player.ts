@@ -18,6 +18,7 @@ video.showNowPlayingNotification = true;
 video.preservesPitch = true;
 video.timeUpdateEventInterval = 0.5;
 
+let stopped = 0;
 let state: State = { now: null, queue: emptyQueue, isPlaying: false, isWaiting: false, time: 0, length: 0, speed: 1, sleep: null, why: null, isOpen: false };
 let ads: Ad[] = [], load = 0, noted = 0;
 const listeners = new Set<() => void>();
@@ -36,9 +37,10 @@ video.addListener('timeUpdate', ({ currentTime }) => {
   if (end !== undefined) { video.currentTime = Math.min(end, state.length || end); set({ time: end }); return; }
   set({ time: currentTime });
   if (Math.abs(currentTime - noted) > 10) note();
-  if (state.sleep && state.sleep !== 'end' && Date.now() >= state.sleep.at) { video.pause(); set({ sleep: null }); }
+  if (state.sleep && state.sleep !== 'end' && Date.now() >= state.sleep.at) { stopped = Date.now(); video.pause(); set({ sleep: null }); }
 });
 video.addListener('playToEnd', () => {
+  if (Date.now() - stopped < 1000) return; // The sleep timer stopped it as it ended.
   if (state.now?.id) change(state.now.id, { position: 0 });
   if (state.sleep === 'end') { set({ sleep: null }); return; }
   const next = step(state.queue, 1, true);
