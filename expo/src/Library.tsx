@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import { formats, format } from './engine';
 import { Capsule, Cover, Icon, IconButton, Tap, ask, clock, space, type, useEdges, useLook } from './look';
@@ -26,6 +26,7 @@ export function Library({ list, openList, openAdd, isWide, below }: { list: Play
     ...(one.state === 'saved' ? [
       { name: 'Add to a playlist', do: () => ask([...store.playlists.map(some => ({ name: some.name, do: () => put([one.id], some.id) })), { name: 'New playlist', do: () => Alert.prompt('New playlist', undefined, name => addPlaylist(name, [one.id])) }]) },
       { name: 'Rename', do: () => Alert.prompt('Rename', undefined, name => rename(one.id, name), 'plain-text', one.title) },
+      ...(one.link ? [{ name: 'Share the link', do: () => void Share.share({ url: one.link! }) }] : []),
       { name: 'Share the file', do: () => void Sharing.shareAsync(fileOf(one).uri) },
     ] : []),
     list ? { name: 'Take out of this playlist', do: () => takeOut(one.id, list.id), isLoss: true } : { name: one.state === 'saved' ? 'Delete' : 'Stop', do: () => drop([one.id]), isLoss: true },

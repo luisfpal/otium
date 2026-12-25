@@ -3,7 +3,7 @@ import * as Screen from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { type SubtitleTrack, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { formats } from './engine';
@@ -54,6 +54,7 @@ function Inside() {
       {isVideo && !isPad && <IconButton name={isWide ? 'Leave full screen' : 'Full screen'} icon={isWide ? 'arrow.down.right.and.arrow.up.left' : 'arrow.up.left.and.arrow.down.right'} size={17} color={film.ink}
         onPress={() => void Screen.lockAsync(isWide ? Screen.OrientationLock.PORTRAIT_UP : Screen.OrientationLock.LANDSCAPE_RIGHT)} />}
       {isVideo && <Words touch={touch} />}
+      {!!now!.link && <IconButton name="Share" icon="square.and.arrow.up" size={19} color={film.ink} onPress={() => void Share.share({ url: now!.link! })} />}
       {!now!.id && !now!.isLive && <IconButton name="Save" icon="arrow.down.to.line" color={film.ink} onPress={() => ask(formats.map(one => ({ name: one.kind === 'audio' ? `Only sound, ${one.label}` : `Video, ${one.label}`, do: () => saveNow(now!, one.id) })), 'Save to your library')} />}
     </View>
   );

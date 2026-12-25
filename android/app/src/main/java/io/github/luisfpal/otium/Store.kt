@@ -330,6 +330,8 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         context.startActivity(shelf.share(Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    fun share(link: String) = context.startActivity(shelf.share(link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
     fun rename(id: String, title: String) {
         val clean = title.trim().ifEmpty { return }
         val item = item(id) ?: return

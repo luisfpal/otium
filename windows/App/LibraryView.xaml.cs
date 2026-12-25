@@ -102,6 +102,7 @@ public partial class LibraryView : UserControl
         return Look.Menu(
             Look.Do("Rename", () => { if (NameWindow.Ask(Window.GetWindow(this)!, "Rename", item.Title ?? "", "Rename") is { } name) store.Rename(item.Id, name); }),
             into,
+            item.Link is null ? null : Look.Do("Share link", () => Sharing.Link(Window.GetWindow(this)!, item.Link, item.Title, store.Say)),
             item.File is null ? null : Look.Do("Show in Explorer", () => Process.Start("explorer.exe", $"/select,\"{store.Item(item.Id)?.File ?? item.File}\"")),
             new Separator(),
             list is not null && list.Items.FirstOrDefault() != item.Id ? Look.Do("Move up", () => store.Move(item.Id, list.Id, -1)) : null,

@@ -173,8 +173,10 @@ struct LibraryView: View {
             #if os(macOS)
             Button(Device.showName, systemImage: "folder") { Device.show(files) }
             #endif
-            ShareLink(items: files)
+            ShareLink("Share File", items: files)
         }
+        let links = shown.filter { ids.contains($0.id) }.compactMap(\.link)
+        if !links.isEmpty { ShareLink("Share Link", items: links) }
         Divider()
         if let playlist { Button("Take Out of Playlist", systemImage: "minus.circle") { store.take(ids, from: playlist) } }
         Button("Remove from Library", systemImage: "eye.slash") { store.remove(ids) }

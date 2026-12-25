@@ -252,6 +252,7 @@ public partial class PlayerView : UserControl
     public void ShowSaving()
     {
         var link = player.Now is { Id: null, Link: { } one } && !player.IsLive ? one : null;
+        ShareButton.Visibility = player.Now?.Link is null ? Visibility.Collapsed : Visibility.Visible;
         SaveButton.Visibility = link is null ? Visibility.Collapsed : Visibility.Visible;
         var saving = player.Store.Library.FirstOrDefault(item => item.Link == link);
         var isBusy = saving?.IsUnfinished == true;
@@ -297,6 +298,8 @@ public partial class PlayerView : UserControl
         var dialog = new OpenFileDialog { Filter = "Subtitles|*.srt;*.vtt;*.ass;*.ssa;*.sub|All files|*.*" };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) player.AddSubtitles(dialog.FileName);
     }
+
+    private void Share(object sender, RoutedEventArgs e) { if (player.Now is { Link: { } link } now) Sharing.Link(Window.GetWindow(this)!, link, now.Title, Say); }
 
     private void AskSave(object sender, RoutedEventArgs e)
     {

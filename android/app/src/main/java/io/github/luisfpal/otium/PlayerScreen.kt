@@ -199,6 +199,7 @@ private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Un
             activity?.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
+    now?.link?.let { link -> RoundButton(R.drawable.ic_share, "Share") { player.store.share(link) } }
     if (now?.link != null && now.id == null && !player.isLive) SaveMenu(player, now.link, onMenu)
 }
 

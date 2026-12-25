@@ -141,7 +141,8 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                         if (list.items.last() != item.id) MenuRow("Move down") { close(); store.move(item.id, list.id, 1) }
                         MenuRow("Take out of playlist") { close(); store.take(item.id, list.id) }
                     }
-                    if (item.uri != null) MenuRow("Share") { close(); store.share(item) }
+                    item.link?.let { link -> MenuRow("Share link") { close(); store.share(link) } }
+                    if (item.uri != null) MenuRow("Share file") { close(); store.share(item) }
                     MenuRow("Remove from library") { close(); store.remove(setOf(item.id)) }
                     if (store.isOurs(item)) MenuRow("Delete file", colors.error) { close(); store.delete(item) }
                 }

@@ -200,6 +200,11 @@ struct PlayerView: View {
             }
             #endif
             if isVideo, player.choices.contains(where: { $0.kind == .words }) || player.choices.count > 1 || player.now?.file != nil { ChoiceMenu(player: player, read: read) }
+            if let link = player.now?.link {
+                ShareLink(item: link) { Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                    .buttonStyle(Press()).accessibilityLabel("Share").help("Share")
+                    .simultaneousGesture(TapGesture().onEnded(read))
+            }
             if let link = player.now?.link, player.now?.id == nil, !player.isLive { SaveMenu(player: player, link: link, read: read) }
         }
     }

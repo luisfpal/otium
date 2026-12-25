@@ -1,5 +1,6 @@
 package io.github.luisfpal.otium
 
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -102,6 +103,10 @@ class Shelf(private val context: Context) {
     fun share(uri: Uri): Intent = Intent.createChooser(
         Intent(Intent.ACTION_SEND).setType(resolver.getType(uri) ?: "*/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null,
     )
+
+    /** Asked for by a button, so it does not count as leaving the video for its small window. */
+    fun share(link: String): Intent = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)
+        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java))).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
 
     private companion object {
         val videos = setOf("mkv", "webm", "avi", "wmv", "flv", "mov", "mp4", "m4v", "ts", "mts", "m2ts", "mpg", "mpeg", "vob", "ogv", "3gp", "rmvb", "asf")

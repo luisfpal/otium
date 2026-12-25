@@ -106,6 +106,16 @@ public static class Day
             await Picture(dark ? "8 dark" : "8 light");
         }
         if (Environment.GetEnvironmentVariable("OTIUM_LIVE") == "1") await YouTube();
+
+        // Whatever YouTube answers here, the link can be sent. Last, since Windows' own panel stays over the app.
+        _ = player.Watch("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny");
+        var share = (Button)All(window).OfType<PlayerView>().First().FindName("ShareButton");
+        await Until(() => share.IsVisible, 5, "a button to share");
+        await Picture("10 share");
+        share.RaiseEvent(new(ButtonBase.ClickEvent));
+        await Task.Delay(1500);
+        Console.WriteLine($"ok   shared{(Clipboard.ContainsText() && Clipboard.GetText().Contains("aqz-KE-bpKQ") ? ", by copying the link" : " with Windows' panel")}");
+        player.Stop();
     }
 
     private static async Task YouTube()
