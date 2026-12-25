@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Otium",
+    "slug": "otium",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "../docs/icon.png",
+    "backgroundColor": "#121110",
+    "ios": {
+      "supportsTablet": true
+    },
+    "platforms": [
+      "ios"
+    ],
+    "plugins": [
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true,
+          "supportsPictureInPicture": true
+        }
+      ],
+      "expo-web-browser",
+      "expo-secure-store"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "81995818-408e-4683-9694-65f9627656d9"
+      }
+    },
+    "owner": "luisfpals-team",
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/81995818-408e-4683-9694-65f9627656d9"
+    }
+  }
+}

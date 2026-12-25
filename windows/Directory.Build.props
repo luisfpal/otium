@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors><InvariantGlobalization>false</InvariantGlobalization>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../build/windows/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../build/windows/bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <!-- No folder names of the computer that built it. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+</Project>

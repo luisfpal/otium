@@ -1,0 +1,354 @@
+using System.Text.Json;
+using System.Collections.Concurrent;
+using Xunit;
+
+namespace Otium;
+
+/// <summary>One thread that does one thing at a time, as the interface has.</summary>
+public sealed class Loop : SynchronizationContext
+{
+    private readonly BlockingCollection<(SendOrPostCallback, object?)> work = [];
+    public override void Post(SendOrPostCallback act, object? state)
+    {
+        // After the day is over nobody listens any more.
+        try { work.Add((act, state)); } catch (InvalidOperationException) { }
+    }
+
+    public static void Run(Func<Task> day)
+    {
+        var loop = new Loop();
+        var before = Current;
+        SetSynchronizationContext(loop);
+        try
+        {
+            var task = day();
+            task.ContinueWith(_ => loop.work.CompleteAdding(), TaskScheduler.Default);
+            foreach (var (act, state) in loop.work.GetConsumingEnumerable()) act(state);
+            task.GetAwaiter().GetResult();
+        }
+        finally { SetSynchronizationContext(before); }
+    }
+
+    public static async Task Until(Func<bool> done, int seconds, string what)
+    {
+        for (var end = DateTime.UtcNow.AddSeconds(seconds); !done(); await Task.Delay(30)) if (DateTime.UtcNow > end) Assert.Fail($"never came: {what}");
+    }
+}
+
+public sealed class FakeBackend : IBackend
+{
+    public event Action<Report>? Reported;
+    public List<string> Did { get; } = [];
+    public List<Choice> Offered { get; } = [];
+    public void Say(params Report[] reports) { foreach (var one in reports) Reported?.Invoke(one); }
+    public void Open(string address, double at, double speed, int quality) => Did.Add($"open {Path.GetFileName(address)} {at} {quality}");
+    public void Close() => Did.Add("close");
+    public void Play() => Did.Add("play");
+    public void Pause() => Did.Add("pause");
+    public void Seek(double seconds) => Did.Add($"seek {seconds}");
+    public void SetSpeed(double speed) => Did.Add($"speed {speed}");
+    public double Volume { get; private set; }
+    public void SetVolume(double volume) => Volume = volume;
+    public IReadOnlyList<Choice> Choices() => Offered;
+    public void Choose(string? id, ChoiceKind kind) => Did.Add($"choose {id ?? "nothing"} {kind}");
+    public void AddSubtitles(string file) => Did.Add("subtitles");
+}
+
+/// <summary>One person's computer, thrown away after the test.</summary>
+public sealed class Desk : IDisposable
+{
+    public string Folder { get; } = Directory.CreateTempSubdirectory("otium-").FullName;
+    public DateTime Clock { get; set; } = new(2026, 12, 24, 22, 0, 0, DateTimeKind.Utc);
+    public FakeBackend Backend { get; } = new();
+    public Shared Shared { get; } = new(Here.SharedFolder);
+
+    private static string Tool(string windows, string mac) => Path.Combine(Here.Root, "vendor", OperatingSystem.IsWindows() ? "windows/" + windows : mac);
+    public static string Ffmpeg => Tool("ffmpeg.exe", "ffmpeg");
+
+    public Store Store(string? engine = null)
+    {
+        var update = new EngineUpdate(engine ?? Tool("yt-dlp/yt-dlp.exe", "yt-dlp/yt-dlp_macos"), "2026.12.12", Path.Combine(Folder, "engines"));
+        return new(Path.Combine(Folder, "state"), Shared, new(new(Tool("qjs.exe", "qjs"), Ffmpeg), Shared, update), update, new(Path.Combine(Folder, "Videos"), Path.Combine(Folder, "Music")));
+    }
+
+    public Player Player(Store store) => new(store, Backend, Path.Combine(Folder, "state", "places.json"), () => Clock);
+
+    public async Task<List<Item>> Files(Store store, params string[] names)
+    {
+        var place = Directory.CreateDirectory(Path.Combine(Folder, "his files")).FullName;
+        foreach (var name in names) File.WriteAllText(Path.Combine(place, name), name);
+        return await store.AddFiles(names.Select(name => Path.Combine(place, name)));
+    }
+
+    public void Dispose() { try { Directory.Delete(Folder, true); } catch (IOException) { } }
+}
+
+public class LifeTests
+{
+    private const string One = "https://youtu.be/NxYEzbbpk-4", Two = "https://youtu.be/aqz-KE-bpKQ";
+
+    [Fact] public void TheChosenFormatIsForWhatWaitsAndEachCanHaveItsOwn() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        await store.Add($"{One} {Two} {One}");
+        store.Choose(Kind.Audio);
+        store.Choose(store.Shared.Format("video-720"), store.Items[0].Id);
+        Assert.Equal(["video-720", "audio-m4a"], store.Items.Select(item => item.FormatId));
+        Assert.Equal("audio-m4a", desk.Store().Format.Id);
+    });
+
+    [Fact] public void TheButtonInThePageTurnsAVideoInAndOut() => Loop.Run(() =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var link = Links.Find(One)[0];
+        store.Turn(link, "A");
+        Assert.Equal("A", store.Ready.Single().Title);
+        store.Turn(link, "A");
+        Assert.Empty(store.Items);
+        return Task.CompletedTask;
+    });
+
+    [Fact] public void APlaylistSaysWhatBecameOfIt() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        // A program that always fails stands in for the engine, and his own page for what it could not read.
+        var store = desk.Store(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "where.exe") : "/usr/bin/false");
+        const string list = "https://www.youtube.com/playlist?list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba";
+        var reading = store.Add(list, "Data");
+        Assert.True(store.Readings.Single().IsRunning);
+        await reading;
+        Assert.Equal((Outcome.Failed, "Data"), (store.Readings.Single().Outcome, store.Readings.Single().Title));
+        Assert.False(string.IsNullOrEmpty(store.Readings.Single().Why));
+
+        store.ReadSignedIn = _ => Task.FromResult<VideoList?>(new("Data", [new(Links.Find(One)[0], "A", null, 60)]));
+        await store.Read(list);
+        Assert.Equal(Outcome.Found, store.Readings.Single().Outcome);
+        Assert.Equal("A", store.Ready.Single().Title);
+        store.ForgetReadings();
+        Assert.Empty(store.Readings);
+    });
+
+    [Fact] public void ANewVersionComesOnlyWholeAndSigned() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        using var signer = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        using var room = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        room.Start();
+        var place = $"http://127.0.0.1:{((System.Net.IPEndPoint)room.LocalEndpoint).Port}/";
+        room.Stop();
+        using var server = new System.Net.HttpListener { Prefixes = { place } };
+        server.Start();
+        var (setup, sent) = ("the new setup file"u8.ToArray(), "the new setup file"u8.ToArray());
+        var asked = new List<string>();
+        byte[] List(string version)
+        {
+            var list = JsonSerializer.SerializeToUtf8Bytes(new { version, news = "", files = new { windows = new { name = "Setup.exe", sha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(setup)) } } });
+            return JsonSerializer.SerializeToUtf8Bytes(new { list, signature = signer.SignData(list, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence) });
+        }
+        var version = "2.1";
+        _ = Task.Run(async () =>
+        {
+            while (server.IsListening)
+            {
+                var one = await server.GetContextAsync();
+                lock (asked) asked.Add(one.Request.Url!.AbsolutePath);
+                one.Response.Close(one.Request.Url.AbsolutePath == "/update.json" ? List(version) : sent, false);
+            }
+        });
+        File.WriteAllText(Path.Combine(desk.Folder, "updates.json"), JsonSerializer.Serialize(new { latest = place + "update.json", files = place + "v{version}/", key = signer.ExportSubjectPublicKeyInfo() }));
+        var folder = Path.Combine(desk.Folder, "update");
+
+        sent = "half of it"u8.ToArray();
+        var update = new AppUpdate(desk.Folder, "2.0.0", folder);
+        await Assert.ThrowsAsync<InvalidDataException>(update.Look);
+        Assert.Null(update.Setup);
+
+        sent = setup;
+        await update.Look();
+        Assert.Equal(setup, File.ReadAllBytes(update.Setup!));
+        await update.Look();
+        Assert.Equal(2, asked.Count(path => path == "/v2.1/Setup.exe"));
+
+        var next = new AppUpdate(desk.Folder, "2.1.0", folder);
+        await next.Look();
+        Assert.Null(next.Setup);
+        Assert.False(Directory.Exists(folder));
+        server.Stop();
+    });
+
+    [Fact] public void TheListAndPlaylistsComeBackAndABrokenFileIsPutAside() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var items = await desk.Files(store, "b.mkv", "a.mp3");
+        store.AddPlaylist("Night", items.Select(item => item.Id));
+        store.AddPlaylist("Night");
+        store.Rename(items[0].Id, "A film");
+        var again = desk.Store();
+        Assert.Equal(["A film", "a"], again.Items.Select(item => item.Title));
+        Assert.Equal(["Night", "Night 2"], again.Playlists.Select(list => list.Name));
+        Assert.Equal(2, again.ItemsOf(again.Playlists[0]).Count());
+        Assert.True(File.Exists(items[0].File), "a file outside the app's folders keeps its name");
+        var file = Path.Combine(desk.Folder, "state", "items.json");
+        File.WriteAllText(file, "[{\"broken");
+        Assert.Empty(desk.Store().Items);
+        Assert.True(File.Exists(file + ".unreadable"));
+    });
+
+    [Fact] public void FilesWithTheSameNameAllSurvive()
+    {
+        using var desk = new Desk();
+        var shelf = new Shelf(Path.Combine(desk.Folder, "V"), Path.Combine(desk.Folder, "M"));
+        string Made(string text) { var file = Path.Combine(desk.Folder, "made.mp4"); File.WriteAllText(file, text); return file; }
+        var files = new[] { "1", "2", "3" }.Select(text => shelf.Add(Made(text), "Song: live?", Kind.Video)).ToList();
+        Assert.Equal(["Song- live.mp4", "Song- live 2.mp4", "Song- live 3.mp4"], files.Select(Path.GetFileName));
+        Assert.Equal(["1", "2", "3"], files.Select(File.ReadAllText));
+        Assert.Equal("song- LIVE 2.mp4", Path.GetFileName(shelf.Rename(files[1], "song: LIVE 2")));
+        Assert.Equal("_CON.mp4", Path.GetFileName(shelf.Add(Made("4"), "CON", Kind.Video)));
+        Assert.Equal("_nul.a.mp4", Path.GetFileName(shelf.Add(Made("5"), "nul.a", Kind.Video)));
+    }
+
+    [Fact] public void OneAfterTheOtherThenRest() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var player = desk.Player(store);
+        var items = await desk.Files(store, "1.mp3", "2.mp3");
+        player.PlayAll(items);
+        Assert.False(player.IsOpen, "a song does not take the window");
+        desk.Backend.Say(new Report.Playing(true), new Report.Ended());
+        Assert.Equal(items[1].Id, player.Now!.Id);
+        desk.Backend.Say(new Report.Playing(true), new Report.Ended());
+        Assert.False(player.IsPlaying);
+        player.TurnRepeat();
+        player.TurnRepeat();
+        desk.Backend.Say(new Report.Ended());
+        Assert.Equal(["seek 0", "play"], desk.Backend.Did[^2..]);
+        store.Remove([items[1].Id]);
+        Assert.Null(player.Now);
+    });
+
+    [Fact] public void ALongFilmGoesOnWhereHeLeftIt() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var player = desk.Player(store);
+        var film = (await desk.Files(store, "film.mkv"))[0];
+        player.Play(film, [film]);
+        Assert.True(player.IsOpen);
+        desk.Backend.Say(new Report.Length(7200), new Report.Playing(true), new Report.Time(3000));
+        player.Skip(1);
+        Assert.Equal("seek 3015", desk.Backend.Did[^1]);
+        player.Skip(-1);
+        player.Stop();
+        player.Play(store.Item(film.Id)!, store.Items);
+        Assert.Equal("open film.mkv 3000 0", desk.Backend.Did[^1]);
+    });
+
+    [Fact] public void SleepGrowsQuietAndStops() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var player = desk.Player(store);
+        var items = await desk.Files(store, "rain.mp3", "next.mp3");
+        player.PlayAll(items);
+        desk.Backend.Say(new Report.Playing(true));
+        player.SleepAfter(10);
+        Assert.Equal(10, player.SleepMinutes);
+        desk.Clock = desk.Clock.AddSeconds(595);
+        desk.Backend.Say(new Report.Time(595));
+        Assert.Equal(50, desk.Backend.Volume, 1);
+        desk.Clock = desk.Clock.AddSeconds(6);
+        desk.Backend.Say(new Report.Time(601));
+        Assert.Contains("pause", desk.Backend.Did);
+        Assert.Equal((100, null), (desk.Backend.Volume, player.Sleep));
+        player.SetSleep(new(null));
+        desk.Backend.Say(new Report.Ended());
+        Assert.Equal(items[0].Id, player.Now!.Id);
+    });
+
+    [Fact] public void AFileThatIsGoneSaysSo() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        string? said = null;
+        store.Said += text => said = text;
+        var item = (await desk.Files(store, "gone.mp3"))[0];
+        File.Delete(item.File!);
+        desk.Player(store).Play(item, [item]);
+        Assert.Contains("no longer where it was", said);
+    });
+}
+
+/// <summary>Against YouTube itself. Set OTIUM_LIVE=1.</summary>
+public class LiveTests
+{
+    private static bool IsOn => Environment.GetEnvironmentVariable("OTIUM_LIVE") == "1";
+    private const string Zoo = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
+
+    [Fact] public void SavesAVideoAndASongAndPlaysWithCaptions() { if (IsOn) Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        store.Set(store.Settings with { EngineChecked = DateTime.UtcNow });
+        await store.Add(Zoo);
+        store.Choose(store.Shared.Format("video-720"));
+        store.DownloadReady();
+        store.Save(Links.Find(Zoo)[0], null, null, store.Shared.Format("audio-mp3"));
+        await Loop.Until(() => store.Unfinished == 0, 180, "both files");
+        Assert.All(store.Items, item => Assert.True(item.State == State.Saved, item.Problem));
+        Assert.Equal(["Me at the zoo.mp3", "Me at the zoo.mp4"], store.Items.Select(item => Path.GetFileName(item.File)).Order());
+        Assert.All(store.Items, item => Assert.Equal((19, "jawed"), (item.Seconds, item.Channel)));
+        await Loop.Until(() => !Directory.Exists(Path.Combine(desk.Folder, "state", "partial")) || !Directory.EnumerateFileSystemEntries(Path.Combine(desk.Folder, "state", "partial")).Any(), 10, "nothing left behind");
+        var words = await store.WordsOf(store.Items.Single(item => item.Kind == Kind.Video));
+        Assert.Equal("en", words!.Caption.Root);
+        Assert.Contains("elephants", string.Join(' ', words.Cues.Select(cue => cue.Text)));
+        var covers = new Covers(Path.Combine(desk.Folder, "covers"), Desk.Ffmpeg);
+        Assert.True(File.Exists(await covers.Of(store.Items[0])));
+        Assert.True(File.Exists(await covers.Of(store.Items[0] with { Link = null })), "a picture out of the file itself");
+    }); }
+
+    [Fact] public void StoppingLeavesNothingRunning() { if (IsOn) Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        store.Save("https://www.youtube.com/watch?v=aqz-KE-bpKQ", null, null, store.Shared.Format("video-2160"));
+        await Loop.Until(() => store.ProgressOf(store.Items[0].Id) > 0, 90, "the first bytes");
+        store.Remove([store.Items[0].Id]);
+        await Loop.Until(() => !Directory.Exists(Path.Combine(desk.Folder, "state", "partial")) || Directory.GetDirectories(Path.Combine(desk.Folder, "state", "partial")).Length == 0, 15, "the partial file going away");
+    }); }
+
+    [Fact] public void APlaylistIsSavedAsAPlaylist() { if (IsOn) Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        await store.Add("https://www.youtube.com/playlist?list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba");
+        var count = store.Ready.Count();
+        Assert.True(count > 1);
+        store.Remove(store.Ready.Skip(1).Select(item => item.Id).ToList());
+        store.Choose(store.Shared.Format("audio-m4a"));
+        store.DownloadReady();
+        Assert.Single(store.Playlists.Single().Items);
+        store.Remove(store.Items.Select(item => item.Id).ToList());
+    }); }
+
+    [Fact] public void WatchesWithoutSaving() { if (IsOn) Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        store.Set(store.Settings with { ShowsCaptions = true, Quality = 360 });
+        var player = desk.Player(store);
+        await player.Watch("https://www.youtube.com/watch?v=aircAruvnKk", null);
+        Assert.Null(player.Failure);
+        Assert.StartsWith("But what is a neural network", player.Now!.Title);
+        Assert.Contains(1080, player.Qualities);
+        Assert.EndsWith(" 0 360", desk.Backend.Did[^1]);
+        desk.Backend.Say(new Report.Playing(true), new Report.Time(9));
+        Assert.Contains("sloppily", player.Said);
+        Assert.StartsWith("English", player.Choices.Single(one => one.IsOn).Name);
+        await player.Watch("https://www.youtube.com/watch?v=aaaaaaaaaaa", null);
+        Assert.Equal("This video is no longer available.", player.Failure);
+    }); }
+}

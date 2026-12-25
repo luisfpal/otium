@@ -1,0 +1,111 @@
+{
+ "about": "Where the ads inside a video are, from SponsorBlock. `answer` and what follows are for the tests of both apps.",
+ "categories": [
+  "sponsor",
+  "selfpromo"
+ ],
+ "video": "dQw4w9WgXcQ",
+ "hash": "5f6b0",
+ "answer": [
+  {
+   "videoID": "aaaaaaaaaaa",
+   "segments": [
+    {
+     "segment": [
+      1,
+      2
+     ],
+     "category": "sponsor",
+     "actionType": "skip",
+     "videoDuration": 100
+    }
+   ]
+  },
+  {
+   "videoID": "dQw4w9WgXcQ",
+   "segments": [
+    {
+     "segment": [
+      60,
+      90.5
+     ],
+     "category": "sponsor",
+     "actionType": "skip",
+     "videoDuration": 600
+    },
+    {
+     "segment": [
+      0,
+      5
+     ],
+     "category": "selfpromo",
+     "actionType": "skip",
+     "videoDuration": 0
+    },
+    {
+     "segment": [
+      200,
+      220
+     ],
+     "category": "sponsor",
+     "actionType": "skip",
+     "videoDuration": 500
+    },
+    {
+     "segment": [
+      300,
+      300
+     ],
+     "category": "sponsor",
+     "actionType": "skip",
+     "videoDuration": 600
+    }
+   ]
+  }
+ ],
+ "length": 600,
+ "moments": [
+  {
+   "why": "plays into an ad",
+   "from": 59.9,
+   "to": 60.1,
+   "lands": 90.5
+  },
+  {
+   "why": "opens with one",
+   "from": 0,
+   "to": 0.2,
+   "lands": 5
+  },
+  {
+   "why": "goes on before it",
+   "from": 50,
+   "to": 50.2
+  },
+  {
+   "why": "he jumped into it on purpose",
+   "from": 70,
+   "to": 70.2
+  },
+  {
+   "why": "he jumped over its start",
+   "from": 40,
+   "to": 61
+  },
+  {
+   "why": "he jumped back into it",
+   "from": 95,
+   "to": 65
+  },
+  {
+   "why": "measured on another cut of the video",
+   "from": 199.9,
+   "to": 200.1
+  },
+  {
+   "why": "empty",
+   "from": 299.9,
+   "to": 300.1
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+[
+  {"text": "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "https://youtu.be/aqz-KE-bpKQ?si=AbCdEf123", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "youtu.be/aqz-KE-bpKQ", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "https://m.youtube.com/watch?feature=share&v=aqz-KE-bpKQ&t=42s", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "https://music.youtube.com/watch?v=aqz-KE-bpKQ&list=RDAMVM", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "https://www.youtube.com/shorts/aqz-KE-bpKQ", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "https://www.youtube.com/live/aqz-KE-bpKQ?feature=shared", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "https://www.youtube.com/playlist?list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba", "links": ["https://www.youtube.com/playlist?list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba"]},
+  {"text": "https://www.youtube.com/watch?v=aqz-KE-bpKQ&list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba&index=2", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ"]},
+  {"text": "Mira esto: https://youtu.be/aqz-KE-bpKQ, y esto (https://youtu.be/NxYEzbbpk-4).", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://www.youtube.com/watch?v=NxYEzbbpk-4"]},
+  {"text": "https://youtu.be/aqz-KE-bpKQ\nhttps://youtu.be/NxYEzbbpk-4\n\nhttps://youtu.be/aqz-KE-bpKQ", "links": ["https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://www.youtube.com/watch?v=NxYEzbbpk-4"]},
+  {"text": "https://www.youtube.com/@BlenderOfficial/videos", "links": ["https://www.youtube.com/@BlenderOfficial/videos"]},
+  {"text": "https://example.com/watch?v=aqz-KE-bpKQ", "links": []},
+  {"text": "https://notyoutube.com/watch?v=aqz-KE-bpKQ", "links": []},
+  {"text": "https://www.youtube.com/", "links": []},
+  {"text": "no links here", "links": []},
+  {"text": "", "links": []}
+]

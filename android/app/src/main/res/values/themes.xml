@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Otium" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+</resources>

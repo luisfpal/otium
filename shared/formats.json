@@ -1,0 +1,46 @@
+{
+  "common": [
+    "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-mtime",
+    "--embed-metadata", "--embed-thumbnail", "--convert-thumbnails", "jpg",
+    "--concurrent-fragments", "4", "--retries", "5", "--socket-timeout", "20", "-o", "%(title).200B.%(ext)s",
+    "--match-filters", "!is_live",
+    "--progress-template", "download:OG|%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s",
+    "--print", "before_dl:OGI|%(duration)s|%(channel,uploader)s|%(title)s",
+    "--print", "after_move:OGF|%(filepath)s"
+  ],
+  "list": ["--ignore-config", "--flat-playlist", "--dump-single-json", "--socket-timeout", "20"],
+  "stream": [
+    ["--ignore-config", "--no-playlist", "--dump-single-json", "--socket-timeout", "15", "--extractor-args", "youtube:player_client=visionos"],
+    ["--ignore-config", "--no-playlist", "--dump-single-json", "--socket-timeout", "15"]
+  ],
+  "iphone": {
+    "video": ["-f", "bv[vcodec~='^(avc|hev|hvc|av01)']+ba[ext=m4a]/b[ext=mp4]"],
+    "audio": ["-f", "ba[ext=m4a]/b[ext=mp4]", "-S", "lang,channels:2,acodec:aac,proto"]
+  },
+  "formats": [
+    {
+      "id": "video-2160", "kind": "video", "label": "4K", "extension": "mp4",
+      "args": ["-f", "bv*[vcodec!^=vp]+ba/bv*+ba/b", "-S", "lang,res:2160,fps,hdr:SDR,vcodec:h264,channels:2,acodec:aac,proto", "--merge-output-format", "mp4", "--remux-video", "mp4"]
+    },
+    {
+      "id": "video-1080", "kind": "video", "label": "1080p", "extension": "mp4",
+      "args": ["-f", "bv*[vcodec!^=vp]+ba/bv*+ba/b", "-S", "lang,res:1080,fps,hdr:SDR,vcodec:h264,channels:2,acodec:aac,proto", "--merge-output-format", "mp4", "--remux-video", "mp4"]
+    },
+    {
+      "id": "video-720", "kind": "video", "label": "720p", "extension": "mp4",
+      "args": ["-f", "bv*[vcodec!^=vp]+ba/bv*+ba/b", "-S", "lang,res:720,fps,hdr:SDR,vcodec:h264,channels:2,acodec:aac,proto", "--merge-output-format", "mp4", "--remux-video", "mp4"]
+    },
+    {
+      "id": "video-480", "kind": "video", "label": "480p", "extension": "mp4",
+      "args": ["-f", "bv*[vcodec!^=vp]+ba/bv*+ba/b", "-S", "lang,res:480,fps,hdr:SDR,vcodec:h264,channels:2,acodec:aac,proto", "--merge-output-format", "mp4", "--remux-video", "mp4"]
+    },
+    {
+      "id": "audio-m4a", "kind": "audio", "label": "M4A", "extension": "m4a",
+      "args": ["-f", "ba/b", "-S", "lang,channels:2,acodec:aac,proto", "-x", "--audio-format", "m4a"]
+    },
+    {
+      "id": "audio-mp3", "kind": "audio", "label": "MP3", "extension": "mp3",
+      "args": ["-f", "ba/b", "-S", "lang,channels:2,proto", "-x", "--audio-format", "mp3", "--audio-quality", "0"]
+    }
+  ]
+}

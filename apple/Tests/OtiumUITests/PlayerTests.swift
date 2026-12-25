@@ -1,0 +1,196 @@
+import Foundation
+import OtiumCore
+import Testing
+@testable import OtiumUI
+
+private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
+
+@MainActor @Suite(.serialized) struct PlayerTests {
+    @Test(arguments: ["a.mp4", "a.mov", "a.m4a", "a.mp3", "a.wav", "a.flac", "a.mkv", "a.webm", "a.avi", "a.ogg", "a.wma"])
+    func playsEveryKindOfFileToItsEnd(_ name: String) async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media([name, "z.m4a"], seconds: 4))
+        #expect(items.count == 2)
+        player.play(items[0], among: items)
+        try await wait(8) { player.time > 0.5 && player.isPlaying && player.length > 0 }
+        #expect(player.failure == nil && abs(player.length - 4) < 0.3)
+        try await wait(8) { player.now?.id == items[1].id }
+        player.stop()
+    }
+
+    @Test func pausesSeeksChangesSpeedAndSkips() async throws {
+        for name in ["a.mp4", "a.mkv"] {
+            let desk = Desk()
+            defer { try? FileManager.default.removeItem(at: desk.folder) }
+            let store = try desk.open(), player = desk.player(store)
+            let items = store.add(files: try await desk.media([name], seconds: 60))
+            player.play(items[0], among: items)
+            try await wait(8) { player.time > 0.3 }
+            player.pause()
+            try await wait(3) { !player.isPlaying }
+            let place = player.time
+            try await Task.sleep(for: .milliseconds(600))
+            #expect(abs(player.time - place) < 0.3, "\(name)")
+            player.seek(to: 30)
+            player.play()
+            try await wait(5) { player.time > 30.3 && player.time < 33 }
+            player.set(speed: 2)
+            let from = player.time, began = Date.now
+            try await Task.sleep(for: .seconds(2))
+            let ratio = (player.time - from) / Date.now.timeIntervalSince(began)
+            #expect(ratio > 1.6 && ratio < 2.4, "\(name) ran at \(ratio)")
+            player.set(speed: 1)
+            player.stop()
+        }
+    }
+
+    @Test func repeatsOneForAsLongAsHeSleeps() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["a.m4a", "b.ogg"], seconds: 4))
+        for item in items {
+            player.play(item, among: items)
+            while player.queue.repeat != .one { player.turnRepeat() }
+            var turns = 0, last = 0.0
+            try await wait(20) {
+                if player.time < last - 0.3 { turns += 1 }
+                last = player.time
+                return turns >= 2
+            }
+            #expect(player.now?.id == item.id)
+        }
+        player.stop()
+    }
+
+    @Test func theSleepTimerStopsIt() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["a.m4a", "b.m4a"], seconds: 2))
+        player.play(items[0], among: items)
+        player.set(sleep: .endOfThis)
+        try await wait(5) { player.isPlaying }
+        try await wait(6) { !player.isPlaying && player.sleep == nil }
+        #expect(player.now?.id == items[0].id)
+
+        while player.queue.repeat != .one { player.turnRepeat() }
+        player.play()
+        player.set(sleep: .at(.now.addingTimeInterval(3)))
+        try await wait(3) { player.isPlaying }
+        try await wait(6) { !player.isPlaying }
+        #expect(player.sleep == nil)
+        player.stop()
+    }
+
+    @Test func aLongVideoReopensWhereHeLeftIt() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["long.m4a"], seconds: 1200))
+        player.play(items[0], among: items)
+        try await wait(5) { player.length > 1000 }
+        player.seek(to: 700)
+        try await wait(5) { player.time > 700.3 }
+        player.stop()
+
+        let again = try desk.open(), second = desk.player(again)
+        second.play(again.items[0], among: again.items)
+        try await wait(5) { second.time > 699 && second.time < 706 }
+        second.stop()
+    }
+
+    @Test func renamingAndDeletingWhatPlaysNeverStopsTheRest() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["a.m4a", "b.m4a", "c.m4a"], seconds: 2))
+        player.play(items[0], among: items)
+        try await wait(5) { player.isPlaying }
+        store.rename(items[0].id, to: "Mine / now")
+        #expect(player.now?.title == "Mine / now")
+        store.remove([items[1].id])
+        try await wait(8) { player.now?.id == items[2].id }
+        store.remove([items[2].id])
+        #expect(player.now == nil)
+    }
+
+    @Test func playlistsHoldSongsAndVideosTogether() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open()
+        let items = store.add(files: try await desk.media(["a.mp4", "b.m4a", "c.mkv"], seconds: 1))
+        #expect(items.map(\.kind) == [.video, .audio, .video])
+        let list = store.addPlaylist("Night", with: [items[1].id, items[0].id])
+        #expect(store.addPlaylist("Night").name == "Night 2")
+        store.put([items[2].id, items[0].id], in: list.id)
+        store.move(in: list.id, from: [2], to: 0)
+        store.remove([items[1].id])
+        let again = try desk.open()
+        #expect(again.items(in: again.playlists[0]).map(\.title) == ["c", "a"])
+        #expect(FileManager.default.fileExists(atPath: items[1].file!.path(percentEncoded: false)))
+    }
+
+    @Test func filesOfEveryKindShowTheirLengthAndAPicture() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open()
+        let items = store.add(files: try await desk.media(["a.mkv", "b.avi", "c.mp4", "d.ogg"], seconds: 4))
+        try? await wait(5) { store.items.allSatisfy { $0.seconds == 4 } }
+        #expect(store.items.map { "\($0.title ?? "") \($0.seconds ?? 0)" } == ["a 4", "b 4", "c 4", "d 4"])
+        for item in items.prefix(3) { #expect(await store.covers.cover(of: item) != nil, "\(item.title ?? "")") }
+    }
+
+    @Test func subtitlesBesideAVideoAreRead() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let files = try await desk.media(["film.mp4"], seconds: 10)
+        try "1\n00:00:00,000 --> 00:00:09,000\nGood evening\n".write(to: files[0].deletingPathExtension().appendingPathExtension("srt"), atomically: true, encoding: .utf8)
+        let items = store.add(files: files)
+        player.play(items[0], among: items)
+        async let _ = try desk.look(store, player, "subtitles", wait: 3)
+        try await wait(6) { player.choices.contains { $0.kind == .words } }
+        try await Task.sleep(for: .seconds(3))
+        player.stop()
+    }
+
+    @Test func theSameFileIsNotAddedTwice() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open()
+        let files = try await desk.media(["a.m4a"], seconds: 1)
+        store.add(files: files)
+        store.add(files: [files[0].deletingLastPathComponent()])
+        #expect(store.items.count == 1)
+    }
+
+    @Test(.enabled(if: live)) func watchesYouTubeWithoutSavingIt() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let began = Date.now
+        player.watch(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: nil)
+        try await wait(20) { player.time > 0.2 }
+        print("LAP from tap to picture: \(Date.now.timeIntervalSince(began))")
+        #expect(player.now?.channel == "Blender" && player.length > 600)
+        player.seek(to: 60)
+        try await wait(10) { player.time > 60.5 }
+        try await desk.look(store, player, "youtube-playing")
+        try await desk.look(store, player, "youtube-playing-tall", size: NSSize(width: 640, height: 900))
+        player.pause()
+        store.save(player.now!.link!, title: player.now?.title, channel: player.now?.channel, as: store.shared.format("audio-m4a"))
+        try await wait(60) { store.items[0].file != nil }
+        player.stop()
+    }
+
+    @Test(.enabled(if: live)) func aVideoThatDoesNotExistSaysSo() async throws {
+        let store = try Desk().open(), player = Desk().player(store)
+        player.watch(URL(string: "https://www.youtube.com/watch?v=aaaaaaaaaaa")!, title: "Gone")
+        try await wait(25) { player.failure != nil }
+        #expect(!player.isWaiting && player.isOpen)
+        player.stop()
+    }
+}

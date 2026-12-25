@@ -1,0 +1,82 @@
+{
+ "about": "What plays next. items are in the order he sees; shuffled is the same items mixed. auto is the end of an item, otherwise he pressed a button.",
+ "cases": [
+  {
+   "items": "abc",
+   "now": "a",
+   "repeat": "off",
+   "auto": true,
+   "next": "b"
+  },
+  {
+   "items": "abc",
+   "now": "c",
+   "repeat": "off",
+   "auto": true,
+   "next": null
+  },
+  {
+   "items": "abc",
+   "now": "c",
+   "repeat": "off",
+   "auto": false,
+   "next": null
+  },
+  {
+   "items": "abc",
+   "now": "c",
+   "repeat": "all",
+   "auto": true,
+   "next": "a"
+  },
+  {
+   "items": "abc",
+   "now": "b",
+   "repeat": "one",
+   "auto": true,
+   "next": "b"
+  },
+  {
+   "items": "abc",
+   "now": "b",
+   "repeat": "one",
+   "auto": false,
+   "next": "c"
+  },
+  {
+   "items": "abc",
+   "now": "c",
+   "repeat": "one",
+   "auto": false,
+   "next": "a"
+  },
+  {
+   "items": "a",
+   "now": "a",
+   "repeat": "all",
+   "auto": true,
+   "next": "a"
+  },
+  {
+   "items": "abc",
+   "now": "a",
+   "repeat": "off",
+   "auto": false,
+   "previous": null
+  },
+  {
+   "items": "abc",
+   "now": "b",
+   "repeat": "off",
+   "auto": false,
+   "previous": "a"
+  },
+  {
+   "items": "abc",
+   "now": "a",
+   "repeat": "all",
+   "auto": false,
+   "previous": "c"
+  }
+ ]
+}

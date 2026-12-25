@@ -1,0 +1,5 @@
+{
+  "latest": "https://github.com/luisfpal/otium/releases/latest/download/update.json",
+  "files": "https://github.com/luisfpal/otium/releases/download/v{version}/",
+  "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiReFQaEn6xPGzgQ/S/VZWDG/wIs7fzpp3mmEIIwhZwIsgVru+r2xkNNk/5T+aQrflxeYbBdl2D4QXSz/zATH+w=="
+}

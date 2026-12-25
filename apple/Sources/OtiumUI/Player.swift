@@ -1,0 +1,579 @@
+import AVFoundation
+import MediaPlayer
+import OtiumCore
+import SwiftUI
+
+/// What is playing, whether from the list or straight from YouTube.
+struct Now: Equatable {
+    var id: Item.ID?
+    var link: URL?
+    var file: URL?
+    var title: String
+    var channel: String?
+    var kind: Format.Kind
+}
+
+enum Sleep: Equatable {
+    case at(Date)
+    case endOfThis
+}
+
+@MainActor @Observable public final class Player {
+    /// Things longer than this are watched in parts: they reopen where he left them.
+    private static let long = 600.0
+    static let speeds = 0.5...2.5
+    static let farthestSleep = 180.0
+
+    private(set) var now: Now?
+    private(set) var isPlaying = false
+    private(set) var isWaiting = false
+    private(set) var time = 0.0
+    private(set) var length = 0.0
+    private(set) var failure: String?
+    /// Shows a video on YouTube's own page.
+    @ObservationIgnored var onPage: (URL) -> Void = { _ in }
+    private(set) var queue = Queue()
+    private(set) var sleep: Sleep?
+    private(set) var speed: Double
+    /// Languages and subtitles, when there is something to choose.
+    private(set) var choices: [Choice] = []
+    /// Heights this video comes in, for one watched from YouTube.
+    private(set) var qualities: [Int] = []
+    /// The most he wants, or nothing to follow the connection.
+    private(set) var quality: Int?
+    /// The height that is on the screen now.
+    private(set) var height: Int?
+    private var captions: [Caption] = []
+    private var words: Words?
+    /// The words being said now.
+    var said: String? { words?.cues.said(at: time) }
+    /// The full screen of the player is showing.
+    var isOpen = false
+    private(set) var backend: any Backend
+
+    let store: Store
+    /// A test plays in silence.
+    @ObservationIgnored var loudness = 1.0
+    @ObservationIgnored private let settings: UserDefaults
+    @ObservationIgnored private let system: SystemBackend
+    @ObservationIgnored private var vlc: VLCBackend?
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var sleeping: Task<Void, Never>?
+    @ObservationIgnored private var kept = Date.distantPast
+    @ObservationIgnored private var address: URL?
+    @ObservationIgnored private var places: [String: Double]
+
+    public init(store: Store, settings: UserDefaults = .standard) {
+        self.store = store
+        self.settings = settings
+        system = SystemBackend()
+        backend = system
+        speed = settings.object(forKey: "speed") as? Double ?? 1
+        quality = settings.object(forKey: "quality") as? Int
+        places = settings.dictionary(forKey: "places") as? [String: Double] ?? [:]
+        queue.repeat = settings.string(forKey: "repeat").flatMap(Repeat.init) ?? .off
+        queue.shuffle(settings.bool(forKey: "shuffle"))
+        listen(to: system)
+        obeyTheSystem()
+        store.onRemoved = { [weak self] in self?.forgetRemoved() }
+    }
+
+    public private(set) var isLive = false
+    @ObservationIgnored private var ads: [Ad] = []
+    /// The picture is in its own small window, which has the buttons too.
+    private(set) var isFloating = false
+
+    // MARK: Starting something
+
+    /// Plays one item; the rest of what he is looking at follows it.
+    func play(_ item: Item, among items: [Item]) {
+        queue.play(item.id, among: items.filter { $0.file != nil }.map(\.id))
+        start(item)
+    }
+
+    func playAll(_ items: [Item], shuffled: Bool = false) {
+        let playable = items.filter { $0.file != nil }
+        guard let first = shuffled ? playable.randomElement() : playable.first else { return }
+        shuffle(shuffled)
+        play(first, among: playable)
+    }
+
+    func play(queued id: Item.ID) {
+        guard let item = store.item(id) else { return }
+        queue.move(to: id)
+        start(item)
+    }
+
+    private func start(_ item: Item) {
+        guard let file = item.file, FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
+            store.say("“\(item.title ?? "That file")” is no longer where it was.")
+            return
+        }
+        begin(Now(id: item.id, link: item.link, file: file, title: item.title ?? file.lastPathComponent, channel: item.channel, kind: item.kind))
+        length = Double(item.seconds ?? 0)
+        ads = item.ads ?? []
+        Task {
+            let found = await store.findAds(in: item)
+            if now?.id == item.id { ads = found }
+        }
+        Task {
+            guard let words = await store.words(of: item), now?.id == item.id else { return }
+            captions = [words.caption]
+            await showWanted(kept: words)
+        }
+        if item.kind == .video { isOpen = true }
+        open(file, at: Double(item.seconds ?? 0) > Self.long || item.seconds == nil ? item.position : 0)
+    }
+
+    /// Watches a YouTube video without saving it. The saved file is used when there is one.
+    func watch(_ link: URL, title: String?) {
+        if let saved = store.items.first(where: { $0.link == link && $0.kind == .video && $0.file != nil }) {
+            isOpen = true
+            return play(saved, among: [saved])
+        }
+        guard link != now?.link || failure != nil || now?.id != nil else { isOpen = true; return }
+        queue.clear()
+        begin(Now(id: nil, link: link, file: nil, title: title ?? "", channel: nil, kind: .video))
+        isOpen = true
+        isWaiting = true
+        asking = Task {
+            async let name = Titles.fetch(link)
+            do {
+                let stream = try await store.engine.stream(link)
+                guard !Task.isCancelled else { return }
+                // The title of a live one comes with today's date in it.
+                if var known = now {
+                    if known.title.isEmpty { known.title = stream.title }
+                    known.channel = known.channel ?? stream.channel
+                    now = known
+                }
+                isLive = stream.isLive
+                length = Double(stream.seconds ?? 0)
+                qualities = stream.qualities
+                captions = stream.captions
+                Task { await showWanted() }
+                open(stream.address, at: stream.isLive ? 0 : Links.videoID(link).flatMap { places[$0] } ?? 0)
+            } catch {
+                guard !Task.isCancelled else { return }
+                if let name = await name { now?.title = name.title; now?.channel = name.author_name }
+                stopWaiting((error as? DownloadFailure)?.message ?? error.localizedDescription)
+            }
+        }
+        Task {
+            if let found = await store.shared.ads.find(link), now?.link == link { ads = found }
+        }
+        Task {
+            guard let name = await Titles.fetch(link), now?.link == link else { return }
+            now?.title = name.title
+            now?.channel = name.author_name
+        }
+    }
+
+    private func begin(_ new: Now) {
+        keepPlace()
+        asking?.cancel()
+        backend.close()
+        now = new
+        time = 0
+        length = 0
+        isLive = false
+        failure = nil
+        isPlaying = false
+        choices = []
+        ads = []
+        captions = []
+        words = nil
+        qualities = []
+        height = nil
+    }
+
+    private func open(_ url: URL, at seconds: Double) {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        address = url
+        use(system)
+        time = seconds
+        isWaiting = true
+        asking = Task {
+            // The system says at once which files are not for it.
+            let fits = url.isFileURL ? ((try? await AVURLAsset(url: url).load(.isPlayable)) ?? false) : true
+            guard !Task.isCancelled else { return }
+            if !fits || Self.hasSubtitles(beside: url) { use(vlcBackend()) }
+            backend.set(quality: quality)
+            backend.open(url, at: seconds, speed: speed)
+            tellTheSystem()
+        }
+    }
+
+    /// VLC reads subtitles that lie beside a video; the system does not.
+    private static func hasSubtitles(beside url: URL) -> Bool {
+        url.isFileURL && ["srt", "ass", "ssa", "vtt"].contains { FileManager.default.fileExists(atPath: url.deletingPathExtension().appendingPathExtension($0).path(percentEncoded: false)) }
+    }
+
+    func choose(_ id: String?, _ kind: Choice.Kind) {
+        Task {
+            if kind == .words {
+                let caption = captions.first { $0.id == id }
+                settings.set(id != nil, forKey: "captions")
+                if let caption { settings.set(caption == captions.first ? nil : caption.language, forKey: "captionLanguage") }
+                await show(caption)
+                await backend.choose(caption == nil ? id : nil, kind)
+            } else {
+                await backend.choose(id, kind)
+            }
+            await learnChoices()
+        }
+    }
+
+    /// As he left it on the last video: off, or on in the language that is spoken, or in another he chose.
+    private func showWanted(kept: Words? = nil) async {
+        if settings.bool(forKey: "captions") {
+            let wanted = settings.string(forKey: "captionLanguage")
+            await show(captions.first { $0.language == wanted } ?? captions.first, kept: kept)
+        }
+        await learnChoices()
+    }
+
+    private func show(_ caption: Caption?, kept: Words? = nil) async {
+        guard let caption else { words = nil; return }
+        let link = now?.link
+        if let kept, kept.caption == caption { words = kept; return }
+        if let id = now?.id, let item = store.item(id) { words = await store.words(of: item); return }
+        let cues = await caption.cues()
+        guard now?.link == link else { return }
+        if cues.isEmpty { store.say("The captions did not arrive.") } else { words = Words(caption: caption, cues: cues) }
+    }
+
+    /// YouTube's captions are drawn by the app, the same with and without a connection. Those inside a file are drawn by the engine.
+    private func learnChoices() async {
+        var found = await backend.choices()
+        if now?.id == nil, now?.file == nil {
+            if found.contains(where: { $0.kind == .words && $0.isOn }) { await backend.choose(nil, .words) }
+            found.removeAll { $0.kind == .words }
+        }
+        choices = captions.map { Choice(kind: .words, id: $0.id, name: $0.label, isOn: $0 == words?.caption) } + found
+    }
+
+    func set(quality new: Int?) {
+        quality = new
+        settings.set(new, forKey: "quality")
+        // Opened again at the same place, so the change is seen at once and not after what is already loaded.
+        if let address, !qualities.isEmpty { open(address, at: time) }
+    }
+
+    func add(subtitles file: URL) {
+        guard let address else { return }
+        #if os(iOS)
+        _ = file.startAccessingSecurityScopedResource()
+        #endif
+        let engine = vlcBackend(), place = time
+        if backend !== engine {
+            use(engine)
+            engine.open(address, at: place, speed: speed)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            engine.add(subtitles: file)
+            try? await Task.sleep(for: .milliseconds(500))
+            await learnChoices()
+        }
+    }
+
+    private func vlcBackend() -> VLCBackend {
+        if let vlc { return vlc }
+        let new = VLCBackend()
+        listen(to: new)
+        vlc = new
+        return new
+    }
+
+    private func use(_ new: any Backend) {
+        if backend !== new { backend.close(); backend = new }
+        backend.set(volume: loudness)
+    }
+
+    private func listen(to engine: any Backend) {
+        engine.report = { [weak self, weak engine] report in
+            guard let self, engine === self.backend, self.now != nil else { return }
+            self.heard(report)
+        }
+    }
+
+    private func heard(_ report: Report) {
+        switch report {
+        case .time(let seconds):
+            guard seconds.isFinite else { return }
+            let last = time
+            time = seconds
+            if !isLive, let after = ads.landing(from: last, to: seconds, length: length) {
+                seek(to: after)
+                store.say("Ad skipped")
+            }
+            if Date.now.timeIntervalSince(kept) > 5 { keepPlace() }
+        case .length(let seconds):
+            guard seconds > 0, abs(seconds - length) > 0.05 else { return }
+            length = seconds
+            if let id = now?.id { store.learned(length: seconds, of: id) }
+            tellTheSystem()
+        case .playing(let on):
+            guard on != isPlaying else { return }
+            isPlaying = on
+            if on { Task { await learnChoices() } }
+            tellTheSystem()
+        case .waiting(let on): isWaiting = on
+        case .floats(let on):
+            isFloating = on
+            if on { isOpen = false }
+        case .returns: isOpen = true
+        case .choices: Task { await learnChoices() }
+        case .picture(let height): self.height = height
+        case .ended: finished()
+        case .refused(let reason):
+            if backend === system, let address {
+                use(vlcBackend())
+                backend.open(address, at: time, speed: speed)
+            } else {
+                print("Otium: \(now?.title ?? "") does not play: \(reason)")
+                stopWaiting("This file does not play.")
+            }
+        }
+    }
+
+    func stopWaiting(_ text: String) {
+        asking?.cancel()
+        failure = text
+        isWaiting = false
+        isPlaying = false
+        tellTheSystem()
+    }
+
+    private func finished() {
+        time = 0
+        keepPlace()
+        if sleep == .endOfThis {
+            sleep = nil
+            return rest()
+        }
+        if queue.repeat == .one || (queue.items.count <= 1 && queue.repeat == .all) {
+            backend.seek(to: 0)
+            return backend.play()
+        }
+        guard let next = queue.next(auto: true) else { return rest() }
+        play(queued: next)
+    }
+
+    /// At the end: quiet, at the start, ready to play again.
+    private func rest() {
+        backend.pause()
+        backend.seek(to: 0)
+        isPlaying = false
+        tellTheSystem()
+    }
+
+    // MARK: Buttons
+
+    func toggle() { isPlaying ? pause() : play() }
+
+    func play() {
+        if failure != nil, let link = now?.link, now?.id == nil { failure = nil; let title = now?.title; now = nil; return watch(link, title: title) }
+        if length > Self.long, time > 3 { seek(to: time - 2) }
+        backend.play()
+    }
+
+    func pause() {
+        backend.pause()
+        keepPlace()
+    }
+
+    func seek(to seconds: Double) {
+        time = min(max(0, seconds), length > 0 ? length : .infinity)
+        backend.seek(to: time)
+        tellTheSystem()
+    }
+
+    func skip(_ seconds: Double) { seek(to: time + seconds) }
+
+    /// With one song on repeat, Next would only start it again.
+    var hasNext: Bool { queue.next(auto: false).map { $0 != queue.now } ?? false }
+    var hasPrevious: Bool { queue.previous() != nil }
+
+    func next() { queue.next(auto: false).map(play(queued:)) }
+
+    /// As on every player: back to the start first, then to the one before.
+    func previous() {
+        if time > 3 || !hasPrevious { return seek(to: 0) }
+        queue.previous().map(play(queued:))
+    }
+
+    func set(speed new: Double) {
+        speed = min(max(Self.speeds.lowerBound, (new * 20).rounded() / 20), Self.speeds.upperBound)
+        settings.set(speed, forKey: "speed")
+        backend.set(speed: speed)
+        tellTheSystem()
+    }
+
+    func turnRepeat() {
+        queue.repeat = switch queue.repeat { case .off: .all; case .all: .one; case .one: .off }
+        settings.set(queue.repeat.rawValue, forKey: "repeat")
+    }
+
+    func shuffle(_ on: Bool) {
+        queue.shuffle(on)
+        settings.set(on, forKey: "shuffle")
+    }
+
+    /// The way out when YouTube does not hand the video over: its own page, with its own player.
+    func watchOnYouTube() {
+        guard let link = now?.link else { return }
+        stop()
+        onPage(link)
+    }
+
+    /// Closes the player and forgets what was playing.
+    func stop() {
+        keepPlace()
+        asking?.cancel()
+        backend.close()
+        now = nil
+        isOpen = false
+        isPlaying = false
+        queue.clear()
+        set(sleep: nil)
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    private func forgetRemoved() {
+        if let id = now?.id, store.item(id) == nil { return stop() }
+        queue.keep { store.item($0) != nil }
+        if let id = now?.id, let item = store.item(id) {
+            now?.title = item.title ?? now?.title ?? ""
+            now?.file = item.file
+        }
+        tellTheSystem()
+    }
+
+    // MARK: Sleep
+
+    func set(sleep new: Sleep?) {
+        sleeping?.cancel()
+        sleep = new
+        backend.set(volume: loudness)
+        guard case .at(let end) = new else { return }
+        sleeping = Task {
+            let fade = 10.0
+            try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow - fade)))
+            for step in stride(from: 1.0, through: 0, by: -0.05) {
+                guard !Task.isCancelled else { return }
+                backend.set(volume: step * loudness)
+                try? await Task.sleep(for: .seconds(min(fade, max(0, end.timeIntervalSinceNow)) * 0.05))
+            }
+            guard !Task.isCancelled else { return }
+            pause()
+            backend.set(volume: loudness)
+            sleep = nil
+        }
+    }
+
+    var sleepMinutes: Double {
+        guard case .at(let end) = sleep else { return 0 }
+        return max(1, (end.timeIntervalSinceNow / 60).rounded(.up))
+    }
+
+    // MARK: Places
+
+    /// Remembers where he is, for things too long for one sitting.
+    public func keepPlace() {
+        kept = .now
+        guard let now else { return }
+        let place = length > Self.long && time > 10 && time < length - 10 ? time : 0
+        if let id = now.id {
+            store.keep(place: place, of: id)
+        } else if let id = now.link.flatMap(Links.videoID) {
+            places[id] = place > 0 ? place : nil
+            settings.set(places, forKey: "places")
+        }
+    }
+
+    // MARK: Lock screen, headphones, keyboard
+
+    private func obeyTheSystem() {
+        let center = MPRemoteCommandCenter.shared()
+        func on(_ command: MPRemoteCommand, _ act: @escaping @MainActor (Player, MPRemoteCommandEvent) -> Void) {
+            command.addTarget { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, self.now != nil else { return .noActionableNowPlayingItem }
+                    act(self, event)
+                    return .success
+                }
+            }
+        }
+        on(center.playCommand) { player, _ in player.play() }
+        on(center.pauseCommand) { player, _ in player.pause() }
+        on(center.togglePlayPauseCommand) { player, _ in player.toggle() }
+        on(center.nextTrackCommand) { player, _ in player.next() }
+        on(center.previousTrackCommand) { player, _ in player.previous() }
+        center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipForwardCommand.preferredIntervals = [15]
+        on(center.skipBackwardCommand) { player, _ in player.skip(-15) }
+        on(center.skipForwardCommand) { player, _ in player.skip(15) }
+        on(center.changePlaybackPositionCommand) { player, event in
+            if let event = event as? MPChangePlaybackPositionCommandEvent { player.seek(to: event.positionTime) }
+        }
+        #if os(iOS)
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let ended = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue
+            let resume = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
+            MainActor.assumeIsolated {
+                guard let self, self.now != nil else { return }
+                if ended, resume { self.play() } else if !ended { self.keepPlace() }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let gone = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            MainActor.assumeIsolated { if gone { self?.pause() } }
+        }
+        #endif
+    }
+
+    private func tellTheSystem() {
+        guard let now else { return }
+        let center = MPRemoteCommandCenter.shared(), long = length > Self.long || now.id == nil
+        center.skipBackwardCommand.isEnabled = long
+        center.skipForwardCommand.isEnabled = long
+        center.nextTrackCommand.isEnabled = !long
+        center.previousTrackCommand.isEnabled = !long
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: now.title,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? speed : 0,
+            MPNowPlayingInfoPropertyMediaType: (now.kind == .video ? MPNowPlayingInfoMediaType.video : .audio).rawValue,
+        ]
+        info[MPMediaItemPropertyArtist] = now.channel
+        if length > 0 { info[MPMediaItemPropertyPlaybackDuration] = length }
+        let system = MPNowPlayingInfoCenter.default()
+        info[MPMediaItemPropertyArtwork] = system.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String == now.title ? system.nowPlayingInfo?[MPMediaItemPropertyArtwork] : nil
+        system.nowPlayingInfo = info
+        system.playbackState = isPlaying ? .playing : .paused
+        guard info[MPMediaItemPropertyArtwork] == nil else { return }
+        Task {
+            let name = now.link.flatMap(Links.videoID) ?? now.id?.uuidString ?? "none"
+            guard let picture = await store.covers.cover(link: now.link, file: now.file, name: name), self.now?.title == now.title else { return }
+            system.nowPlayingInfo?[MPMediaItemPropertyArtwork] = Self.artwork(picture)
+        }
+    }
+
+    /// The system asks for the picture on a thread of its own.
+    private nonisolated static func artwork(_ picture: Device.Picture) -> MPMediaItemArtwork {
+        #if os(macOS)
+        nonisolated(unsafe) let picture = picture
+        #endif
+        return MPMediaItemArtwork(boundsSize: picture.size) { _ in picture }
+    }
+
+    // MARK: Picture in picture
+
+    var canFloat: Bool { now?.kind == .video && backend === system && system.hasPictureInPicture }
+    func float() { system.togglePictureInPicture() }
+}

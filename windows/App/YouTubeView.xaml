@@ -1,0 +1,30 @@
+<UserControl x:Class="Otium.YouTubeView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="clr-namespace:Otium">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Height="56" Margin="12,0" LastChildFill="False">
+      <Button x:Name="BackButton" Style="{StaticResource Round}" ToolTip="Back" AutomationProperties.Name="Back" Click="Back"><o:Icon Is="return"/></Button>
+      <Button Style="{StaticResource Round}" ToolTip="YouTube's first page" AutomationProperties.Name="YouTube's first page" Click="Home"><o:Icon Is="home"/></Button>
+      <Button x:Name="Person" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Sign in to YouTube" AutomationProperties.Name="Sign in to YouTube" Click="AskSignIn"><o:Icon Is="person"/></Button>
+      <Button x:Name="SaveSome" DockPanel.Dock="Right" Style="{StaticResource Main}" Margin="0,0,8,0" MinHeight="36" Height="36" Click="AskSave"/>
+      <Button x:Name="SaveAll" DockPanel.Dock="Right" Style="{StaticResource Capsule}" Margin="0,0,8,0" MinHeight="36" Height="36" Click="AskAll">Save all</Button>
+    </DockPanel>
+    <Grid>
+      <StackPanel x:Name="Problem" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440">
+        <TextBlock x:Name="ProblemText" Style="{StaticResource Headline}" TextAlignment="Center" TextWrapping="Wrap"/>
+        <Button x:Name="ProblemButton" Style="{StaticResource Capsule}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="TryAgain">Try again</Button>
+      </StackPanel>
+      <Border x:Name="Room"/>
+      <Grid x:Name="Welcome" Margin="24">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel VerticalAlignment="Center" MaxWidth="360">
+          <o:Icon Is="mark" Size="72" HorizontalAlignment="Center" TextElement.Foreground="{DynamicResource Accent}"/>
+          <TextBlock Style="{StaticResource Headline}" FontSize="28" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0">Your YouTube, in Otium</TextBlock>
+          <TextBlock Style="{StaticResource Text}" Foreground="{DynamicResource Soft}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0">Your subscriptions and playlists are here once you sign in. Watching and saving also work without an account.</TextBlock>
+        </StackPanel>
+        <StackPanel Grid.Row="1" MaxWidth="420">
+          <Button x:Name="Continue" Style="{StaticResource Main}" Height="44" Click="AskSignIn">Continue with Google</Button>
+          <Button Style="{StaticResource Press}" Height="44" Margin="0,4,0,0" Click="Skip">Not now</Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</UserControl>

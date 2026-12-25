@@ -1,0 +1,448 @@
+package io.github.luisfpal.otium
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What is playing, whether from the list or straight from YouTube. */
+data class Now(val id: String?, val link: String?, val uri: String?, val title: String, val channel: String?, val kind: Format.Kind) {
+    val thumbnail get() = link?.let(Links::videoId)?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+}
+
+sealed interface Sleep {
+    data class At(val time: Long) : Sleep
+    data object EndOfThis : Sleep
+}
+
+/** Lives as long as the process; touched only on the main thread. */
+class Player(private val context: Context, val store: Store, private val scope: CoroutineScope) {
+    private val settings = context.getSharedPreferences("player", Context.MODE_PRIVATE)
+    private val phone by lazy { PhoneBackend(context).also(::listen) }
+    private val vlc by lazy { VlcBackend(context).also(::listen) }
+
+    var now by mutableStateOf<Now?>(null)
+        private set
+    var isPlaying by mutableStateOf(false)
+        private set
+    var isWaiting by mutableStateOf(false)
+        private set
+    var time by mutableStateOf(0L)
+        private set
+    var length by mutableStateOf(0L)
+        private set
+    var failure by mutableStateOf<String?>(null)
+        private set
+    var queue by mutableStateOf(Queue(repeat = Repeat.valueOf(settings.getString("repeat", null) ?: "Off"), isShuffled = settings.getBoolean("shuffle", false)))
+        private set
+    var sleep by mutableStateOf<Sleep?>(null)
+        private set
+    var speed by mutableStateOf(settings.getFloat("speed", 1f))
+        private set
+    /** Languages and subtitles, when there is something to choose. */
+    var choices by mutableStateOf<List<Choice>>(emptyList())
+        private set
+    /** Heights this video comes in, for one watched from YouTube. */
+    var qualities by mutableStateOf<List<Int>>(emptyList())
+        private set
+    /** The height he wants, or nothing to follow the connection. */
+    var quality by mutableStateOf(settings.getInt("quality", 0).takeIf { it > 0 })
+        private set
+    /** The height that is on the screen now. */
+    var height by mutableStateOf<Int?>(null)
+        private set
+    private var captions = emptyList<Caption>()
+    private var words by mutableStateOf<Words?>(null)
+    /** The words being said now. */
+    val said get() = words?.cues?.said(time)
+    var backend by mutableStateOf<Backend?>(null)
+        private set
+    /** The full screen of the player is showing. */
+    var isOpen by mutableStateOf(false)
+
+    /** The lock screen and the notification follow what is told here. */
+    var onChange: () -> Unit = {}
+    private var asking: Job? = null
+    private var sleeping: Job? = null
+    private var kept = 0L
+
+    init { store.onChanged = ::followStore }
+
+    var isLive by mutableStateOf(false)
+        private set
+    private var ads = emptyList<Ad>()
+    /** With one song on repeat, Next would only start it again. */
+    val hasNext get() = queue.next(auto = false).let { it != null && it != queue.now }
+    val hasPrevious get() = queue.previous() != null
+
+    // Starting something
+
+    /** Plays one item; the rest of what he is looking at follows it. */
+    fun play(item: Item, among: List<Item>) {
+        queue = queue.play(item.id, among.filter { it.uri != null }.map { it.id })
+        start(item)
+    }
+
+    fun playAll(items: List<Item>, shuffled: Boolean = false) {
+        val playable = items.filter { it.uri != null }
+        val first = (if (shuffled) playable.randomOrNull() else playable.firstOrNull()) ?: return
+        shuffle(shuffled)
+        play(first, playable)
+    }
+
+    fun playQueued(id: String) {
+        val item = store.item(id) ?: return
+        queue = queue.move(id)
+        start(item)
+    }
+
+    private fun start(item: Item) {
+        val uri = item.uri ?: return
+        if (!store.has(uri)) return store.say("“${item.title ?: "That file"}” is no longer where it was.")
+        begin(Now(item.id, item.link, uri, item.title.orEmpty(), item.channel, item.kind))
+        length = (item.seconds ?: 0) * 1000L
+        ads = item.ads.orEmpty()
+        scope.launch {
+            val found = store.findAds(item)
+            if (now?.id == item.id) ads = found
+        }
+        scope.launch {
+            val kept = store.words(item) ?: return@launch
+            if (now?.id != item.id) return@launch
+            captions = listOf(kept.caption)
+            showWanted()
+        }
+        if (item.kind == Format.Kind.Video) isOpen = true
+        open(Uri.parse(uri), if (length > LONG || length == 0L) item.position else 0)
+    }
+
+    /** A file another app handed over for this moment. */
+    fun playLent(uri: Uri) {
+        scope.launch {
+            val found = store.lent(uri) ?: return@launch store.say("No song or video there.")
+            queue = queue.clear()
+            begin(Now(null, null, uri.toString(), found.title, found.artist, found.kind))
+            isOpen = true
+            open(uri, 0)
+        }
+    }
+
+    /** Watches a YouTube video without saving it. The saved file is used when there is one. */
+    fun watch(link: String, title: String?) {
+        store.items.firstOrNull { it.link == link && it.kind == Format.Kind.Video && it.uri != null }?.let { isOpen = true; return play(it, listOf(it)) }
+        isOpen = true
+        if (link == now?.link && failure == null && now?.id == null) return
+        queue = queue.clear()
+        begin(Now(null, link, null, title.orEmpty(), null, Format.Kind.Video))
+        isWaiting = true
+        scope.launch { store.shared.ads.find(link)?.let { if (now?.link == link) ads = it } }
+        scope.launch {
+            val name = Titles.fetch(link) ?: return@launch
+            if (now?.link == link) { now = now?.copy(title = name.title, channel = name.channel); onChange() }
+        }
+        asking = scope.launch {
+            try {
+                val stream = store.engine.stream(link)
+                // The title of a live one comes with today's date in it.
+                now = now?.let { it.copy(title = it.title.ifEmpty { stream.title }, channel = it.channel ?: stream.channel) }
+                isLive = stream.isLive
+                length = (stream.seconds ?: 0) * 1000L
+                qualities = stream.qualities
+                captions = stream.captions
+                scope.launch { showWanted() }
+                open(Uri.parse(stream.address), if (stream.isLive) 0 else settings.getLong(place(link), 0))
+            } catch (wrong: DownloadFailure) {
+                refuse(wrong.message)
+            }
+        }
+    }
+
+    private fun begin(new: Now) {
+        keepPlace()
+        asking?.cancel()
+        backend?.close()
+        now = new
+        time = 0
+        length = 0
+        isLive = false
+        failure = null
+        isPlaying = false
+        choices = emptyList()
+        ads = emptyList()
+        captions = emptyList()
+        words = null
+        qualities = emptyList()
+        height = null
+        opened = null
+        PlaybackService.start(context)
+    }
+
+    private fun open(uri: Uri, at: Long, with: Backend = phone, subtitles: Uri? = null) {
+        if (backend !== with) { backend?.close(); backend = with }
+        time = at
+        isWaiting = true
+        with.volume(1f)
+        with.quality(if (qualities.isEmpty()) null else quality)
+        with.open(uri, at, speed, subtitles)
+        opened = uri
+        onChange()
+    }
+
+    private var opened: Uri? = null
+
+    private fun listen(engine: Backend) {
+        engine.report = { if (engine === backend && now != null) heard(it) }
+    }
+
+    private fun heard(report: Report) {
+        when (report) {
+            is Report.Time -> {
+                val last = time
+                time = report.at
+                if (!isLive) ads.landing(last / 1000.0, time / 1000.0, length / 1000.0)?.let {
+                    seek((it * 1000).toLong())
+                    store.say("Ad skipped")
+                }
+                if (System.currentTimeMillis() - kept > 5_000) keepPlace()
+                return
+            }
+            is Report.Length -> if (report.of > 0 && abs(report.of - length) > 50) {
+                length = report.of
+                now?.id?.let { store.learned((report.of / 1000f).roundToInt(), it) }
+            }
+            is Report.Playing -> isPlaying = report.on
+            is Report.Waiting -> isWaiting = report.on
+            Report.Choices -> learnChoices()
+            is Report.Picture -> height = report.height
+            Report.Ended -> finished()
+            is Report.Refused -> {
+                Log.w("Otium", "${now?.title}: ${report.why}")
+                val uri = opened
+                if (backend === phone && uri != null && now?.uri != null) open(uri, time, vlc)
+                else refuse(if (now?.uri != null) "This file does not play." else "The video stopped. Check the connection.")
+            }
+        }
+        onChange()
+    }
+
+    private fun refuse(text: String) {
+        failure = text
+        isWaiting = false
+        isPlaying = false
+        onChange()
+    }
+
+    private fun finished() {
+        time = 0
+        keepPlace()
+        if (sleep == Sleep.EndOfThis) { sleep = null; return rest() }
+        if (queue.repeat == Repeat.One || (queue.items.size <= 1 && queue.repeat == Repeat.All)) {
+            backend?.seek(0)
+            backend?.play()
+            return
+        }
+        queue.next(auto = true)?.let(::playQueued) ?: rest()
+    }
+
+    /** At the end: quiet, at the start, ready to play again. */
+    private fun rest() {
+        backend?.pause()
+        backend?.seek(0)
+        isPlaying = false
+    }
+
+    // Buttons
+
+    /** Playing, or about to. */
+    val isOn get() = isPlaying || (isWaiting && failure == null)
+
+    fun toggle() = if (isOn) pause() else play()
+
+    fun play() {
+        val was = now ?: return
+        if (opened == null || (failure != null && was.uri == null)) {
+            if (was.link != null && was.id == null) { now = null; watch(was.link, was.title) }
+            return
+        }
+        if (failure != null) return
+        if (length > LONG && time > 3_000) seek(time - 2_000)
+        PlaybackService.start(context)
+        backend?.play()
+    }
+
+    fun pause() {
+        if (opened == null) { asking?.cancel(); isWaiting = false; return onChange() }
+        backend?.pause()
+        keepPlace()
+    }
+
+    fun seek(to: Long) {
+        time = to.coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
+        backend?.seek(time)
+        onChange()
+    }
+
+    fun skip(by: Long) = seek(time + by)
+
+    fun next() { queue.next(auto = false)?.let(::playQueued) }
+
+    /** As on every player: back to the start first, then to the one before. */
+    fun previous() {
+        val before = queue.previous()
+        if (time > 3_000 || before == null) seek(0) else playQueued(before)
+    }
+
+    fun playAt(new: Float) {
+        speed = ((new * 20).roundToInt() / 20f).coerceIn(SPEEDS)
+        settings.edit { putFloat("speed", speed) }
+        backend?.speed(speed)
+        onChange()
+    }
+
+    fun turnRepeat() {
+        queue = queue.copy(repeat = Repeat.entries[(queue.repeat.ordinal + 1) % 3])
+        settings.edit { putString("repeat", queue.repeat.name) }
+        onChange()
+    }
+
+    fun shuffle(on: Boolean) {
+        queue = queue.shuffle(on)
+        settings.edit { putBoolean("shuffle", on) }
+        onChange()
+    }
+
+    fun choose(id: String?, kind: Choice.Kind) {
+        if (kind == Choice.Kind.Words) {
+            val caption = captions.firstOrNull { it.id == id }
+            settings.edit {
+                putBoolean("captions", id != null)
+                if (caption != null) putString("captionLanguage", caption.language.takeIf { caption != captions.first() })
+            }
+            backend?.choose(id.takeIf { caption == null }, kind)
+            scope.launch { show(caption); learnChoices() }
+        } else {
+            backend?.choose(id, kind)
+        }
+        learnChoices()
+    }
+
+    /** As he left it on the last video: off, or on in the language that is spoken, or in another he chose. */
+    private suspend fun showWanted() {
+        if (settings.getBoolean("captions", false)) {
+            val wanted = settings.getString("captionLanguage", null)
+            show(captions.firstOrNull { it.language == wanted } ?: captions.firstOrNull())
+        }
+        learnChoices()
+    }
+
+    private suspend fun show(caption: Caption?) {
+        if (caption == null) { words = null; return }
+        val at = now
+        val found = at?.id?.let(store::item)?.let { store.words(it) } ?: Words(caption, caption.cues())
+        if (now?.link != at?.link) return
+        if (found.cues.isEmpty()) store.say("The captions did not arrive.") else words = found
+    }
+
+    /** YouTube's captions are drawn by the app, the same with and without a connection. Those inside a file are drawn by the engine. */
+    private fun learnChoices() {
+        var found = backend?.choices().orEmpty()
+        if (now?.uri == null) {
+            if (found.any { it.kind == Choice.Kind.Words && it.isOn }) backend?.choose(null, Choice.Kind.Words)
+            found = found.filter { it.kind != Choice.Kind.Words }
+        }
+        choices = captions.map { Choice(Choice.Kind.Words, it.id, it.label, it == words?.caption) } + found
+    }
+
+    fun ask(height: Int?) {
+        quality = height
+        settings.edit { putInt("quality", height ?: 0) }
+        if (qualities.isNotEmpty()) backend?.quality(height)
+    }
+
+    fun addSubtitles(file: Uri) { opened?.let { open(it, time, vlc, file) } }
+
+    /** Shows a video on YouTube's own page. */
+    var onPage: (String) -> Unit = {}
+
+    /** The way out when YouTube does not hand the video over: its own page, with its own player. */
+    fun watchOnYouTube() {
+        val link = now?.link ?: return
+        stop()
+        onPage(link)
+    }
+
+    /** Closes the player and forgets what was playing. */
+    fun stop() {
+        keepPlace()
+        asking?.cancel()
+        backend?.close()
+        now = null
+        isOpen = false
+        isPlaying = false
+        isWaiting = false
+        queue = queue.clear()
+        sleepAt(null)
+        onChange()
+    }
+
+    private fun followStore() {
+        val id = now?.id
+        if (id != null && store.item(id) == null) return stop()
+        queue = queue.keep { store.item(it) != null }
+        id?.let(store::item)?.let { now = now?.copy(title = it.title.orEmpty()) }
+        onChange()
+    }
+
+    // Sleep
+
+    fun sleepAt(new: Sleep?) {
+        sleeping?.cancel()
+        sleep = new
+        backend?.volume(1f)
+        if (new !is Sleep.At) return
+        sleeping = scope.launch {
+            delay((new.time - System.currentTimeMillis() - FADE).coerceAtLeast(0))
+            val step = (new.time - System.currentTimeMillis()).coerceIn(0, FADE) / 20
+            for (part in 20 downTo 0) {
+                backend?.volume(part / 20f)
+                delay(step)
+            }
+            pause()
+            sleep = null
+            backend?.volume(1f)
+        }
+    }
+
+    val sleepMinutes get() = (sleep as? Sleep.At)?.let { ceil((it.time - System.currentTimeMillis()) / 60_000.0).toInt().coerceAtLeast(1) } ?: 0
+
+    // Places
+
+    private fun place(link: String) = "place " + Links.videoId(link)
+
+    /** Remembers where he is, for things too long for one sitting. */
+    fun keepPlace() {
+        kept = System.currentTimeMillis()
+        val now = now ?: return
+        val place = if (length > LONG && time > 10_000 && time < length - 10_000) time else 0
+        if (now.id != null) store.keep(place, now.id)
+        else if (now.link != null) settings.edit { if (place > 0) putLong(place(now.link), place) else remove(place(now.link)) }
+    }
+
+    companion object {
+        /** Things longer than this are watched in parts: they reopen where he left them. */
+        private const val LONG = 600_000L
+        private const val FADE = 10_000L
+        val SPEEDS = 0.5f..2.5f
+        const val FARTHEST_SLEEP = 180
+    }
+}

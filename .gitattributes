@@ -1,0 +1,5 @@
+# The scripts run in Git Bash too, which stops at a carriage return.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.jar binary

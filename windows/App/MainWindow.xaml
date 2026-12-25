@@ -1,0 +1,42 @@
+<Window x:Class="Otium.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="clr-namespace:Otium"
+        Title="Otium" Width="1120" Height="740" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterScreen" AllowDrop="True" Background="{DynamicResource Back}" FontFamily="{StaticResource Face}" UseLayoutRounding="True">
+  <Grid x:Name="All">
+    <Grid x:Name="Shell">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Border Grid.RowSpan="2" Background="{DynamicResource Side}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="12,12">
+            <RadioButton x:Name="LibraryPlace" Style="{StaticResource Place}" GroupName="Places" IsChecked="True" AutomationProperties.Name="Library" Click="GoLibrary"/>
+            <RadioButton x:Name="YouTubePlace" Style="{StaticResource Place}" GroupName="Places" AutomationProperties.Name="YouTube" Click="GoYouTube"/>
+            <Button x:Name="NewVersion" Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="12,8" Visibility="Collapsed" AutomationProperties.Name="Restart to update" ToolTip="A new version is here. It also comes by itself the next time you close Otium." Click="Restart"/>
+            <TextBlock x:Name="ListsTitle" Text="Playlists" Style="{StaticResource Detail}" FontWeight="SemiBold" Margin="12,20,0,6"/>
+            <StackPanel x:Name="Lists"/>
+            <StackPanel x:Name="His"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Grid x:Name="PlaceRoom" Grid.Column="1"/>
+      <Border x:Name="Bar" Grid.Column="1" Grid.Row="1" Height="64" Background="{DynamicResource Side}" Visibility="Collapsed">
+        <Grid>
+          <Border x:Name="BarTrack" Height="2" VerticalAlignment="Top" Background="{DynamicResource Fill}"/>
+          <Border Height="2" VerticalAlignment="Top" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform x:Name="BarLine" ScaleX="0"/></Border.RenderTransform></Border>
+          <DockPanel Margin="12,2,12,0">
+            <Button DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Close the player" AutomationProperties.Name="Close the player" Click="CloseWhatPlays"><o:Icon Is="close"/></Button>
+            <Button x:Name="BarNext" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Next" AutomationProperties.Name="Next" Click="Next"><o:Icon Is="next"/></Button>
+            <Button x:Name="BarPlay" DockPanel.Dock="Right" Style="{StaticResource Round}" Click="Toggle"><Grid><o:Icon x:Name="BarPlayIcon" Is="play" Size="24"/><o:Ring x:Name="BarRing" Width="22" Height="22"/></Grid></Button>
+            <Button Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="4,0" ToolTip="Open the player" AutomationProperties.Name="Open the player" Click="OpenPlayer">
+              <DockPanel>
+                <Border Width="71" Height="40" CornerRadius="6" Background="{DynamicResource Fill}"><Grid><o:Icon x:Name="BarKind" Is="song" TextElement.Foreground="{DynamicResource Soft}" HorizontalAlignment="Center"/><Border CornerRadius="6"><Border.Background><ImageBrush x:Name="BarCover" Stretch="UniformToFill"/></Border.Background></Border></Grid></Border>
+                <StackPanel Margin="12,0" VerticalAlignment="Center"><TextBlock x:Name="BarTitle" Style="{StaticResource Title}" Foreground="{DynamicResource Ink}"/><TextBlock x:Name="BarChannel" Style="{StaticResource Detail}"/></StackPanel>
+              </DockPanel>
+            </Button>
+          </DockPanel>
+        </Grid>
+      </Border>
+    </Grid>
+    <Popup x:Name="Notice" Placement="Relative" PlacementTarget="{Binding ElementName=All}" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="12" IsHitTestVisible="False">
+      <Border CornerRadius="18" Background="{DynamicResource Ink}" Padding="18,9" Margin="8"><TextBlock x:Name="NoticeText" Style="{StaticResource Text}" FontSize="13" Foreground="{DynamicResource Back}" MaxWidth="520" TextWrapping="Wrap"/></Border>
+    </Popup>
+  </Grid>
+</Window>

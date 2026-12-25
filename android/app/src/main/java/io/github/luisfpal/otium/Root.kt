@@ -1,0 +1,141 @@
+package io.github.luisfpal.otium
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/** The whole app: two places, a bar that follows him, and the player over everything. */
+@Composable
+fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Unit, onSave: () -> Unit) {
+    val store = app.store
+    val player = app.player
+    if (floating && player.now != null) return PlayerScreen(player, true, float)
+    var onYouTube by rememberSaveable { mutableStateOf(false) }
+    var list by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(player) { player.onPage = { onYouTube = true; app.youTube.watch(it) } }
+    BackHandler(onYouTube || list != null) {
+        if (onYouTube && app.youTube.canGoBack) app.youTube.goBack() else if (onYouTube) onYouTube = false else list = null
+    }
+
+    val menu = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    fun closeMenu() { scope.launch { menu.close() } }
+    BackHandler(menu.isOpen, ::closeMenu)
+
+    // From the very edge the finger means Back, so only the button opens it.
+    CompositionLocalProvider(LocalContentColor provides colors.onBackground) { ModalNavigationDrawer(
+        { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
+    ) { Box(Modifier.fillMaxSize().background(colors.background)) {
+        // Under the open player nothing is there for a screen reader either.
+        Column(Modifier.fillMaxSize().then(if (player.isOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
+            Box(Modifier.weight(1f)) {
+                if (onYouTube) {
+                    val kept = store.ready.mapNotNull { it.link?.let(Links::videoId) }
+                    LaunchedEffect(kept) { app.youTube.kept = kept }
+                    val beingRead = store.readings.filter { it.result == null }.mapNotNull { Uri.parse(it.link).getQueryParameter("list") }
+                    LaunchedEffect(beingRead) { app.youTube.beingRead = beingRead }
+                    YouTubeScreen(app.youTube, store.ready.size, { scope.launch { menu.open() } }, { store.add(it, app.youTube.pageName); app.isAdding = true }) { app.isAdding = true }
+                }
+                else Library(store, player, list, { list = it }, app.update) { app.isAdding = true }
+            }
+            if (player.now != null) NowBar(player)
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
+                Place(R.drawable.ic_library, "Library", !onYouTube, Modifier.weight(1f)) { if (!onYouTube) list = null; onYouTube = false }
+                Place(R.drawable.ic_youtube, "YouTube", onYouTube, Modifier.weight(1f)) { if (onYouTube) app.youTube.goHome(); onYouTube = true }
+            }
+        }
+        AnimatedVisibility(player.isOpen && player.now != null, enter = slideInVertically(spring(stiffness = 400f)) { it }, exit = slideOutVertically(spring(stiffness = 400f)) { it }) {
+            PlayerScreen(player, false, float)
+        }
+        Notice(store.notice, Modifier.align(Alignment.TopCenter))
+    } } }
+    if (app.isAdding) AddSheet(store, { app.isAdding = false; store.forgetReadings() }, onPaste, onSave)
+}
+
+@Composable
+private fun Place(icon: Int, name: String, on: Boolean, modifier: Modifier, go: () -> Unit) = Column(
+    modifier.fillMaxSize().selectable(on, role = Role.Tab, onClick = go), Arrangement.Center, Alignment.CenterHorizontally,
+) {
+    val color = if (on) colors.primary else colors.onSurfaceVariant
+    Icon(painterResource(icon), null, tint = color)
+    Text(name, style = Look.badge, color = color)
+}
+
+/** What is playing, wherever he is in the app. */
+@Composable
+private fun NowBar(player: Player) {
+    val now = player.now ?: return
+    Box(Modifier.padding(horizontal = 8.dp).clip(Look.bigShape).background(colors.surfaceContainer).clickable(onClickLabel = "Open the player") { player.isOpen = true }) {
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 8.dp, end = 4.dp), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
+            Cover(now.thumbnail, now.uri, now.kind, Modifier.size(78.dp, 44.dp).clip(Look.thumbnailShape))
+            Column(Modifier.weight(1f)) {
+                Text(now.title.ifEmpty { "YouTube" }, style = Look.small, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                now.channel?.let { Text(it, style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if (player.isWaiting) Box(Modifier.size(Look.touch), Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), colors.primary, Look.ring) }
+            else RoundButton(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, if (player.isPlaying) "Pause" else "Play", colors.onSurface, 28.dp) { player.toggle() }
+            // Next is one tap away and on the lock screen. The title needs the room more.
+            RoundButton(R.drawable.ic_close, "Close the player", colors.onSurfaceVariant) { player.stop() }
+        }
+        if (player.length > 0) Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 2.dp).fillMaxWidth().height(2.dp).background(colors.onSurface.copy(alpha = 0.12f), CircleShape)) {
+            Box(Modifier.fillMaxWidth((player.time / player.length.toFloat()).coerceIn(0f, 1f)).height(2.dp).background(colors.primary, CircleShape))
+        }
+    }
+}
+
+/** One sentence that leaves by itself. */
+@Composable
+private fun Notice(text: String?, modifier: Modifier) {
+    var last by remember { mutableStateOf("") }
+    text?.let { last = it }
+    AnimatedVisibility(text != null, modifier.statusBarsPadding().padding(Look.gap), fadeIn(), fadeOut()) {
+        Text(last, Modifier.background(colors.surfaceContainerHigh, CircleShape).padding(horizontal = 16.dp, vertical = 10.dp), style = Look.detail, color = colors.onSurface)
+    }
+}

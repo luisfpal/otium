@@ -1,0 +1,265 @@
+package io.github.luisfpal.otium
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.MutableContextWrapper
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.SystemClock
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
+import androidx.webkit.WebViewCompat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+
+/** YouTube's own pages, for finding things. Watching happens in the app's player. */
+@SuppressLint("SetJavaScriptEnabled")
+class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, private val onKeep: (String, String?) -> Unit, private val onList: (String, String?) -> Unit) {
+    private val place = MutableContextWrapper(app)
+    var canGoBack by mutableStateOf(false)
+        private set
+    var progress by mutableStateOf(1f)
+        private set
+    private val account = Account(app)
+    private val scope = MainScope()
+    private var isTested = false
+    val isSignedIn get() = account.isIn || isTested
+    var failure by mutableStateOf<String?>(null)
+        private set
+    private var address by mutableStateOf<String?>(null)
+
+    /** The playlist or channel on the screen, which can be saved whole. */
+    val list get() = address?.let(Links::find)?.firstOrNull()?.takeIf(Links::isList)
+
+    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false)
+
+    /** A channel he follows. */
+    @Serializable data class Channel(val link: String, val title: String, val picture: String? = null)
+
+    private var reading: CompletableDeferred<Engine.VideoList?>? = null
+    /** The one video that may play in the page, because the app could not get it. */
+    private var allowed by mutableStateOf<String?>(null)
+
+    private val memory = app.getSharedPreferences("youtube", Context.MODE_PRIVATE)
+    /** The channels he follows, kept so that they are there before YouTube is. */
+    var channels by mutableStateOf(memory.getString("channels", null)?.let { Shared.json.decodeFromString<List<Channel>>(it) }.orEmpty())
+        private set
+    private var channelsAsked: Long? = null
+
+    /** The list of channels is unfolded. */
+    private val unfolded = mutableStateOf(memory.getBoolean("channelsShown", true))
+    var showsChannels: Boolean
+        get() = unfolded.value
+        set(new) { unfolded.value = new; memory.edit { putBoolean("channelsShown", new) } }
+
+    private fun keep(found: List<Channel>) { channels = found; memory.edit { putString("channels", Shared.json.encodeToString(found)) } }
+
+    /** Videos in the basket, whose buttons show a tick. */
+    var kept = emptyList<String>()
+        set(new) { if (field != new) { field = new; if (page.url != null) mark() } }
+
+    /** Playlists being read, whose buttons turn. */
+    var beingRead = emptyList<String>()
+        set(new) { if (field != new) { field = new; if (page.url != null) mark() } }
+
+    private fun mark() = page.evaluateJavascript("window.otiumPage?.keep(${Shared.json.encodeToString(kept)});window.otiumPage?.busy(${Shared.json.encodeToString(beingRead)})", null)
+
+    /** What the page on the screen calls itself. */
+    val pageName get() = page.title?.replace(Regex("^\\(\\d+\\)\\s*|\\s-\\sYouTube$"), "")?.ifBlank { null }
+
+    private fun heard(tap: Tap) {
+        fun clean(link: String?) = link?.let(Links::find)?.firstOrNull()
+        val title = tap.title.ifEmpty { null }
+        if (tap.stale) introduce(isStale = true)
+        clean(tap.link)?.let { onVideo(it, title) }
+        clean(tap.keep)?.let { onKeep(it, title) }
+        clean(tap.list)?.let { onList(it, title) }
+        tap.items?.let { items ->
+            val entries = items.mapNotNull { item -> clean(item.link)?.let { Engine.Entry(it, item.title, null, null) } }
+            reading?.complete(if (entries.isEmpty()) null else Engine.VideoList(title, entries))
+        }
+        // Nothing found means that YouTube changed its page sooner than that he left every channel.
+        tap.channels?.mapNotNull { one -> clean(one.link)?.let { one.copy(link = it) } }?.takeIf { it.isNotEmpty() }?.let(::keep)
+    }
+
+    /** Opens a playlist that only he can see and reads it from the page, down to its end. */
+    suspend fun read(list: String): Engine.VideoList? {
+        if (!isSignedIn || "/playlist" !in list || reading != null) return null
+        val found = CompletableDeferred<Engine.VideoList?>().also { reading = it }
+        page.loadUrl(list.replace("www.", "m."))
+        return try { withTimeoutOrNull(600_000) { found.await() } } finally { reading = null }
+    }
+
+    internal fun signedInForTests() { isTested = true }
+
+    private fun askPage(what: String) = page.evaluateJavascript("void window.otiumPage.$what()", null)
+
+    private fun arrived(url: Uri) {
+        // A page that did not come also "arrives".
+        if (failure != null || url.host?.endsWith("youtube.com") != true) return
+        mark()
+        introduce()
+    }
+
+    /** The page is given his pass and draws his own things with it. */
+    private fun introduce(isStale: Boolean = false) {
+        scope.launch {
+            var pass = account.access(isStale)
+            // One failed request does not make him a stranger.
+            for (wait in 1..3) { if (pass != null || !account.isIn) break; delay(wait * 2_000L); pass = account.access() }
+            if (pass == null && account.isIn) return@launch
+            if (isStale) { if (pass == null) return@launch; channelsAsked = null }
+            page.evaluateJavascript("window.otiumPage?.pass(${Shared.json.encodeToString(pass)})", null)
+            if (reading != null) askPage("read")
+            val now = SystemClock.elapsedRealtime()
+            if (!isSignedIn) {
+                if (channels.isNotEmpty()) keep(emptyList())
+                channelsAsked = null
+            } else if (now - (channelsAsked ?: -HOUR) >= HOUR) {
+                channelsAsked = now
+                askPage("channels")
+            }
+        }
+    }
+
+    private val page by lazy {
+        WebView(place).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            // Chrome's name with ours at the end, as other browsers built on this view do.
+            settings.userAgentString = settings.userAgentString.replace("; wv)", ")").replace("Version/4.0 ", "") + " Otium"
+            settings.mediaPlaybackRequiresUserGesture = true
+            CookieManager.getInstance().setAcceptCookie(true)
+            WebViewCompat.addWebMessageListener(this, "otium", setOf("https://*.youtube.com")) { _, message, _, _, _ ->
+                heard(Shared.json.decodeFromString<Tap>(message.data.orEmpty()))
+            }
+            WebViewCompat.addDocumentStartJavaScript(this, app.assets.open("youtube.js").bufferedReader().readText(), setOf("https://*.youtube.com"))
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url
+                    val link = Links.find(url.toString()).firstOrNull()
+                    if (link != null && link == allowed && url.fragment == "otium") return false
+                    if (link != null && !Links.isList(link)) { onVideo(link, null); return true }
+                    val host = url.host.orEmpty()
+                    // YouTube's own buttons for signing in lead to the same place as ours.
+                    if (host == "accounts.google.com") { if (!isSignedIn) signIn(); return true }
+                    return url.scheme != "https" || (listOf("youtube.com", "google.com", "youtu.be").none { host == it || host.endsWith(".$it") } && ".google." !in host)
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { address = url; canGoBack = view.canGoBack() }
+                override fun onPageStarted(view: WebView, url: String?, icon: Bitmap?) { failure = null; address = url }
+                override fun onPageFinished(view: WebView, url: String?) {
+                    CookieManager.getInstance().flush()
+                    url?.let { arrived(Uri.parse(it)) }
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) failure = if (error.errorCode == ERROR_HOST_LOOKUP || error.errorCode == ERROR_CONNECT) "No connection." else error.description.toString()
+                }
+            }
+            webChromeClient = object : WebChromeClient() { override fun onProgressChanged(view: WebView, part: Int) { this@YouTube.progress = part / 100f } }
+        }
+    }
+
+    /** One page for the life of the app, so he comes back to where he was. */
+    fun view(activity: Context): WebView {
+        place.baseContext = activity
+        (page.parent as? ViewGroup)?.removeView(page)
+        return page
+    }
+
+    fun start() { if (page.url == null) goHome(); scope.launch { account.prepare() } }
+    fun goHome() { page.loadUrl("https://m.youtube.com/") }
+    fun goBack() { page.goBack() }
+    fun watch(link: String) { allowed = link; page.loadUrl(link.replace("www.", "m.") + "#otium") }
+
+    fun signIn() {
+        val from = place.baseContext
+        scope.launch {
+            account.signIn(from)?.let { Toast.makeText(from, it, Toast.LENGTH_LONG).show() }
+            if (isSignedIn) goHome()
+        }
+    }
+    fun signOut() { account.signOut(); goHome() }
+    val isAsking get() = account.isAsking
+    private var skipsSignIn by mutableStateOf(memory.getBoolean("skipsSignIn", false))
+    /** Until he signs in or says that he does not want to. A video that he sent here comes first. */
+    val isWelcoming get() = !isSignedIn && !skipsSignIn && allowed == null
+    fun skipSignIn() { skipsSignIn = true; memory.edit { putBoolean("skipsSignIn", true) } }
+    fun show(link: String) = page.loadUrl(link.replace("www.", "m."))
+    fun reload() { if (page.url == null) goHome() else page.reload() }
+
+    internal fun openForTests(link: String) = page.loadUrl(link)
+    internal val historyForTests get() = page.copyBackForwardList().let { list -> List(list.size) { list.getItemAtIndex(it).url } }
+
+    private companion object {
+        const val HOUR = 3_600_000L
+    }
+}
+
+@Composable
+fun YouTubeScreen(youTube: YouTube, waiting: Int, openMenu: () -> Unit, onList: (String) -> Unit, onSave: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    LaunchedEffect(Unit) { youTube.start() }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(Look.touch), verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(R.drawable.ic_menu, "Your YouTube", colors.onBackground, action = openMenu)
+        RoundButton(R.drawable.ic_return, "Back", colors.onBackground, enabled = youTube.canGoBack) { youTube.goBack() }
+        Spacer(Modifier.weight(1f))
+        youTube.list?.let { list ->
+            Capsule(colors.surfaceContainer, { onList(list) }, Modifier.padding(end = Look.gap), 40.dp) {
+                Row(Modifier.padding(horizontal = Look.edge), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_save), null, tint = colors.primary)
+                    Text("Save all", style = Look.action, color = colors.onSurface)
+                }
+            }
+        }
+        if (waiting > 0) Capsule(colors.primary, onSave, Modifier.padding(end = Look.gap), 40.dp) {
+            Text("Save $waiting", Modifier.padding(horizontal = Look.edge), style = Look.action, color = colors.onPrimary)
+        }
+        if (!youTube.isSignedIn && !youTube.isWelcoming) RoundButton(R.drawable.ic_person, "Sign in to YouTube", colors.onBackground) { youTube.signIn() }
+    }
+    Box(Modifier.fillMaxWidth(if (youTube.progress < 1f) youTube.progress else 0f).height(2.dp).background(colors.primary))
+    Box(Modifier.weight(1f)) {
+        AndroidView(youTube::view, Modifier.fillMaxSize())
+        if (youTube.isWelcoming) Welcome(youTube)
+        youTube.failure?.let {
+            Column(Modifier.fillMaxSize().background(colors.background), Arrangement.spacedBy(Look.edge, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Text(it, style = Look.headline, color = colors.onBackground)
+                Capsule(colors.surfaceContainer, youTube::reload, height = Look.touch) { Text("Try again", Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onSurface) }
+            }
+        }
+    }
+}

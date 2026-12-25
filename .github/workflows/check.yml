@@ -1,0 +1,49 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: scripts/build-android.sh
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/build-mac.sh
+      - run: swift test --package-path apple
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/build-ipa.sh
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: scripts/build-windows.sh
+      - run: dotnet test windows/Tests
+      - name: A day in the real app
+        run: |
+          dotnet publish windows/AppTests -c Release -o build/windows/Day
+          build/windows/Day/Otium.AppTests.exe pictures
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: windows-pictures, path: pictures }

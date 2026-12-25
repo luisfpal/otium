@@ -1,0 +1,25 @@
+<UserControl x:Class="Otium.RowView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="clr-namespace:Otium" Focusable="False">
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Border Width="112" Height="63" CornerRadius="8" Background="{DynamicResource Fill}">
+        <Grid>
+          <o:Icon Is="{Binding KindIcon}" Size="22" TextElement.Foreground="{DynamicResource Soft}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Border CornerRadius="8"><Border.Background><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill"/></Border.Background></Border>
+          <Border CornerRadius="8" Background="#73000000" Visibility="{Binding NowShows}"><o:Icon Is="{Binding NowIcon}" Size="26" TextElement.Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+          <Border CornerRadius="4" Background="#B3000000" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="4" Padding="4,1" Visibility="{Binding LengthShows}">
+            <StackPanel Orientation="Horizontal"><o:Icon Is="song" Size="11" TextElement.Foreground="White" Visibility="{Binding SongShows}" VerticalAlignment="Center"/><TextBlock Text="{Binding Length}" Style="{StaticResource Detail}" FontSize="11" Foreground="White"/></StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+      <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Title}" Style="{StaticResource Title}" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" MaxHeight="38"/>
+        <TextBlock Text="{Binding Detail}" Style="{StaticResource Detail}" Margin="0,2,0,0"/>
+        <Border Height="3" CornerRadius="1.5" Margin="0,6,0,0" Background="{DynamicResource Fill}" Visibility="{Binding ProgressShows}">
+          <Border CornerRadius="1.5" Background="{DynamicResource Accent}" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Progress}"/></Border.RenderTransform></Border>
+        </Border>
+      </StackPanel>
+      <Button Grid.Column="2" Visibility="{Binding ButtonShows}" Style="{StaticResource Press}" Padding="8,0" Click="Act" ToolTip="{Binding ButtonName}" AutomationProperties.Name="{Binding ButtonName}" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal"><o:Icon Is="{Binding ButtonIcon}" Size="18" VerticalAlignment="Center"/><TextBlock Text="{Binding ButtonText}" Margin="6,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" Visibility="{Binding ButtonTextShows}"/></StackPanel>
+      </Button>
+    </Grid>
+</UserControl>

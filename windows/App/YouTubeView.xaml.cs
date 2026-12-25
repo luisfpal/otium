@@ -1,0 +1,276 @@
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace Otium;
+
+/// <summary>A channel he follows.</summary>
+public sealed record Channel(string Link, string Title, string? Picture);
+
+/// <summary>YouTube's own pages, for finding things. Watching happens in the app's player.</summary>
+public partial class YouTubeView : UserControl
+{
+    private const string First = "https://www.youtube.com/";
+    private const string Runtime = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+
+    private sealed record Tap(string? Link, string? Keep, string? List, string? Title, Tap[]? Items, Channel[]? Channels, bool Stale);
+
+    private readonly string folder, script;
+    private WebView2? page;
+    private TaskCompletionSource<VideoList?>? reading;
+    private bool isMissing;
+    private readonly Account account;
+    /// <summary>A sign-in inside the page, from before the browser did it.</summary>
+    private bool isInPage, hasLooked, isSent;
+    private string? problem;
+    private DateTime channelsAsked;
+    /// <summary>The one video that may play in the page, because the app could not get it.</summary>
+    private string? allowed;
+    private List<string> kept = [], beingRead = [];
+
+    public event Action<string, string?>? VideoChosen, Kept;
+    public event Action<string, string?>? ListChosen;
+    public event Action? SaveAsked, AccountChanged;
+
+    public YouTubeView(string folder, string script)
+    {
+        (this.folder, this.script) = (folder, script);
+        account = new(Path.Combine(folder, "account"), data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser), data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser));
+        InitializeComponent();
+        try { Channels = JsonSerializer.Deserialize<Channel[]>(File.ReadAllText(Followed), Shared.Json) ?? []; }
+        catch (Exception error) when (error is IOException or JsonException) { }
+        ShowWaiting(0);
+        ShowPlace();
+        Explain(null);
+    }
+
+    public bool IsSignedIn => account.IsIn || isInPage;
+    private string Skipped => Path.Combine(folder, "no-sign-in");
+    /// <summary>Until he signs in or says that he does not want to. A video that he sent here comes first.</summary>
+    private bool IsWelcoming => hasLooked && !IsSignedIn && !isSent && !File.Exists(Skipped);
+    /// <summary>The channels he follows, kept so that they are there before YouTube is.</summary>
+    public IReadOnlyList<Channel> Channels { get; private set; } = [];
+    private string Followed => Path.Combine(folder, "channels.json");
+
+    private void Keep(Channel[] found)
+    {
+        Channels = found;
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Followed, JsonSerializer.Serialize(found, Shared.Json));
+        AccountChanged?.Invoke();
+    }
+
+    private string? List => page?.Source is { } address && Links.Find(address.ToString()).FirstOrDefault() is { } link && Links.IsList(link) ? link : null;
+
+    /// <summary>Opens the first page the first time it is needed.</summary>
+    public async Task Start()
+    {
+        if (page is not null) return;
+        page = new WebView2 { DefaultBackgroundColor = Look.IsDark ? System.Drawing.Color.FromArgb(18, 17, 16) : System.Drawing.Color.FromArgb(250, 248, 244) };
+        Room.Child = page;
+        try
+        {
+            await page.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(folder, "page")));
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            Room.Child = page = null;
+            isMissing = true;
+            Explain("Windows needs Microsoft's free WebView2 to show YouTube here.", "Get it from Microsoft");
+            return;
+        }
+        var core = page.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = core.Settings.IsStatusBarEnabled = core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsPasswordAutosaveEnabled = core.Settings.IsGeneralAutofillEnabled = false;
+        core.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Auto;
+        // The page's script speaks to "otium", as on Android.
+        await core.AddScriptToExecuteOnDocumentCreatedAsync($"if(location.hostname.endsWith('youtube.com')&&window===top){{window.otium={{postMessage:text=>chrome.webview.postMessage(text)}};{script}\n}}");
+        core.WebMessageReceived += (_, e) => { if (IsYouTube(new(e.Source))) Hear(JsonSerializer.Deserialize<Tap>(e.TryGetWebMessageAsString(), Shared.Json)!); };
+        core.NavigationStarting += (_, e) =>
+        {
+            // YouTube's own buttons for signing in lead to the same place as ours.
+            if (!isInPage && new Uri(e.Uri).Host == "accounts.google.com") { e.Cancel = true; if (!IsSignedIn) Dispatcher.BeginInvoke(SignIn); }
+            else if (Links.Find(e.Uri).FirstOrDefault() is { } link && !Links.IsList(link))
+            {
+                if (link == allowed && e.Uri.EndsWith("#otium")) return;
+                e.Cancel = true; VideoChosen?.Invoke(link, null);
+            }
+            else if (!IsAllowed(new(e.Uri))) e.Cancel = true;
+        };
+        core.NewWindowRequested += (_, e) => { e.Handled = true; if (IsAllowed(new(e.Uri))) core.Navigate(e.Uri); };
+        core.SourceChanged += (_, _) => ShowPlace();
+        core.HistoryChanged += (_, _) => ShowPlace();
+        core.NavigationCompleted += async (_, e) =>
+        {
+            if (e.IsSuccess) await Arrived();
+            else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Explain(e.WebErrorStatus is CoreWebView2WebErrorStatus.HostNameNotResolved or CoreWebView2WebErrorStatus.Disconnected or CoreWebView2WebErrorStatus.CannotConnect ? "No connection." : "YouTube did not answer.");
+        };
+        core.Navigate(First);
+        _ = account.Prepare();
+    }
+
+    private static bool IsYouTube(Uri address) => address.Host == "youtube.com" || address.Host.EndsWith(".youtube.com");
+
+    private static bool IsAllowed(Uri address) => address.Scheme == "https" && (IsYouTube(address) || address.Host is "youtu.be" or "google.com" || address.Host.EndsWith(".google.com") || address.Host.Contains(".google."));
+
+    private async Task Arrived()
+    {
+        Explain(null);
+        var core = page!.CoreWebView2;
+        var was = IsSignedIn;
+        isInPage = (await core.CookieManager.GetCookiesAsync(First)).Any(cookie => cookie.Name == "LOGIN_INFO");
+        hasLooked = true;
+        ShowPlace();
+        if (was != IsSignedIn) AccountChanged?.Invoke();
+        var address = new Uri(core.Source);
+        if (!IsYouTube(address)) return;
+        await Mark();
+        await Introduce();
+    }
+
+    /// <summary>The page is given his pass and draws his own things with it.</summary>
+    private async Task Introduce(bool isStale = false)
+    {
+        var pass = await account.Access(isStale);
+        // One failed request does not make him a stranger.
+        for (var wait = 1; wait <= 3 && pass is null && account.IsIn; wait++) { await Task.Delay(wait * 2000); pass = await account.Access(); }
+        if (pass is null && account.IsIn) return;
+        if (isStale) { if (pass is null) return; channelsAsked = default; }
+        var core = page!.CoreWebView2;
+        await core.ExecuteScriptAsync($"window.otiumPage?.pass({JsonSerializer.Serialize(pass)})");
+        if (reading is not null) await core.ExecuteScriptAsync("void window.otiumPage.read()");
+        if (!IsSignedIn)
+        {
+            channelsAsked = default;
+            if (Channels.Count > 0) Keep([]);
+        }
+        else if (DateTime.UtcNow - channelsAsked > TimeSpan.FromHours(1))
+        {
+            channelsAsked = DateTime.UtcNow;
+            await core.ExecuteScriptAsync("void window.otiumPage.channels()");
+        }
+    }
+
+    private void Hear(Tap tap)
+    {
+        if (tap.Stale) _ = Introduce(isStale: true);
+        static string? Clean(string? link) => link is null ? null : Links.Find(link).FirstOrDefault();
+        var title = string.IsNullOrEmpty(tap.Title) ? null : tap.Title;
+        if (Clean(tap.Link) is { } link) VideoChosen?.Invoke(link, title);
+        if (Clean(tap.Keep) is { } keep) Kept?.Invoke(keep, title);
+        if (Clean(tap.List) is { } list) ListChosen?.Invoke(list, title);
+        // Nothing found means that YouTube changed its page sooner than that he left every channel.
+        if (tap.Channels?.Select(one => Clean(one.Link) is { } whole ? one with { Link = whole } : null).OfType<Channel>().ToArray() is { Length: > 0 } found) Keep(found);
+        if (tap.Items is null) return;
+        var entries = tap.Items.Select(item => Clean(item.Link) is { } one ? new Entry(one, item.Title, null, null) : null).OfType<Entry>().ToList();
+        reading?.TrySetResult(entries.Count == 0 ? null : new(title, entries));
+    }
+
+    /// <summary>Opens a playlist that only he can see and reads it from the page, down to its end.</summary>
+    public async Task<VideoList?> Read(string list)
+    {
+        if (!IsSignedIn || !list.Contains("/playlist") || reading is not null) return null;
+        reading = new();
+        try
+        {
+            page!.CoreWebView2.Navigate(list);
+            return await reading.Task.WaitAsync(TimeSpan.FromMinutes(10));
+        }
+        catch (TimeoutException) { return null; }
+        finally { reading = null; }
+    }
+
+    /// <summary>The videos that wait to be saved, whose buttons show a tick.</summary>
+    public void ShowWaiting(int count, IEnumerable<string>? links = null, IEnumerable<string>? lists = null)
+    {
+        SaveSome.Content = $"Save {count}";
+        SaveSome.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var now = (links ?? []).Select(Links.VideoId).OfType<string>().ToList();
+        var reads = (lists ?? []).Select(link => System.Web.HttpUtility.ParseQueryString(new Uri(link).Query)["list"]).OfType<string>().ToList();
+        if (now.SequenceEqual(kept) && reads.SequenceEqual(beingRead)) return;
+        (kept, beingRead) = (now, reads);
+        _ = Mark();
+    }
+
+    private Task Mark() => page?.CoreWebView2?.ExecuteScriptAsync($"window.otiumPage?.keep({JsonSerializer.Serialize(kept)});window.otiumPage?.busy({JsonSerializer.Serialize(beingRead)})") ?? Task.CompletedTask;
+
+    private void ShowPlace()
+    {
+        BackButton.IsEnabled = page?.CoreWebView2?.CanGoBack == true;
+        SaveAll.Visibility = List is null ? Visibility.Collapsed : Visibility.Visible;
+        Person.Visibility = IsSignedIn || IsWelcoming ? Visibility.Collapsed : Visibility.Visible;
+        ShowRoom();
+    }
+
+    private void Explain(string? text, string button = "Try again")
+    {
+        problem = text;
+        (ProblemText.Text, ProblemButton.Content) = (text ?? "", button);
+        ShowRoom();
+    }
+
+    /// <summary>One of the page, a problem or the welcome. The page lies on top of everything, so it has to go.</summary>
+    private void ShowRoom()
+    {
+        Problem.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
+        Welcome.Visibility = problem is null && IsWelcoming ? Visibility.Visible : Visibility.Collapsed;
+        Room.Visibility = problem is null && !IsWelcoming ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    private void Skip(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Skipped, "");
+        ShowPlace();
+    }
+
+    public async Task Watch(string link)
+    {
+        isSent = true;
+        await Start();
+        allowed = link;
+        Go(link + "#otium");
+    }
+
+    private void Go(string address) => page?.CoreWebView2?.Navigate(address);
+    private void Back(object sender, RoutedEventArgs e) => page?.CoreWebView2?.GoBack();
+    private void Home(object sender, RoutedEventArgs e) => Go(First);
+    private void AskSave(object sender, RoutedEventArgs e) => SaveAsked?.Invoke();
+    private void AskAll(object sender, RoutedEventArgs e) { if (List is { } list) ListChosen?.Invoke(list, PageName); }
+
+    /// <summary>What the page on the screen calls itself.</summary>
+    private string? PageName => page?.CoreWebView2?.DocumentTitle is { } title && System.Text.RegularExpressions.Regex.Replace(title, @"^\(\d+\)\s*|\s-\sYouTube$", "") is { Length: > 0 } name ? name : null;
+
+    private void TryAgain(object sender, RoutedEventArgs e)
+    {
+        if (isMissing) { isMissing = false; Process.Start(new ProcessStartInfo(Runtime) { UseShellExecute = true }); Explain("Open YouTube again when it is installed."); }
+        else if (page is null) _ = Start();
+        else page.CoreWebView2.Reload();
+    }
+
+    /// <summary>One of his places or channels, from the list at the left.</summary>
+    public async void Show(string link) { await Start(); Go(link); }
+
+    public async void SignIn()
+    {
+        Continue.Content = "Waiting for Google…";
+        var trouble = await account.SignIn(address => Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }));
+        if (!account.IsAsking) Continue.Content = "Continue with Google";
+        if (account.IsIn || trouble is not null) Window.GetWindow(this)?.Activate(); // Back from the browser.
+        if (account.IsIn) { AccountChanged?.Invoke(); ShowPlace(); Show(First); }
+        else if (trouble is not null) { await Start(); Explain(trouble); }
+    }
+
+    public void SignOut()
+    {
+        account.SignOut();
+        Show(isInPage ? First + "logout" : First);
+    }
+
+    private void AskSignIn(object sender, RoutedEventArgs e) => SignIn();
+}

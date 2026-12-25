@@ -1,0 +1,5 @@
+node_modules/
+.expo/
+dist/
+src/page.ts
+expo-env.d.ts

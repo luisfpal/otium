@@ -1,0 +1,112 @@
+import script from './page';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Platform, Text, View } from 'react-native';
+import { WebView, type WebViewNavigation } from 'react-native-webview';
+import { access, prepare, signIn } from './account';
+import { find, isList, videoID } from './links';
+import { Capsule, IconButton, space, type, useEdges, useLook } from './look';
+import { watch } from './player';
+import { Welcome } from './Welcome';
+import { type Channel, add, his, keepChannels, now, turn, useStore } from './store';
+
+const bridge = `window.otium={postMessage:t=>window.ReactNativeWebView.postMessage(t)};\n${script}\n;true;`;
+const isPad = Platform.OS === 'ios' && Platform.isPad;
+/** The wide page on an iPad, also where YouTube once took it for a phone. */
+export const home = `https://www.youtube.com/${isPad ? '?app=desktop&persist_app=1' : ''}`;
+/** The browser's own name with ours at the end. */
+const name = `Mozilla/5.0 (${isPad ? 'Macintosh; Intel Mac OS X 10_15_7' : 'iPhone; CPU iPhone OS 18_7 like Mac OS X'}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${Platform.Version} ${isPad ? 'Safari/605.1.15' : 'Mobile/15E148 Safari/604.1'} Otium`;
+export type YouTubeHandle = { show: (link: string) => void; home: () => void };
+type Heard = { link?: string; keep?: string; list?: string; title?: string; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
+
+export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolean; below: number; openMenu: () => void; openAdd: () => void }>(function YouTube({ first, isWide, below, openMenu, openAdd }, ref) {
+  const look = useLook(), edges = useEdges(), store = useStore(), page = useRef<WebView<object>>(null), asked = useRef(0), isThere = useRef(false), waiting = useRef<((list: Awaited<ReturnType<NonNullable<typeof his.read>>>) => void) | null>(null);
+  const [start] = useState(first), [address, setAddress] = useState(first), [canGoBack, setCanGoBack] = useState(false), [failure, setFailure] = useState<string | null>(null), [pageTitle, setPageTitle] = useState(''), [isSent, setSent] = useState(first !== home);
+  const run = (script: string) => page.current?.injectJavaScript(`${script};true;`);
+  const go = (to: string) => { setFailure(null); run(`location.href=${JSON.stringify(to)}`); };
+  useImperativeHandle(ref, () => ({ show: link => { setSent(true); go(link); }, home: () => go(home) }));
+
+  const kept = JSON.stringify(store.items.filter(one => one.state === 'ready' && one.link).map(one => videoID(one.link!)));
+  const busy = JSON.stringify(store.readings.filter(one => !one.result).map(one => one.link.match(/[?&]list=([\w-]+)/)?.[1]).filter(Boolean));
+  const mark = () => run(`window.otiumPage?.keep(${kept});window.otiumPage?.busy(${busy})`);
+  useEffect(mark, [kept, busy]);
+
+  /** The page is given his pass whenever it is new, and draws his own things with it. */
+  const introduce = async (isStale = false) => {
+    let pass = await access(isStale);
+    // One failed request does not make him a stranger.
+    for (let wait = 1; wait <= 3 && !pass && now().isIn; wait++) { await new Promise(done => setTimeout(done, wait * 2000)); pass = await access(); }
+    if (!pass && now().isIn) return;
+    if (isStale) { if (!pass) return; asked.current = 0; }
+    run(`window.otiumPage?.pass(${JSON.stringify(pass)})`);
+    if (pass && isThere.current && Date.now() - asked.current > 3_600_000) { asked.current = Date.now(); run('void window.otiumPage?.channels()'); }
+  };
+  useEffect(() => {
+    his.read = link => new Promise(done => {
+      waiting.current?.(null);
+      const late = setTimeout(() => done(null), 120_000);
+      waiting.current = list => { clearTimeout(late); waiting.current = null; done(list); };
+      run(`void window.otiumPage?.read(${JSON.stringify(link.match(/[?&]list=([\w-]+)/)?.[1])})`);
+    });
+    return () => { his.read = undefined; };
+  }, []);
+  useEffect(() => { if (!store.isIn) { asked.current = 0; prepare(); } void introduce(); }, [store.isIn]);
+
+  const hear = (text: string) => {
+    let said: Heard; try { said = JSON.parse(text); } catch { return; }
+    const clean = (link?: string) => (link ? find(link)[0] : undefined), title = said.title || undefined;
+    const link = clean(said.link), keep = clean(said.keep), list = clean(said.list);
+    if (link) watch(link, title);
+    if (keep) turn(keep, title);
+    if (list) { add(list, title); openAdd(); }
+    if (said.channels?.length) keepChannels(said.channels);
+    if (said.stale) void introduce(true);
+    if (said.read && said.items) {
+      const entries = said.items.flatMap(one => { const link = clean(one.link); return link ? [{ link, title: one.title }] : []; });
+      waiting.current?.(entries.length ? { title, entries } : null);
+    }
+  };
+  const mayOpen = ({ url, isTopFrame = true }: { url: string; isTopFrame?: boolean }) => {
+    if (!isTopFrame) return true;
+    const link = /^https?:\/\/([\w-]+\.)?(youtube\.com|youtu\.be)\//.test(url) ? find(url)[0] : undefined;
+    if (link && !isList(link)) { watch(link); return false; }
+    const host = url.match(/^https?:\/\/([^/?#]+)/)?.[1] ?? '';
+    // YouTube's own buttons for signing in lead to the same place as ours.
+    if (host === 'accounts.google.com') { if (!now().isIn) void signIn(); return false; }
+    return url === 'about:blank' || /(^|\.)(youtube\.com|google\.com|youtu\.be)$/.test(host) || host.includes('.google.');
+  };
+  const arrived = ({ url }: WebViewNavigation | { url: string }) => {
+    if (/^https:\/\/(www|m)\.youtube\.com\//.test(url)) { isThere.current = true; mark(); void introduce(); }
+  };
+  const list = find(address)[0], ready = store.items.filter(one => one.state === 'ready').length;
+
+  return (
+    <View style={{ flex: 1, paddingTop: edges.top, backgroundColor: look.paper }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 52, paddingHorizontal: 6 }}>
+        {!isWide && <IconButton name="Your YouTube" icon="line.3.horizontal" onPress={openMenu} />}
+        <IconButton name="Back" icon="chevron.left" disabled={!canGoBack} onPress={() => page.current?.goBack()} />
+        {isWide && <IconButton name="Home" icon="house" onPress={() => go(home)} />}
+        <View style={{ flex: 1 }} />
+        <View style={{ flexDirection: 'row', gap: 8, paddingRight: 8 }}>
+          {list && isList(list) && <Capsule label="Save everything on this page" onPress={() => { add(list, pageTitle); openAdd(); }}>Save all</Capsule>}
+          {ready > 0 && <Capsule isMain onPress={openAdd}>{`Save ${ready}`}</Capsule>}
+        </View>
+      </View>
+      <View style={{ flex: 1 }}>
+        <WebView ref={page} source={{ uri: start }} userAgent={name} injectedJavaScriptBeforeContentLoaded={bridge} onMessage={at => hear(at.nativeEvent.data)}
+          onShouldStartLoadWithRequest={mayOpen} onLoadEnd={at => arrived(at.nativeEvent)} onLoadStart={() => setFailure(null)}
+          onNavigationStateChange={at => { setAddress(at.url); setCanGoBack(at.canGoBack); setPageTitle((at.title ?? '').replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '')); }}
+          onError={at => { const { code, description } = at.nativeEvent; if (code !== -999 && code !== 102) setFailure(code === -1009 ? 'No connection.' : description); }}
+          onContentProcessDidTerminate={() => page.current?.reload()} onOpenWindow={at => go(at.nativeEvent.targetUrl)}
+          contentMode={isPad ? 'desktop' : 'mobile'} allowsBackForwardNavigationGestures allowsInlineMediaPlayback mediaPlaybackRequiresUserAction sharedCookiesEnabled pullToRefreshEnabled
+          contentInset={{ bottom: below }} style={{ backgroundColor: look.paper }} />
+        {failure && (
+          <View style={{ position: 'absolute', inset: 0, backgroundColor: look.paper, alignItems: 'center', justifyContent: 'center', gap: space.edge, padding: 24 }}>
+            <Text style={[type.headline, { color: look.ink, textAlign: 'center' }]}>{failure}</Text>
+            <Capsule isMain onPress={() => { setFailure(null); page.current?.reload(); }}>Try again</Capsule>
+          </View>
+        )}
+        {!store.isIn && !store.skipsSignIn && !isSent && <Welcome below={below} />}
+      </View>
+    </View>
+  );
+});

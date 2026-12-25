@@ -1,0 +1,201 @@
+package io.github.luisfpal.otium
+
+import android.content.ContentValues
+import android.net.Uri
+import android.provider.MediaStore
+import android.util.Log
+import androidx.media3.common.Player as Media3Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import android.content.ComponentName
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The real player on real files. */
+@RunWith(AndroidJUnit4::class)
+class PlayerTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val media = InstrumentationRegistry.getInstrumentation().context.assets
+    private val app = context.applicationContext as OtiumApp
+    private val store get() = app.store
+    private val player get() = app.player
+    private val made = mutableListOf<Uri>()
+
+    @Before fun freshPhone() {
+        listOf("items.json", "playlists.json").forEach { File(context.filesDir, it).delete() }
+        context.getSharedPreferences("player", 0).edit().clear().commit()
+        onMain(app::start)
+    }
+
+    @After fun cleanUp() {
+        onMain { player.stop(); store.items.forEach(store::delete) }
+        made.forEach { context.contentResolver.delete(it, null, null) }
+    }
+
+    @Test fun playsEveryKindOfFile() {
+        val wrong = media.list("")!!.filter { it.startsWith("a.") && it != "a.srt" }.mapNotNull { name ->
+            val uri = put(name)
+            onMain { player.playLent(uri) }
+            val began = until(15) { player.isPlaying && player.time > 700 || player.failure != null }
+            val seen = get { "$name: time ${player.time} of ${player.length}, ${player.backend?.javaClass?.simpleName}, ${player.failure}" }
+            Log.i("OtiumTest", seen)
+            val long = get { player.length in 5_800..6_300 }
+            onMain { player.seek(4_000) }
+            val jumped = until(5) { player.time in 4_100..5_900 }
+            onMain { player.pause() }
+            val paused = until(5) { !player.isPlaying }
+            if (began && long && jumped && paused) null else "$seen began $began length $long jumped $jumped paused $paused"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** A picture from inside the file is of another kind than one from the web: both must show. */
+    @Test fun showsThePictureInsideHisOwnFile() {
+        val uri = put("a.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onMain { player.playLent(uri) }
+            assertTrue(until(10) { player.isPlaying && player.isOpen })
+            onMain { player.isOpen = false }
+            Thread.sleep(1_500)
+            assertEquals(Lifecycle.State.RESUMED, it.state)
+        }
+    }
+
+    @Test fun readsWhoMadeASong() {
+        val uri = put("a.mp3")
+        onMain { player.playLent(uri) }
+        assertTrue(until(10) { player.now?.channel == "Test Artist" })
+    }
+
+    @Test fun oneAfterAnotherThenRepeats() {
+        val items = songs(3)
+        onMain { player.play(items[0], items) }
+        assertTrue(until(12) { player.now?.id == items[1].id && player.time > 300 })
+        onMain { player.seek(5_500) }
+        assertTrue(until(8) { player.now?.id == items[2].id && player.time > 300 })
+        onMain { repeat(2) { player.turnRepeat() }; player.seek(5_500) }
+        assertEquals(Repeat.One, get { player.queue.repeat })
+        assertTrue(until(8) { player.time in 300..4_000 })
+        assertEquals(items[2].id, get { player.now?.id })
+    }
+
+    @Test fun repeatsWithTheOtherEngineToo() {
+        val uri = put("a.wma")
+        onMain { repeat(2) { player.turnRepeat() }; player.playLent(uri) }
+        assertTrue(until(10) { player.isPlaying && player.time > 500 })
+        onMain { player.seek(5_300) }
+        assertTrue(until(8) { player.time in 300..4_000 })
+    }
+
+    @Test fun sleepsAtTheEndAndByTheClock() {
+        val items = songs(2)
+        onMain { player.play(items[0], items); player.sleepAt(Sleep.EndOfThis) }
+        assertTrue(until(5) { player.time > 500 })
+        onMain { player.seek(5_300) }
+        assertTrue(until(6) { !player.isPlaying })
+        assertEquals(items[0].id, get { player.now?.id })
+        onMain { player.play(items[0], items); player.sleepAt(Sleep.At(System.currentTimeMillis() + 2_000)) }
+        assertTrue(until(6) { !player.isPlaying && player.sleep == null })
+    }
+
+    @Test fun renamingWhilePlayingKeepsPlayingAndSameNamesLiveTogether() {
+        val items = songs(3)
+        onMain { player.play(items[0], items); store.rename(items[0].id, "AC/DC: live?"); store.rename(items[1].id, "AC/DC: live?") }
+        assertTrue(until(5) { player.now?.title == "AC/DC: live?" })
+        assertTrue(until(5) { player.time > 1_500 && player.isPlaying })
+        val shelf = Shelf(context)
+        assertTrue(until(5) { shelf.name(Uri.parse(store.item(items[1].id)!!.uri)) == "AC-DC- live 2.mp3" })
+        assertEquals("AC-DC- live.mp3", shelf.name(Uri.parse(items[0].uri)))
+        onMain { store.delete(store.item(items[0].id)!!) }
+        assertNull(get { player.now })
+        assertTrue(!store.has(items[0].uri!!))
+    }
+
+    @Test fun aFileDeletedElsewhereIsNoTrouble() {
+        val items = songs(2)
+        context.contentResolver.delete(Uri.parse(items[0].uri), null, null)
+        onMain { player.play(items[0], items) }
+        assertNull(get { player.now })
+        assertTrue(store.notice!!.contains("no longer"))
+        onMain { store.delete(items[0]) }
+        assertEquals(1, store.items.size)
+    }
+
+    @Test fun playlistsSurviveClosingTheApp() {
+        val items = songs(3)
+        onMain {
+            val list = store.addPlaylist("Night", items.map { it.id })
+            store.addPlaylist("Night")
+            store.move(items[2].id, list.id, -1)
+            store.remove(setOf(items[0].id))
+            app.start()
+        }
+        assertEquals(listOf("Night", "Night 2"), store.playlists.map { it.name })
+        assertEquals(listOf(items[2].id, items[1].id), store.playlists[0].items)
+    }
+
+    @Test fun theLockScreenHasTheButtons() {
+        val items = songs(2)
+        onMain { player.play(items[0], items) }
+        assertTrue(until(5) { player.isPlaying })
+        val controller = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).setApplicationLooper(android.os.Looper.getMainLooper()).buildAsync().get(10, TimeUnit.SECONDS)
+        assertTrue(until(5) { controller.isPlaying && controller.mediaMetadata.title == items[0].title })
+        onMain { controller.pause() }
+        assertTrue(until(5) { !player.isPlaying })
+        onMain { controller.play() }
+        assertTrue(until(5) { player.isPlaying })
+        onMain { controller.seekToNext() }
+        assertTrue(until(5) { player.now?.id == items[1].id && controller.mediaMetadata.title == items[1].title })
+        assertTrue(get { !controller.isCommandAvailable(Media3Player.COMMAND_SET_VOLUME) })
+        onMain { controller.release() }
+    }
+
+    @Test fun subtitlesFromAFile() {
+        val film = put("a.mp4")
+        val words = put("a.srt")
+        onMain { player.playLent(film) }
+        assertTrue(until(10) { player.isPlaying })
+        onMain { player.addSubtitles(words) }
+        assertTrue(until(10) { player.choices.any { it.kind == Choice.Kind.Words && it.isOn } && player.isPlaying })
+    }
+
+    private fun songs(count: Int): List<Item> {
+        val shelf = Shelf(context)
+        val list = (1..count).map { number ->
+            val file = File(context.cacheDir, "song.mp3").also { it.outputStream().use(media.open("a.mp3")::copyTo) }
+            Item(null, "", "Song $number", null, 6, Item.State.Saved(shelf.add(file, "Song $number", Format.Kind.Audio).toString(), 0), kind = Format.Kind.Audio)
+        }
+        File(context.filesDir, "items.json").writeText(Shared.json.encodeToString(list))
+        onMain(app::start)
+        return store.items
+    }
+
+    private fun put(name: String): Uri {
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) })!!
+        context.contentResolver.openOutputStream(uri)!!.use(media.open(name)::copyTo)
+        return uri.also(made::add)
+    }
+
+    private fun onMain(action: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
+    private fun <T> get(read: () -> T): T { var value: T? = null; onMain { value = read() }; @Suppress("UNCHECKED_CAST") return value as T }
+
+    private fun until(seconds: Long, done: () -> Boolean) = runBlocking {
+        withTimeoutOrNull(seconds * 1000) { while (!withContext(Dispatchers.Main) { done() }) delay(50); true } ?: false
+    }
+}

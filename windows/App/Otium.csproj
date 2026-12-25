@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Otium</RootNamespace>
+    <AssemblyName>Otium</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>otium.ico</ApplicationIcon>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+    <Product>Otium</Product>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <ProjectReference Include="../Core/Otium.Core.csproj" />
+    <!-- One set of icons for every device. -->
+    <EmbeddedResource Include="../../android/app/src/main/res/drawable/ic_*.xml" LinkBase="Icons" LogicalName="%(Filename)" />
+    <Content Include="../../shared/*.*" LinkBase="shared" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../vendor/windows/**" Exclude="../../vendor/windows/*.zip" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

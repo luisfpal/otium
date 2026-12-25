@@ -1,0 +1,22 @@
+export type Repeat = 'off' | 'all' | 'one';
+
+/** What plays, and what plays next. Holds no player. */
+export type Queue = { now: string | null; order: string[]; repeat: Repeat };
+
+export const emptyQueue: Queue = { now: null, order: [], repeat: 'off' };
+
+export function shuffled(ids: string[], random = Math.random): string[] {
+  const all = [...ids];
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  return all;
+}
+
+/** `auto` is the end of an item. Repeating one ends only when he presses next. */
+export function step(queue: Queue, by: 1 | -1, auto = false): string | null {
+  if (auto && queue.repeat === 'one') return queue.now;
+  const at = queue.now === null ? -1 : queue.order.indexOf(queue.now);
+  if (at < 0) return null;
+  const to = queue.order[at + by];
+  if (to !== undefined) return to;
+  return queue.repeat === 'off' ? null : by > 0 ? queue.order[0] : queue.order[queue.order.length - 1];
+}

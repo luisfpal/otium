@@ -1,0 +1,14 @@
+#!/bin/sh
+# The one command that proves this project is right. Exit 0 means done.
+# ./check         types, tests and every build, offline once the engines are fetched
+# ./check --live  the same, and real downloads from YouTube on the Mac, the iPhone simulator and the running emulator or phone
+set -e
+cd "$(dirname "$0")"
+[ "${1:-}" = "--live" ] && export OTIUM_LIVE=1
+scripts/build-mac.sh
+swift test --package-path apple
+scripts/build-ipa.sh
+scripts/ios-test.sh otium-iphone
+scripts/build-android.sh
+scripts/test-android.sh
+echo "check: PASS"

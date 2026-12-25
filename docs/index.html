@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Otium</title>
+<link rel="icon" href="icon.png">
+<style>
+:root { color-scheme: light dark; --ink: light-dark(#171513, #eee9df); --soft: light-dark(#615b52, #a69f93); --back: light-dark(#faf8f4, #121110); --card: light-dark(#f0ece4, #1c1b19); --accent: light-dark(#94441f, #e5a076); --on: light-dark(#fff, #2a1408) }
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 560px; padding: 48px 20px 80px; background: var(--back); color: var(--ink); font: 17px/1.45 -apple-system, system-ui, Roboto, sans-serif }
+header img { width: 88px; height: 88px; border-radius: 20px }
+h1 { font-size: 34px; line-height: 1.2; letter-spacing: -.02em; margin: 16px 0 4px }
+h2 { font-size: 22px; line-height: 1.3; margin: 48px 0 4px }
+p { margin: 0 0 12px } .soft { color: var(--soft) } a { color: var(--accent) }
+ol { list-style: none; padding: 0; margin: 16px 0; counter-reset: step }
+li { counter-increment: step; position: relative; background: var(--card); border-radius: 20px; padding: 16px 16px 16px 56px; margin-bottom: 8px }
+li::before { content: counter(step); position: absolute; left: 20px; top: 16px; font-weight: 600; color: var(--accent) }
+li b { display: block }
+.go { display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 26px; background: var(--accent); color: var(--on); font-weight: 600; text-decoration: none; margin: 16px 0 }
+</style>
+<header><img src="icon.png" alt=""><h1>Otium</h1><p class="soft">One calm player for your music and videos.</p></header>
+
+<h2>iPhone and iPad</h2>
+<p class="soft">Nothing to renew, and no computer. Otium opens inside Expo Go, a free app from the App Store.</p>
+<ol>
+<li><b>Get Expo Go</b>Install it from the App Store.</li>
+<li><b>Accept the invitation</b>Otium is shared by invitation. Open the one you got by email and make a free Expo account.</li>
+<li><b>Open Otium</b>In Expo Go, sign in with that account and tap Otium. New versions arrive by themselves.</li>
+</ol>
+<a class="go" href="https://apps.apple.com/app/expo-go/id982107779">Get Expo Go</a>
+
+<h2>Android</h2>
+<a class="go" href="https://github.com/luisfpal/otium/releases/latest/download/Otium.apk">Download for Android</a>
+<p class="soft">Open the file and allow the installation. Android 10 or later.</p>
+
+<h2>Windows</h2>
+<a class="go" href="https://github.com/luisfpal/otium/releases/latest/download/Otium-Setup.exe">Download for Windows</a>
+<p class="soft">Open the file. The first time, Windows says it protected your PC: press More info, then Run anyway. Windows 10 or 11.</p>
+
+<h2>Mac</h2>
+<a class="go" href="https://github.com/luisfpal/otium/releases/latest/download/Otium-Mac.zip">Download for Mac</a>
+<p class="soft">Move Otium to Applications and open it. The first time, macOS stops it: open System Settings, Privacy &amp; Security, and press Open Anyway. macOS 26, Apple silicon.</p>
+</html>

@@ -1,0 +1,15 @@
+{
+  "nothingSaved": "This is live right now. Save it when it ends.",
+  "unknown": "YouTube refused this download.",
+  "known": [
+    {"match": ["private video"], "say": "This video is private."},
+    {"match": ["confirm your age", "age-restricted"], "say": "YouTube asks for a signed-in adult here."},
+    {"match": ["members-only", "join this channel"], "say": "Only channel members can watch this."},
+    {"match": ["not a bot", "too many requests", "http error 429"], "say": "YouTube is limiting this connection. Try again later."},
+    {"match": ["in your country", "in your location"], "say": "This video is blocked in your country."},
+    {"match": ["premieres in", "live event will begin"], "say": "This has not aired yet."},
+    {"match": ["no space left"], "say": "There is no space left on this device."},
+    {"match": ["failed to resolve", "getaddrinfo", "nodename nor servname", "no address associated", "network is unreachable", "timed out", "connection refused", "connection reset", "unable to connect"], "say": "No connection."},
+    {"match": ["video unavailable", "video is unavailable", "video is not available", "video isn't available", "no longer available", "has been removed", "account associated with this video has been terminated", "playlist does not exist"], "say": "This video is no longer available."}
+  ]
+}
