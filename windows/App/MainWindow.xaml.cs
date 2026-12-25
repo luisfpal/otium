@@ -69,6 +69,9 @@ public partial class MainWindow : Window
         ShowVersion();
         youTube.Said += Say;
         screen.MarkMenu = youTube.MarkMenu;
+        screen.YouTube = youTube;
+        youTube.WhatChanged += screen.ShowThoughts;
+        youTube.AccountChanged += () => { if (player.IsOpen) youTube.LookAt(player.Now?.Link); screen.ShowThoughts(); };
         ShowStore();
         ShowPlaying();
         ShowHis();
@@ -207,6 +210,7 @@ public partial class MainWindow : Window
         Look.Dress(this, isOpen ? true : null);
         Title = isOpen && now!.Title.Length > 0 ? now.Title : "Otium";
         screen.Show();
+        if (isOpen) youTube.LookAt(now!.Link);
         library.ShowPlaying();
         small?.Show(player);
         KeepAwake(player.IsPlaying && now?.Kind == Kind.Video);

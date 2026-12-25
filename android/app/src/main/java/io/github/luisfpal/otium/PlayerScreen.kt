@@ -59,6 +59,7 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -67,7 +68,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -88,7 +91,7 @@ private enum class Line { Time, Speed, Sleep }
 
 /** Only what is playing. Everything else leaves after a moment. [floating] is the small window over other apps. */
 @Composable
-fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit, mark: (String, String?) -> Unit) {
+fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit, youTube: YouTube) {
     val now = player.now ?: return
     val isVideo = now.kind == Format.Kind.Video
     val screen = LocalConfiguration.current
@@ -130,9 +133,13 @@ fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit, mark: (St
             if (!isVideo) Cover(now.thumbnail, now.uri, now.kind, Modifier.align(BiasAlignment(0f, if (wide) -0.7f else -0.36f)).padding(horizontal = 24.dp).then(if (wide) Modifier.height((screen.screenHeightDp * 0.38f).dp) else Modifier.fillMaxWidth().widthIn(max = 560.dp)).aspectRatio(16f / 9).clip(Look.bigShape))
             AnimatedVisibility(shows, Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
                 Box(Modifier.fillMaxSize().background(if (wide && isVideo) Color.Black.copy(alpha = 0.5f) else Color.Transparent).safeDrawingPadding()) {
-                    Top(player, isVideo, wide, float, mark) { choosing = it }
+                    Top(player, isVideo, wide, float) { choosing = it }
                     Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).padding(horizontal = 24.dp, vertical = Look.gap), Arrangement.spacedBy(if (wide) 0.dp else Look.gap)) {
-                        if (!wide || !isVideo) Names(now, if (wide) 1 else 2)
+                        if (!wide || !isVideo) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Names(now, if (wide) 1 else 2) }
+                            if (now.link != null && !wide) Follow(youTube, now.link, now.title, ::touch)
+                        }
+                        if (now.link != null) Thoughts(youTube, player.store, now.link, now.title, wide, ::touch)
                         when (line) {
                             Line.Time -> TimeLine(player, ::touch)
                             Line.Speed -> ValueLine(player.speed, Player.SPEEDS, 0.05f, speedName(player.speed), "Speed") { player.playAt(it); touch() }
@@ -175,7 +182,7 @@ private fun BoxScope.Middle(player: Player) {
 }
 
 @Composable
-private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Unit, mark: (String, String?) -> Unit, onMenu: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Unit, onMenu: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
     val activity = LocalActivity.current
     val now = player.now
     val sounds = player.choices.filter { it.kind == Choice.Kind.Sound }
@@ -199,8 +206,6 @@ private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Un
             activity?.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
-    now?.link?.let { link -> RoundButton(R.drawable.ic_bookmark, "Add to a YouTube playlist") { mark(link, now.title) } }
-    now?.link?.let { link -> RoundButton(R.drawable.ic_share, "Share") { player.store.share(link) } }
     if (now?.link != null && now.id == null && !player.isLive) SaveMenu(player, now.link, onMenu)
 }
 
@@ -263,6 +268,31 @@ private fun SleepLine(player: Player, wide: Boolean, touch: () -> Unit) {
     }
     if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { time(Modifier.weight(1f)); end() }
     else Column(Modifier.fillMaxWidth().padding(bottom = Look.gap), Arrangement.spacedBy(Look.gap), Alignment.CenterHorizontally) { time(Modifier); end() }
+}
+
+/** Follows who made the video. */
+@Composable
+private fun Follow(youTube: YouTube, link: String, title: String?, touch: () -> Unit) {
+    val maker = youTube.about?.channel
+    if (youTube.isSignedIn && maker == null) return
+    val on = maker?.on == true
+    Capsule(if (on) Color.White.copy(alpha = 0.16f) else Color.White, { touch(); if (youTube.isSignedIn) youTube.follow() else youTube.mark(link, title) }, Modifier.semantics { selected = on }, height = 36.dp) {
+        Text(if (on) "Subscribed" else "Subscribe", Modifier.padding(horizontal = 14.dp), style = Look.small.copy(fontWeight = FontWeight.SemiBold), color = if (on) Color.White else Color.Black, maxLines = 1)
+    }
+}
+
+/** What he can do with a video of YouTube's, as under the video there. */
+@Composable
+private fun Thoughts(youTube: YouTube, store: Store, link: String, title: String?, wide: Boolean, touch: () -> Unit) = Row(Modifier.fillMaxWidth(), if (wide) Arrangement.spacedBy(4.dp) else Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    val like = youTube.about?.like
+    val lit = Look.night.primary
+    fun rate(how: String) { touch(); if (youTube.isSignedIn) youTube.rate(how) else youTube.mark(link, title) }
+    if (wide) { Follow(youTube, link, title, touch); Spacer(Modifier.weight(1f)) }
+    RoundButton(if (like == "LIKE") R.drawable.ic_liked_on else R.drawable.ic_liked, if (like == "LIKE") "Take the like back" else "Like", if (like == "LIKE") lit else Color.White) { rate("LIKE") }
+    Box(Modifier.rotate(180f)) { RoundButton(if (like == "DISLIKE") R.drawable.ic_liked_on else R.drawable.ic_liked, if (like == "DISLIKE") "Take the dislike back" else "Dislike", if (like == "DISLIKE") lit else Color.White) { rate("DISLIKE") } }
+    RoundButton(R.drawable.ic_bookmark, "Add to a YouTube playlist") { touch(); youTube.mark(link, title) }
+    RoundButton(R.drawable.ic_share, "Share") { store.share(link) }
+    RoundButton(R.drawable.ic_gemini, "Ask Gemini about this video") { store.askGemini(link) }
 }
 
 @Composable

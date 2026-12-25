@@ -132,8 +132,9 @@ public static class Day
         (() => { const real = window.fetch, held = new Set(), names = [['WL', 'Watch later'], ['PLx', 'Music'], ['PLfull', 'Full']]; window.fetch = async (url, o) => {
           const path = String(url).match(/v1\/([^?]+)/)?.[1]; if (!path || !o?.body) return real(url, o);
           const b = JSON.parse(o.body), ok = x => new Response(JSON.stringify(x));
-          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : 'INDIFFERENT' } } });
-          if (path === 'like/like') { held.add('LL'); return ok({}); }
+          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' } }, b: { subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', subscribed: held.has('sub') } } });
+          if (path.startsWith('like/')) { held.delete('LL'); held.delete('no'); if (path === 'like/like') held.add('LL'); if (path === 'like/dislike') held.add('no'); return ok({}); }
+          if (path.startsWith('subscription/')) { path === 'subscription/subscribe' ? held.add('sub') : held.delete('sub'); return ok({}); }
           if (path === 'browse/edit_playlist') { if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); b.actions[0].addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }
           if (path === 'playlist/get_add_to_playlist') return ok({ p: names.map(([playlistId, simpleText]) => ({ playlistAddToOptionRenderer: { playlistId, title: { simpleText }, containsSelectedVideos: held.has(playlistId) ? 'ALL' : 'NONE' } })) });
           return ok({}); } })();
@@ -145,6 +146,19 @@ public static class Day
         ContextMenu menu = null!;
         MenuItem? Row(string name) => menu.Items.OfType<MenuItem>().FirstOrDefault(row => (string)row.Header == name);
         void Ask() { menu = view.MarkMenu("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny"); menu.PlacementTarget = window; menu.Placement = PlacementMode.Center; menu.IsOpen = true; }
+        Button At(string name) => (Button)All(window).OfType<PlayerView>().First().FindName(name);
+        void Press(string name) => At(name).RaiseEvent(new(ButtonBase.ClickEvent));
+        // The first page of YouTube is made for this, and may be slow.
+        await Until(() => view.What?.Like is not null, 60, "what he thinks of the video");
+        Check((string)At("FollowButton").Content == "Subscribe" && At("FollowButton").IsVisible, "not subscribed yet");
+        Press("DislikeButton");
+        Press("FollowButton");
+        Check(view.What is { Like: "DISLIKE", Channel.On: true } && (string)At("FollowButton").Content == "Subscribed", "a dislike and a subscription");
+        await Task.Delay(800);
+        await Picture("10 thoughts");
+        Press("DislikeButton");
+        Check(view.What!.Like == "INDIFFERENT", "the dislike taken back");
+        await Task.Delay(800);
         Ask();
         // The first page of YouTube is made for this, and may be slow.
         await Until(() => Row("New playlist") is not null, 60, "his playlists on YouTube");

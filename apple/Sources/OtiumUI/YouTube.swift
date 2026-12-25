@@ -33,6 +33,9 @@ import WebKit
     /// The one video that may play in the page, because the app could not get it.
     @ObservationIgnored var allowed: URL?
     var marking: Marking?
+    private(set) var about: About?
+    /// One sentence for the top of the window.
+    @ObservationIgnored var onSay: (String) -> Void = { _ in }
     /// The channels he follows, kept so that they are there before YouTube is.
     private(set) var channels: [Channel] = [] { didSet { settings.set(try? JSONEncoder().encode(channels), forKey: "channels") } }
     @ObservationIgnored private var channelsAsked = Date.distantPast
@@ -170,10 +173,46 @@ import WebKit
                 guard let id = one["id"] as? String, let title = one["title"] as? String else { return nil }
                 return Mark(id: id, title: title, isOn: one["on"] as? Bool ?? false)
             }
-        } else {
-            if now.lists != nil { askLists() }
-            marking?.problem = marks["problem"] as? String ?? "YouTube did not answer."
-        }
+        } else { marking?.lists = nil }
+        marking?.problem = marks["problem"] as? String
+    }
+
+    // MARK: The video that plays
+
+    struct Maker: Equatable { let id: String; var isOn: Bool }
+    /// What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so `like` is nil until then.
+    struct About: Equatable { let id: String; var like: String?; var maker: Maker? }
+
+    func look(at link: URL?) {
+        let id = link.flatMap(Links.videoID)
+        if id != about?.id { about = id.map { About(id: $0) } }
+        if isSignedIn, about != nil, about?.like == nil { askAbout() }
+    }
+
+    private func askAbout() {
+        guard let id = about?.id else { return }
+        if page.url == nil { goHome() } else { page.evaluateJavaScript("void window.otiumPage?.about(\(quoted(id)))") }
+    }
+
+    /// LIKE or DISLIKE. The same again takes it back.
+    func rate(_ how: String) {
+        guard let now = about else { return }
+        let next = now.like == how ? "INDIFFERENT" : how
+        about?.like = next
+        page.evaluateJavaScript("void window.otiumPage?.rate(\(quoted(now.id)),\(quoted(next)))")
+    }
+
+    func follow() {
+        guard let now = about, let maker = now.maker else { return }
+        about?.maker?.isOn.toggle()
+        page.evaluateJavaScript("void window.otiumPage?.follow(\(quoted(now.id)),\(quoted(maker.id)),\(!maker.isOn))")
+    }
+
+    private func heard(about said: [String: Any]) {
+        guard let id = said["id"] as? String, id == about?.id else { return }
+        let maker = (said["channel"] as? [String: Any]).flatMap { one in (one["id"] as? String).map { Maker(id: $0, isOn: one["on"] as? Bool ?? false) } }
+        about = About(id: id, like: said["like"] as? String, maker: maker)
+        if let problem = said["problem"] as? String { onSay(problem) }
     }
 
     private func askPage(for what: String) { page.evaluateJavaScript("void window.otiumPage.\(what)()") }
@@ -194,6 +233,7 @@ import WebKit
         _ = try? await page.evaluateJavaScript("window.otiumPage?.pass(\(pass.map { "'\($0)'" } ?? "null")); 0")
         if reading != nil { askPage(for: "read") }
         if pass != nil, marking != nil, marking?.lists == nil { askLists() }
+        if pass != nil, about != nil, about?.like == nil { askAbout() }
         await lookAtAccount()
         if !isSignedIn {
             channels = []
@@ -239,6 +279,7 @@ import WebKit
         if let list = link("list", in: body) { onList(list, title) }
         if let video = link("mark", in: body) { mark(video, title: title) }
         if let marks = body["marks"] as? [String: Any] { heard(marks: marks) }
+        if let said = body["about"] as? [String: Any] { heard(about: said) }
         if let items = body["items"] as? [[String: Any]] {
             let entries = items.compactMap { item in link("link", in: item).map { ListEntry(link: $0, title: item["title"] as? String) } }
             finish(entries.isEmpty ? nil : VideoList(title: title, entries: entries))

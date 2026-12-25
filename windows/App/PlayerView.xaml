@@ -10,8 +10,6 @@
       <DockPanel VerticalAlignment="Top" Margin="8,8">
         <Button x:Name="CloseButton" DockPanel.Dock="Left" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Close" AutomationProperties.Name="Close" Click="Close"><o:Icon Is="down" Size="24"/></Button>
         <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Save" AutomationProperties.Name="Save" Click="AskSave"><Grid><o:Icon x:Name="SaveIcon" Is="save" Size="22"/><o:Ring x:Name="SaveRing" Width="22" Height="22"/></Grid></Button>
-        <Button x:Name="ShareButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Share" AutomationProperties.Name="Share" Click="Share"><o:Icon Is="share" Size="22"/></Button>
-        <Button x:Name="MarkButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Add to a YouTube playlist" AutomationProperties.Name="Add to a YouTube playlist" Click="AskMarks"><o:Icon Is="bookmark" Size="22"/></Button>
         <Button x:Name="FullButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Full screen" AutomationProperties.Name="Full screen" Click="Full"><o:Icon Is="full" Size="22"/></Button>
         <Button x:Name="WordsButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Subtitles and language" AutomationProperties.Name="Subtitles and language" Click="AskWords"><o:Icon x:Name="WordsIcon" Is="captions" Size="22"/></Button>
         <Button x:Name="SmallButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Small window" AutomationProperties.Name="Small window" Click="Small"><o:Icon Is="float" Size="22"/></Button>
@@ -22,6 +20,16 @@
           <TextBlock x:Name="TitleText" Style="{StaticResource Headline}" Foreground="White"/>
           <TextBlock x:Name="ChannelText" Style="{StaticResource Detail}" Foreground="#B3FFFFFF" Margin="0,2,0,0"/>
         </StackPanel>
+        <DockPanel x:Name="Thoughts" Height="44">
+          <Button x:Name="FollowButton" DockPanel.Dock="Left" Style="{StaticResource Capsule}" MinHeight="34" Height="34" Click="Follow"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="LikeButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Like" AutomationProperties.Name="Like" Click="Like"><o:Icon x:Name="LikeIcon" Is="liked" Size="22"/></Button>
+          <Button x:Name="DislikeButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Dislike" AutomationProperties.Name="Dislike" Click="Dislike"><o:Icon x:Name="DislikeIcon" Is="liked" Size="22" RenderTransformOrigin="0.5,0.5"><o:Icon.RenderTransform><RotateTransform Angle="180"/></o:Icon.RenderTransform></o:Icon></Button>
+          <Button x:Name="MarkButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Add to a YouTube playlist" AutomationProperties.Name="Add to a YouTube playlist" Click="AskMarks"><o:Icon Is="bookmark" Size="22"/></Button>
+          <Button x:Name="ShareButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Share" AutomationProperties.Name="Share" Click="Share"><o:Icon Is="share" Size="22"/></Button>
+          <Button x:Name="GeminiButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Ask Gemini about this video" AutomationProperties.Name="Ask Gemini about this video" Click="AskGemini"><o:Icon Is="gemini" Size="22"/></Button>
+          </StackPanel>
+        </DockPanel>
         <DockPanel x:Name="TimeRow" Height="44">
           <TextBlock x:Name="TimeText" Style="{StaticResource Detail}" Foreground="#B3FFFFFF" MinWidth="52"/>
           <TextBlock x:Name="LeftText" DockPanel.Dock="Right" Style="{StaticResource Detail}" Foreground="#B3FFFFFF" MinWidth="52" TextAlignment="Right"/>

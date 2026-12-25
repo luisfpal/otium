@@ -208,7 +208,18 @@
     const [about, mine] = await Promise.all([call('next', { videoId: id }), call('playlist/get_add_to_playlist', { videoIds: [id] })]);
     return [{ id: 'LL', title: 'Liked videos', on: [...all(about, 'likeStatus')][0] === 'LIKE' }, ...[...all(mine, 'playlistAddToOptionRenderer')].map(one => ({ id: one.playlistId, title: words(one.title), on: one.containsSelectedVideos === 'ALL' }))];
   };
-  const tell = async (id, work) => { try { send({ marks: { id, lists: await signed(work) } }); } catch (error) { send({ marks: { id, problem: error.message } }); } };
+  // What went wrong comes with how things are, if YouTube still answers that.
+  const failed = async (id, error) => send({ marks: { id, lists: pass && await lists(id).catch(() => null) || undefined, problem: error.message } });
+  const tell = async (id, work) => { try { send({ marks: { id, lists: await signed(work) } }); } catch (error) { await failed(id, error); } };
+
+  // What he thinks of a video, and whether he follows who made it.
+  const about = async id => {
+    const page = await call('next', { videoId: id }), owner = [...all(page, 'videoOwnerRenderer')][0], button = [...all(page, 'subscribeButtonRenderer')][0];
+    const who = button?.channelId ?? owner?.navigationEndpoint?.browseEndpoint?.browseId;
+    return { id, like: [...all(page, 'likeStatus')][0] ?? 'INDIFFERENT', channel: who ? { id: who, title: words(owner?.title) || words(button?.channelName) || '', on: !!button?.subscribed } : undefined };
+  };
+
+  const undone = async (id, error) => send({ about: { id, ...pass && await about(id).catch(() => null), problem: error.message } });
 
   // The app asks these. A private playlist can only be read here, where he is signed in.
   window.otiumPage = {
@@ -223,7 +234,15 @@
       try {
         await signed(async () => done(list === 'LL' ? await call(`like/${on ? 'like' : 'removelike'}`, { target: { videoId: id } })
           : await call('browse/edit_playlist', { playlistId: list, actions: [on ? { action: 'ACTION_ADD_VIDEO', addedVideoId: id } : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: id }] })));
-      } catch (error) { send({ marks: { id, problem: error.message } }); }
+      } catch (error) { await failed(id, error); }
+    },
+    async about(id) { try { send({ about: await signed(() => about(id)) }); } catch (error) { send({ about: { id, problem: error.message } }); } },
+    // LIKE, DISLIKE or INDIFFERENT. Says how things are only if that went wrong.
+    async rate(id, how) {
+      try { await signed(() => call(`like/${{ LIKE: 'like', DISLIKE: 'dislike', INDIFFERENT: 'removelike' }[how]}`, { target: { videoId: id } })); } catch (error) { await undone(id, error); }
+    },
+    async follow(id, channel, on) {
+      try { await signed(() => call(`subscription/${on ? 'subscribe' : 'unsubscribe'}`, { channelIds: [channel] })); follows.clear(); void otiumPage.channels(); } catch (error) { await undone(id, error); }
     },
     // A new list, which only he can see, with this video in it.
     make(id, title) {

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { videoID } from './links';
-import { now as store } from './store';
+import { say, now as store } from './store';
 
 /** One of his playlists on YouTube, and whether the video is in it. */
 export type Mark = { id: string; title: string; on: boolean };
@@ -24,7 +24,7 @@ export function mark(link: string, title?: string) {
 }
 export const closeMarks = () => set(null);
 export function askLists() { if (marking) { set({ ...marking, problem: undefined }); tell('marks', marking.id); } }
-export const arrived = () => { if (marking && !marking.lists) askLists(); };
+export const arrived = () => { if (marking && !marking.lists) askLists(); if (about && !about.like) tell('about', about.id); };
 
 /** Shown at once. YouTube says so if it did not take it, and then the truth is asked for. */
 export function put(one: Mark) {
@@ -37,11 +37,36 @@ export function make(name: string) {
   set({ ...marking, problem: undefined, isMaking: true });
   tell('make', marking.id, name.trim());
 }
-export function heard({ id, lists, problem = 'YouTube did not answer.' }: { id: string; lists?: Mark[]; problem?: string }) {
-  if (marking?.id !== id) return;
-  if (lists) return set({ ...marking, lists, isMaking: false });
-  const had = !!marking.lists;
-  set({ ...marking, isMaking: false });
-  if (had) askLists();
-  set({ ...marking, problem });
+export function heard({ id, lists, problem }: { id: string; lists?: Mark[]; problem?: string }) {
+  if (marking?.id === id) set({ ...marking, lists, problem, isMaking: false });
+}
+
+/** What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so there is no `like` until then. */
+export type About = { id: string; like?: 'LIKE' | 'DISLIKE' | 'INDIFFERENT'; channel?: { id: string; on: boolean }; problem?: string };
+let about: About | null = null;
+const now = (next: About | null) => { about = next; listeners.forEach(one => one()); };
+export const useAbout = () => useSyncExternalStore(one => { listeners.add(one); return () => { listeners.delete(one); }; }, () => about);
+
+export function lookAt(link?: string) {
+  const id = link ? videoID(link) : null;
+  if (id !== (about?.id ?? null)) now(id ? { id } : null);
+  if (store().isIn && about && !about.like) tell('about', about.id);
+}
+/** The same again takes it back. */
+export function rate(how: 'LIKE' | 'DISLIKE') {
+  if (!about) return;
+  const like = about.like === how ? 'INDIFFERENT' : how;
+  now({ ...about, like });
+  tell('rate', about.id, like);
+}
+export function follow() {
+  if (!about?.channel) return;
+  const { id, on } = about.channel;
+  now({ ...about, channel: { id, on: !on } });
+  tell('follow', about.id, id, !on);
+}
+export function heardAbout(said: About) {
+  if (about?.id !== said.id) return;
+  now(said);
+  if (said.problem) say(said.problem);
 }

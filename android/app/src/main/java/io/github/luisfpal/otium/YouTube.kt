@@ -65,7 +65,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     /** The playlist or channel on the screen, which can be saved whole. */
     val list get() = address?.let(Links::find)?.firstOrNull()?.takeIf(Links::isList)
 
-    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false)
+    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val about: About? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false)
 
     /** One of his playlists on YouTube, and whether the video is in it. */
     @Serializable data class Mark(val id: String, val title: String, val on: Boolean)
@@ -113,12 +113,42 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     private fun heard(marks: Marks) {
         val now = marking?.takeIf { it.id == marks.id } ?: return
         now.isMaking = false
-        if (marks.lists != null) now.lists = marks.lists
-        else {
-            val had = now.lists != null
-            if (had) askLists()
-            now.problem = marks.problem
-        }
+        now.lists = marks.lists
+        now.problem = marks.problem
+    }
+
+    @Serializable data class Maker(val id: String, val title: String = "", val on: Boolean = false)
+    @Serializable data class About(val id: String, val like: String? = null, val channel: Maker? = null, val problem: String? = null)
+    /** What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so [About.like] is null until then. */
+    var about by mutableStateOf<About?>(null)
+        private set
+    /** One sentence for the top of the screen. */
+    var onSay: (String) -> Unit = {}
+
+    fun lookAt(link: String?) {
+        val id = link?.let(Links::videoId)
+        if (id != about?.id) about = id?.let { About(it) }
+        if (isSignedIn && about != null && about?.like == null) askAbout()
+    }
+
+    private fun askAbout() {
+        val id = about?.id ?: return
+        if (page.url == null) goHome() else page.evaluateJavascript("void window.otiumPage?.about(${quoted(id)})", null)
+    }
+
+    /** LIKE or DISLIKE. The same again takes it back. */
+    fun rate(how: String) {
+        val now = about ?: return
+        val next = if (now.like == how) "INDIFFERENT" else how
+        about = now.copy(like = next)
+        page.evaluateJavascript("void window.otiumPage?.rate(${quoted(now.id)},${quoted(next)})", null)
+    }
+
+    fun follow() {
+        val now = about ?: return
+        val maker = now.channel ?: return
+        about = now.copy(channel = maker.copy(on = !maker.on))
+        page.evaluateJavascript("void window.otiumPage?.follow(${quoted(now.id)},${quoted(maker.id)},${!maker.on})", null)
     }
 
     /** A channel he follows. */
@@ -164,6 +194,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
         clean(tap.list)?.let { onList(it, title) }
         clean(tap.mark)?.let { mark(it, title) }
         tap.marks?.let(::heard)
+        tap.about?.takeIf { it.id == about?.id }?.let { about = it; if (it.problem != null) onSay(it.problem) }
         tap.items?.let { items ->
             val entries = items.mapNotNull { item -> clean(item.link)?.let { Engine.Entry(it, item.title, null, null) } }
             reading?.complete(if (entries.isEmpty()) null else Engine.VideoList(title, entries))
@@ -202,6 +233,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
             page.evaluateJavascript("window.otiumPage?.pass(${Shared.json.encodeToString(pass)})", null)
             if (reading != null) askPage("read")
             if (pass != null && marking?.lists == null) askLists()
+            if (pass != null && about?.like == null) askAbout()
             val now = SystemClock.elapsedRealtime()
             if (!isSignedIn) {
                 if (channels.isNotEmpty()) keep(emptyList())

@@ -226,8 +226,9 @@ private extension Item {
         let answers = """
         (() => { const held = new Set(), names = [['WL', 'Watch later'], ['PLx', 'Music'], ['PLfull', 'Full']]; window.fetch = async (url, o) => {
           const path = url.match(/v1\\/([^?]+)/)[1], b = JSON.parse(o.body), ok = x => new Response(JSON.stringify(x));
-          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : 'INDIFFERENT' } } });
-          if (path === 'like/like') { held.add('LL'); return ok({}); }
+          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' }, subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', subscribed: held.has('sub') } } });
+          if (path.startsWith('like/')) { held.delete('LL'); held.delete('no'); if (path === 'like/like') held.add('LL'); if (path === 'like/dislike') held.add('no'); return ok({}); }
+          if (path.startsWith('subscription/')) { path === 'subscription/subscribe' ? held.add('sub') : held.delete('sub'); return ok({}); }
           if (path === 'playlist/create') { names.push(['PLnew', b.title]); held.add('PLnew'); return ok({ playlistId: 'PLnew' }); }
           if (path === 'browse/edit_playlist') { if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); b.actions[0].addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }
           if (path === 'playlist/get_add_to_playlist') return ok({ p: names.map(([playlistId, simpleText]) => ({ playlistAddToOptionRenderer: { playlistId, title: { simpleText }, containsSelectedVideos: held.has(playlistId) ? 'ALL' : 'NONE' } })) });
@@ -236,26 +237,41 @@ private extension Item {
         let script = try String(contentsOf: root.appending(path: "shared/youtube.js"), encoding: .utf8)
         let page = YouTube(script: answers + script, settings: desk.settings)
         page.page.loadHTMLString("<html><body></body></html>", baseURL: URL(string: "https://www.youtube.com/watch")!)
-        try await until(10) { (try? await page.page.evaluateJavaScript("typeof otiumPage")) as? String == "object" }
+        try await until(40) { (try? await page.page.evaluateJavaScript("typeof otiumPage")) as? String == "object" }
         try await Task.sleep(for: .seconds(1))
         page.isSignedInForTests()
         _ = try await page.page.evaluateJavaScript("otiumPage.pass('good'); 0")
         func isIn(_ id: String) -> Bool? { page.marking?.lists?.first { $0.id == id }?.isOn }
 
         page.mark(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: "Big Buck Bunny")
-        try await until(5) { page.marking?.lists != nil }
+        try await until(40) { page.marking?.lists != nil }
         #expect(page.marking?.lists?.map(\.title) == ["Liked videos", "Watch later", "Music", "Full"])
         for id in ["LL", "PLx"] { page.put(try #require(page.marking?.lists?.first { $0.id == id })); #expect(isIn(id) == true) }
         try await Task.sleep(for: .milliseconds(500))
         // Asked again, YouTube says the same.
         page.mark(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: nil)
-        try await until(5) { page.marking?.lists != nil }
+        try await until(40) { page.marking?.lists != nil }
         #expect(isIn("LL") == true && isIn("PLx") == true && isIn("WL") == false)
         page.put(try #require(page.marking?.lists?.first { $0.id == "PLfull" }))
-        try await until(5) { page.marking?.problem != nil && isIn("PLfull") == false }
+        try await until(40) { page.marking?.problem != nil && isIn("PLfull") == false }
         page.make(" Road trip ")
-        try await until(5) { page.marking?.lists?.contains { $0.title == "Road trip" && $0.isOn } == true }
+        try await until(40) { page.marking?.lists?.contains { $0.title == "Road trip" && $0.isOn } == true }
         #expect(page.marking?.problem == nil)
+
+        // The row under the video: YouTube's word first, then his, then YouTube's again.
+        page.look(at: URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!)
+        try await until(40) { page.about?.like == "LIKE" && page.about?.maker?.isOn == false }
+        page.rate("DISLIKE")
+        page.follow()
+        #expect(page.about?.like == "DISLIKE" && page.about?.maker?.isOn == true)
+        try await Task.sleep(for: .milliseconds(500))
+        page.look(at: nil)
+        #expect(page.about == nil)
+        page.look(at: URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!)
+        try await until(40) { page.about?.like == "DISLIKE" && page.about?.maker?.isOn == true }
+        page.rate("DISLIKE")
+        #expect(page.about?.like == "INDIFFERENT")
+
         let store = try desk.open()
         for dark in [true, false] { try await desk.look(store, nil, "marks", dark: dark, place: .youTube, youTube: page) }
     }

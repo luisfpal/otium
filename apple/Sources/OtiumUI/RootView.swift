@@ -51,7 +51,7 @@ public struct RootView: View {
             // It stays under the edge while something plays, so the picture never has to find a new home.
             if player.now != nil {
                 GeometryReader { box in
-                    PlayerView(player: player, mark: youTube.mark).offset(y: player.isOpen ? 0 : box.size.height + 200)
+                    PlayerView(player: player, youTube: youTube).offset(y: player.isOpen ? 0 : box.size.height + 200)
                 }
                 .allowsHitTesting(player.isOpen)
                 .accessibilityHidden(!player.isOpen)
@@ -62,6 +62,8 @@ public struct RootView: View {
         .background(WindowBar(isHidden: player.isOpen && player.now != nil))
         #endif
         .overlay(alignment: .top) { Notice(text: store.notice) }
+        .task { youTube.onSay = store.say }
+        .task(id: [player.isOpen.description, player.now?.link?.absoluteString, youTube.isSignedIn.description]) { if player.isOpen { youTube.look(at: player.now?.link) } }
         .sheet(item: Bindable(youTube).marking) { _ in MarkView(youTube: youTube) }
         .animation(Look.spring, value: player.isOpen)
         .tint(Look.accent)

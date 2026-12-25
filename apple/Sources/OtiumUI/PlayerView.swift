@@ -5,8 +5,7 @@ import UniformTypeIdentifiers
 /// Only what is playing. Everything else leaves after a moment.
 struct PlayerView: View {
     let player: Player
-    /// Puts what plays in his playlists on YouTube.
-    var mark: (URL, String?) -> Void = { _, _ in }
+    let youTube: YouTube
 
     /// What the line under the finger is setting.
     enum Line { case time, speed, sleep }
@@ -20,6 +19,7 @@ struct PlayerView: View {
     @State private var pulled: CGFloat = 0
     @State private var isTurned = false
     @FocusState private var hasKeys: Bool
+    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private var isVideo: Bool { player.now?.kind == .video }
@@ -141,7 +141,10 @@ struct PlayerView: View {
             // Two parts of the room below, one above: the picture sits where the eye rests.
             Spacer(minLength: 0)
             VStack(spacing: Look.edge) {
-                names.lineLimit(2)
+                HStack(spacing: Look.gap) {
+                    names.lineLimit(2)
+                    if let link = player.now?.link { follow(link) }
+                }
                 controls(wide: false)
             }
             .frame(maxWidth: 560)
@@ -202,12 +205,6 @@ struct PlayerView: View {
             }
             #endif
             if isVideo, player.choices.contains(where: { $0.kind == .words }) || player.choices.count > 1 || player.now?.file != nil { ChoiceMenu(player: player, read: read) }
-            if let link = player.now?.link {
-                IconButton(name: "Add to a YouTube playlist", symbol: "bookmark", size: 16) { read(); mark(link, player.now?.title) }
-                ShareLink(item: link) { Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
-                    .buttonStyle(Press()).accessibilityLabel("Share").help("Share")
-                    .simultaneousGesture(TapGesture().onEnded(read))
-            }
             if let link = player.now?.link, player.now?.id == nil, !player.isLive { SaveMenu(player: player, link: link, read: read) }
         }
     }
@@ -231,6 +228,7 @@ struct PlayerView: View {
 
     private func controls(wide: Bool) -> some View {
         VStack(spacing: Look.gap) {
+            if let link = player.now?.link { thoughts(link, wide: wide) }
             switch line {
             case .time: TimeLine(player: player) { touch() }
             case .speed:
@@ -280,6 +278,50 @@ struct PlayerView: View {
                 }
             }
         }
+    }
+
+    /// Follows who made the video.
+    @ViewBuilder private func follow(_ link: URL) -> some View {
+        let maker = youTube.about?.maker
+        if maker != nil || !youTube.isSignedIn {
+            let isOn = maker?.isOn == true
+            Button { touch(); if youTube.isSignedIn { youTube.follow() } else { youTube.mark(link, title: player.now?.title) } } label: {
+                Text(isOn ? "Subscribed" : "Subscribe").font(.system(size: 14, weight: .semibold)).foregroundStyle(isOn ? .white : .black).fixedSize()
+                    .padding(.horizontal, 14).frame(height: 34).background(.white.opacity(isOn ? 0.16 : 1), in: .capsule).contentShape(.capsule)
+            }
+            .buttonStyle(Press()).accessibilityAddTraits(isOn ? .isSelected : [])
+        }
+    }
+
+    /// What he can do with a video of YouTube's, as under the video there.
+    private func thoughts(_ link: URL, wide: Bool) -> some View {
+        let like = youTube.about?.like
+        func rate(_ how: String) { touch(); if youTube.isSignedIn { youTube.rate(how) } else { youTube.mark(link, title: player.now?.title) } }
+        return HStack(spacing: wide ? 4 : 0) {
+            if wide { follow(link); Spacer() }
+            Group {
+                IconButton(name: like == "LIKE" ? "Take the like back" : "Like", symbol: like == "LIKE" ? "hand.thumbsup.fill" : "hand.thumbsup", on: like == "LIKE") { rate("LIKE") }
+                IconButton(name: like == "DISLIKE" ? "Take the dislike back" : "Dislike", symbol: like == "DISLIKE" ? "hand.thumbsdown.fill" : "hand.thumbsdown", on: like == "DISLIKE") { rate("DISLIKE") }
+                IconButton(name: "Add to a YouTube playlist", symbol: "bookmark") { read(); youTube.mark(link, title: player.now?.title) }
+                ShareLink(item: link) { Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                    .buttonStyle(Press()).accessibilityLabel("Share").help("Share")
+                    .simultaneousGesture(TapGesture().onEnded(read))
+                IconButton(name: "Ask Gemini about this video", symbol: "sparkle") { askGemini(link) }
+            }
+            .frame(maxWidth: wide ? nil : .infinity)
+        }
+    }
+
+    /// Gemini's page opens, and the link waits to be pasted: it takes none from outside.
+    private func askGemini(_ link: URL) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link.absoluteString, forType: .string)
+        #else
+        UIPasteboard.general.url = link
+        #endif
+        player.store.say("The link is copied. Paste it in Gemini and ask.")
+        openURL(URL(string: "https://gemini.google.com/app")!)
     }
 
     private var sleepChip: some View {

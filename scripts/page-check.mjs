@@ -6,9 +6,9 @@ const fake = `(() => { const real = fetch, on = new Set(['UCYO_jab_esuFRV4b17AJt
  window.fetch = async (url, o = {}) => { if (!o.headers?.Authorization) return real(url, o); const path = url.match(/v1\\/([^?]+)/)[1], b = JSON.parse(o.body); if (path !== 'browse') __calls.push(path + ' ' + JSON.stringify(b.channelIds ?? b.url));
   if (o.headers.Authorization !== 'Bearer good') return new Response('{}', { status: 401 }); if (path === 'navigation/resolve_url') return real(url, { ...o, headers: { 'Content-Type': 'application/json' } });
   const ok = x => new Response(JSON.stringify(x)); if (path === 'subscription/subscribe') { on.add(b.channelIds[0]); return ok({}); } if (path === 'subscription/unsubscribe') { on.delete(b.channelIds[0]); return ok({}); }
-  if (path === 'next') return ok({ likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : 'INDIFFERENT' } });
+  if (path === 'next') return ok({ likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' }, subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', subscribed: on.has('UCSMOQeBJ2RAnuFungnQOxLg') } });
   if (path === 'playlist/get_add_to_playlist') return ok({ contents: [{ addToPlaylistRenderer: { playlists: [['WL', 'Watch later'], ['PLx', 'Music']].map(([id, name]) => ({ playlistAddToOptionRenderer: { playlistId: id, title: { simpleText: name }, containsSelectedVideos: held.has(id) ? 'ALL' : 'NONE' } })) } }] });
-  if (path === 'like/like') { held.add('LL'); return ok({}); } if (path === 'like/removelike') { held.delete('LL'); return ok({}); }
+  if (path.startsWith('like/')) { held.delete('LL'); held.delete('no'); if (path === 'like/like') held.add('LL'); if (path === 'like/dislike') held.add('no'); return ok({}); }
   if (path === 'browse/edit_playlist') { const one = b.actions[0]; if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); one.addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }
   if (path === 'playlist/create') return ok({ playlistId: 'PLnew' });
   if (b.browseId?.startsWith('UC')) return ok({ a: [{ subscribeButtonRenderer: { channelId: 'UCother', subscribed: false } }, { subscribeButtonRenderer: { channelId: b.browseId, subscribed: on.has(b.browseId) } }] });
@@ -35,6 +35,10 @@ for (const [p, name] of [['/@3blue1brown', 'chan'], ['/@veritasium/videos', 'oth
 const last = `JSON.stringify(__said.filter(x => x.marks).at(-1)?.marks)`, step = async (what, expression, right) => { await run(expression); await wait(700); const said = await run(last); if (!right(JSON.parse(said ?? 'null'))) { process.exitCode = 1; console.log('WRONG', what, said); } else console.log('ok', what, said); };
 const on = (list, is) => said => said?.lists?.find(one => one.id === list)?.on === is;
 await wait(600); await shoot('two-buttons'); await run(`document.querySelector('#otium-mine .otium-mark:not([hidden])').click()`); const tapped = await run(`JSON.stringify(__said.at(-1))`); if (!/"mark":"https/.test(tapped)) process.exitCode = 1; console.log('second button:', tapped);
+const about = async (what, script, right) => { await run(`(async () => { ${script}; await otiumPage.about('aircAruvnK1') })()`); await wait(700); const said = await run(`JSON.stringify(__said.filter(x => x.about).at(-1)?.about)`); if (!right(JSON.parse(said ?? '{}'))) { process.exitCode = 1; console.log('WRONG', what, said); } else console.log('ok', what, said); };
+await about('nothing said yet', '', one => one.like === 'INDIFFERENT' && one.channel.on === false);
+await about('disliked and subscribed', `await otiumPage.rate('aircAruvnK1', 'DISLIKE'); await otiumPage.follow('aircAruvnK1', 'UCSMOQeBJ2RAnuFungnQOxLg', true)`, one => one.like === 'DISLIKE' && one.channel.on);
+await about('both taken back', `await otiumPage.rate('aircAruvnK1', 'INDIFFERENT'); await otiumPage.follow('aircAruvnK1', 'UCSMOQeBJ2RAnuFungnQOxLg', false)`, one => one.like === 'INDIFFERENT' && !one.channel.on);
 await step('lists', `otiumPage.marks('aircAruvnK1')`, on('LL', false));
 await step('liked', `(async () => { await otiumPage.put('aircAruvnK1', 'LL', true); otiumPage.marks('aircAruvnK1') })()`, on('LL', true));
 await step('in Music', `(async () => { await otiumPage.put('aircAruvnK1', 'PLx', true); otiumPage.marks('aircAruvnK1') })()`, on('PLx', true));

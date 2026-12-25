@@ -56,10 +56,11 @@ import kotlinx.coroutines.launch
 fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Unit, onSave: () -> Unit) {
     val store = app.store
     val player = app.player
-    if (floating && player.now != null) return PlayerScreen(player, true, float) { _, _ -> }
+    if (floating && player.now != null) return PlayerScreen(player, true, float, app.youTube)
     var onYouTube by rememberSaveable { mutableStateOf(false) }
     var list by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(player) { player.onPage = { onYouTube = true; app.youTube.watch(it) } }
+    LaunchedEffect(player.now?.link, player.isOpen, app.youTube.isSignedIn) { if (player.isOpen) app.youTube.lookAt(player.now?.link) }
+    LaunchedEffect(player) { app.youTube.onSay = store::say; player.onPage = { onYouTube = true; app.youTube.watch(it) } }
     BackHandler(onYouTube || list != null) {
         if (onYouTube && app.youTube.canGoBack) app.youTube.goBack() else if (onYouTube) onYouTube = false else list = null
     }
@@ -92,7 +93,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Uni
             }
         }
         AnimatedVisibility(player.isOpen && player.now != null, enter = slideInVertically(spring(stiffness = 400f)) { it }, exit = slideOutVertically(spring(stiffness = 400f)) { it }) {
-            PlayerScreen(player, false, float, app.youTube::mark)
+            PlayerScreen(player, false, float, app.youTube)
         }
         Notice(store.notice, Modifier.align(Alignment.TopCenter))
     } } }

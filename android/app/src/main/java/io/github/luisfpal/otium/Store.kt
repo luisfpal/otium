@@ -332,6 +332,18 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     fun share(link: String) = context.startActivity(shelf.share(link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
+    /** Gemini's own app gets the video. If it takes none, it or its page opens and the link waits to be pasted. */
+    fun askGemini(link: String) {
+        val name = "com.google.android.apps.bard"
+        val given = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link).setPackage(name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (given.resolveActivity(context.packageManager) != null) return context.startActivity(given)
+        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Link", link))
+        android.widget.Toast.makeText(context, "The link is copied. Paste it in Gemini and ask", android.widget.Toast.LENGTH_LONG).show()
+        // Asked for by name: Google's app catches the address, and does nothing where it has no Gemini.
+        val page = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(Uri.parse("https://gemini.google.com/app")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { context.startActivity(context.packageManager.getLaunchIntentForPackage(name) ?: page) } catch (_: android.content.ActivityNotFoundException) { say("This phone has no browser.") }
+    }
+
     fun rename(id: String, title: String) {
         val clean = title.trim().ifEmpty { return }
         val item = item(id) ?: return

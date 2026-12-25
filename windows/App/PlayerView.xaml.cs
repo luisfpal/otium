@@ -252,7 +252,7 @@ public partial class PlayerView : UserControl
     public void ShowSaving()
     {
         var link = player.Now is { Id: null, Link: { } one } && !player.IsLive ? one : null;
-        MarkButton.Visibility = ShareButton.Visibility = player.Now?.Link is null ? Visibility.Collapsed : Visibility.Visible;
+        ShowThoughts();
         SaveButton.Visibility = link is null ? Visibility.Collapsed : Visibility.Visible;
         var saving = player.Store.Library.FirstOrDefault(item => item.Link == link);
         var isBusy = saving?.IsUnfinished == true;
@@ -302,6 +302,43 @@ public partial class PlayerView : UserControl
     {
         var dialog = new OpenFileDialog { Filter = "Subtitles|*.srt;*.vtt;*.ass;*.ssa;*.sub|All files|*.*" };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) player.AddSubtitles(dialog.FileName);
+    }
+
+    /// <summary>What he thinks of the video that plays, from his YouTube.</summary>
+    public YouTubeView? YouTube;
+
+    /// <summary>What he can do with a video of YouTube's, as under the video there.</summary>
+    public void ShowThoughts()
+    {
+        Thoughts.Visibility = player.Now?.Link is null ? Visibility.Collapsed : Visibility.Visible;
+        var about = YouTube?.What;
+        void Lit(Button button, Icon icon, bool isOn, string name)
+        {
+            icon.Is = isOn ? "liked_on" : "liked";
+            if (isOn) button.SetResourceReference(ForegroundProperty, "Accent"); else button.Foreground = Brushes.White;
+            var says = isOn ? $"Take the {name.ToLowerInvariant()} back" : name;
+            button.ToolTip = says;
+            AutomationProperties.SetName(button, says);
+        }
+        Lit(LikeButton, LikeIcon, about?.Like == "LIKE", "Like");
+        Lit(DislikeButton, DislikeIcon, about?.Like == "DISLIKE", "Dislike");
+        FollowButton.Content = about?.Channel?.On == true ? "Subscribed" : "Subscribe";
+        FollowButton.Visibility = YouTube?.IsSignedIn == true && about?.Channel is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Someone who is not signed in is offered that.</summary>
+    private void Think(Button button, Action act) { if (YouTube?.IsSignedIn == true) act(); else if (player.Now is { Link: { } link } now && MarkMenu is not null) Ask(MarkMenu(link, now.Title), button); }
+    private void Like(object sender, RoutedEventArgs e) => Think(LikeButton, () => YouTube!.Rate("LIKE"));
+    private void Dislike(object sender, RoutedEventArgs e) => Think(DislikeButton, () => YouTube!.Rate("DISLIKE"));
+    private void Follow(object sender, RoutedEventArgs e) => Think(FollowButton, () => YouTube!.Follow());
+
+    /// <summary>Gemini's page opens, and the link waits to be pasted: it takes none from outside.</summary>
+    private void AskGemini(object sender, RoutedEventArgs e)
+    {
+        if (player.Now?.Link is not { } link) return;
+        try { Clipboard.SetText(link); } catch (System.Runtime.InteropServices.COMException) { Say("Another program holds the clipboard. Try again."); return; }
+        Say("The link is copied. Paste it in Gemini and ask.");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://gemini.google.com/app") { UseShellExecute = true });
     }
 
     private void Share(object sender, RoutedEventArgs e) { if (player.Now is { Link: { } link } now) Sharing.Link(Window.GetWindow(this)!, link, now.Title, Say); }

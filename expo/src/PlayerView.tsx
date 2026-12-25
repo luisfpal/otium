@@ -1,16 +1,17 @@
 import Slider from '@react-native-community/slider';
+import * as Clipboard from 'expo-clipboard';
 import * as Screen from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { type SubtitleTrack, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { formats } from './engine';
 import { Cover, Glass, Icon, IconButton, Sheet, SheetTitle, Tap, ask, clock, film, space, type, useEdges, useLook } from './look';
-import { mark } from './marks';
+import { follow, lookAt, mark, rate, useAbout } from './marks';
 import { type Sleep, close, hasNext, next, play, player, previous, seek, setOpen, setSleep, setSpeed, skip, toggle, tryAgain, turnRepeat, upNext, usePlayer, video } from './player';
-import { coverOf, saveNow } from './store';
+import { coverOf, saveNow, useStore } from './store';
 
 const isPad = Platform.OS === 'ios' && Platform.isPad;
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3], naps = [15, 30, 45, 60, 90];
@@ -55,8 +56,6 @@ function Inside() {
       {isVideo && !isPad && <IconButton name={isWide ? 'Leave full screen' : 'Full screen'} icon={isWide ? 'arrow.down.right.and.arrow.up.left' : 'arrow.up.left.and.arrow.down.right'} size={17} color={film.ink}
         onPress={() => void Screen.lockAsync(isWide ? Screen.OrientationLock.PORTRAIT_UP : Screen.OrientationLock.LANDSCAPE_RIGHT)} />}
       {isVideo && <Words touch={touch} />}
-      {!!now!.link && <IconButton name="Add to a YouTube playlist" icon="bookmark" size={19} color={film.ink} onPress={() => mark(now!.link!, now!.title)} />}
-      {!!now!.link && <IconButton name="Share" icon="square.and.arrow.up" size={19} color={film.ink} onPress={() => void Share.share({ url: now!.link! })} />}
       {!now!.id && !now!.isLive && <IconButton name="Save" icon="arrow.down.to.line" color={film.ink} onPress={() => ask(formats.map(one => ({ name: one.kind === 'audio' ? `Only sound, ${one.label}` : `Video, ${one.label}`, do: () => saveNow(now!, one.id) })), 'Save to your library')} />}
     </View>
   );
@@ -84,7 +83,8 @@ function Inside() {
             {isWide && isVideo && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: film.shade }} />}
             {top}
             <View style={{ alignSelf: 'center', width: '100%', maxWidth: isWide ? 760 : 560, paddingHorizontal: isWide ? 0 : 12, gap: 14 }}>
-              {!isWide && names}
+              {!isWide && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><View style={{ flex: 1 }}>{names}</View><Follow touch={touch} /></View>}
+              <Thoughts isWide={isWide} touch={touch} />
               <Controls touch={touch} openQueue={() => setShowsQueue(true)} />
             </View>
           </Animated.View>
@@ -129,6 +129,44 @@ function Controls({ touch, openQueue }: { touch: () => void; openQueue: () => vo
       </View>
     </View>
   );
+}
+
+/** Follows who made the video. */
+function Follow({ touch }: { touch: () => void }) {
+  const { now } = usePlayer(), { isIn } = useStore(), about = useAbout(), on = !!about?.channel?.on;
+  if (!now?.link || (isIn && !about?.channel)) return null;
+  return (
+    <Tap label={on ? 'Subscribed' : 'Subscribe'} selected={on} onPress={() => { touch(); if (isIn) follow(); else mark(now.link!, now.title); }} hitSlop={6} style={{ height: 34, borderRadius: 17, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: on ? film.fill : '#fff' }}>
+      <Text style={[type.detail, { fontWeight: '600', color: on ? film.ink : '#000' }]}>{on ? 'Subscribed' : 'Subscribe'}</Text>
+    </Tap>
+  );
+}
+
+/** What he can do with a video of YouTube's, as under the video there. */
+function Thoughts({ isWide, touch }: { isWide: boolean; touch: () => void }) {
+  const { now } = usePlayer(), { isIn } = useStore(), like = useAbout()?.like, link = now?.link;
+  useEffect(() => lookAt(link), [link, isIn]);
+  if (!link) return null;
+  const think = (how: 'LIKE' | 'DISLIKE') => () => { touch(); if (isIn) rate(how); else mark(link, now.title); };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: isWide ? 'flex-end' : 'space-between', gap: isWide ? 4 : 0, width: '100%' }}>
+      {isWide && <><Follow touch={touch} /><View style={{ flex: 1 }} /></>}
+      <IconButton name={like === 'LIKE' ? 'Take the like back' : 'Like'} icon={like === 'LIKE' ? 'hand.thumbsup.fill' : 'hand.thumbsup'} color={like === 'LIKE' ? film.accent : film.ink} onPress={think('LIKE')} />
+      <IconButton name={like === 'DISLIKE' ? 'Take the dislike back' : 'Dislike'} icon={like === 'DISLIKE' ? 'hand.thumbsdown.fill' : 'hand.thumbsdown'} color={like === 'DISLIKE' ? film.accent : film.ink} onPress={think('DISLIKE')} />
+      <IconButton name="Add to a YouTube playlist" icon="bookmark" color={film.ink} onPress={() => { touch(); mark(link, now.title); }} />
+      <IconButton name="Share" icon="square.and.arrow.up" color={film.ink} onPress={() => void Share.share({ url: link })} />
+      <IconButton name="Ask Gemini about this video" icon="sparkle" color={film.ink} onPress={() => void askGemini(link)} />
+    </View>
+  );
+}
+
+let wasTold = false;
+/** Gemini takes no link from outside, so it waits to be pasted. He is told once. */
+async function askGemini(link: string) {
+  await Clipboard.setStringAsync(link);
+  const open = () => void Linking.openURL('https://gemini.google.com/app');
+  if (wasTold) return open();
+  Alert.alert('The link is copied', 'Paste it in Gemini and ask about the video.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Open Gemini', onPress: () => { wasTold = true; open(); } }]);
 }
 
 /** Subtitles, once the video says which it has. */

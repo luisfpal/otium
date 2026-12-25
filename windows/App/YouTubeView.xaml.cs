@@ -21,7 +21,7 @@ public partial class YouTubeView : UserControl
     /// <summary>One of his playlists on YouTube, and whether the video is in it.</summary>
     private sealed record HisList(string Id, string Title, bool On);
     private sealed record Marks(string Id, HisList[]? Lists, string? Problem);
-    private sealed record Tap(string? Link, string? Keep, string? List, string? Mark, Marks? Marks, string? Title, Tap[]? Items, Channel[]? Channels, bool Stale);
+    private sealed record Tap(string? Link, string? Keep, string? List, string? Mark, Marks? Marks, About? About, string? Title, Tap[]? Items, Channel[]? Channels, bool Stale);
 
     private readonly string folder, script;
     private WebView2? page;
@@ -150,6 +150,7 @@ public partial class YouTubeView : UserControl
         await core.ExecuteScriptAsync($"window.otiumPage?.pass({JsonSerializer.Serialize(pass)})");
         if (reading is not null) await core.ExecuteScriptAsync("void window.otiumPage.read()");
         if (pass is not null && marking is { Lists: null }) AskLists();
+        if (pass is not null && What is { Like: null }) AskAbout();
         if (!IsSignedIn)
         {
             channelsAsked = default;
@@ -172,11 +173,53 @@ public partial class YouTubeView : UserControl
         if (Clean(tap.List) is { } list) ListChosen?.Invoke(list, title);
         if (Clean(tap.Mark) is { } marked) { var menu = MarkMenu(marked, title); menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true; }
         if (tap.Marks is { } marks) HearMarks(marks);
+        if (tap.About is { } said && said.Id == What?.Id) { What = said; WhatChanged?.Invoke(); if (said.Problem is not null) Said?.Invoke(said.Problem); }
         // Nothing found means that YouTube changed its page sooner than that he left every channel.
         if (tap.Channels?.Select(one => Clean(one.Link) is { } whole ? one with { Link = whole } : null).OfType<Channel>().ToArray() is { Length: > 0 } found) Keep(found);
         if (tap.Items is null) return;
         var entries = tap.Items.Select(item => Clean(item.Link) is { } one ? new Entry(one, item.Title, null, null) : null).OfType<Entry>().ToList();
         reading?.TrySetResult(entries.Count == 0 ? null : new(title, entries));
+    }
+
+    // The video that plays
+
+    public sealed record Maker(string Id, bool On);
+    public sealed record About(string Id, string? Like, Maker? Channel, string? Problem);
+    /// <summary>What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so there is no Like until then.</summary>
+    public About? What { get; private set; }
+    public event Action? WhatChanged;
+
+    public void LookAt(string? link)
+    {
+        var id = link is null ? null : Links.VideoId(link);
+        if (id == What?.Id && (id is null || What?.Like is not null || isAskedFor == (id, IsSignedIn))) return;
+        if (id != What?.Id) { What = id is null ? null : new(id, null, null, null); WhatChanged?.Invoke(); }
+        isAskedFor = (id, IsSignedIn);
+        if (id is not null && IsSignedIn) AskAbout();
+    }
+    private (string?, bool) isAskedFor;
+
+    private async void AskAbout()
+    {
+        if (What is not { } now) return;
+        if (page?.CoreWebView2 is null) await Start(); else Tell($"window.otiumPage?.about({JsonSerializer.Serialize(now.Id)})");
+    }
+
+    /// <summary>LIKE or DISLIKE. The same again takes it back.</summary>
+    public void Rate(string how)
+    {
+        if (What is not { } now) return;
+        What = now with { Like = now.Like == how ? "INDIFFERENT" : how };
+        WhatChanged?.Invoke();
+        Tell($"window.otiumPage?.rate({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(What.Like)})");
+    }
+
+    public void Follow()
+    {
+        if (What is not { Channel: { } maker } now) return;
+        What = now with { Channel = maker with { On = !maker.On } };
+        WhatChanged?.Invoke();
+        Tell($"window.otiumPage?.follow({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(maker.Id)},{(maker.On ? "false" : "true")})");
     }
 
     // His playlists on YouTube
@@ -242,10 +285,9 @@ public partial class YouTubeView : UserControl
     {
         if (marking is not { } now || now.Id != marks.Id) return;
         // The menu is gone by the time a new list is there.
-        if (now.Made is { } made) { Said?.Invoke(marks.Lists is null ? marks.Problem ?? "YouTube did not answer." : $"Added to {made}"); now.Made = null; }
-        else if (marks.Lists is null && !now.Menu.IsOpen) Said?.Invoke(marks.Problem ?? "YouTube did not answer.");
-        if (marks.Lists is not null) now.Lists = marks.Lists;
-        else { now.Problem = marks.Problem ?? "YouTube did not answer."; if (now.Lists is not null) AskLists(); }
+        if (now.Made is { } made) { Said?.Invoke(marks.Problem ?? $"Added to {made}"); now.Made = null; }
+        else if (marks.Problem is { } problem && !now.Menu.IsOpen) Said?.Invoke(problem);
+        (now.Lists, now.Problem) = (marks.Lists, marks.Problem);
         ShowMarks();
     }
 
