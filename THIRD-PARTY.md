@@ -16,3 +16,14 @@
 | [Media3](https://github.com/androidx/media), Jetpack, [Coil](https://github.com/coil-kt/coil) | Android | Apache 2.0 |
 
 The places of the ads inside videos come from [SponsorBlock](https://sponsor.ajay.app) and are used under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+## Pictures
+
+The pictures of Otium show open films and public domain works:
+
+| What | By | Licence |
+|---|---|---|
+| Coffee Run, WING IT!, Sprite Fright, CHARGE, Spring, Agent 327, Big Buck Bunny | [Blender Studio](https://studio.blender.org) | [CC BY](https://creativecommons.org/licenses/by/4.0/) |
+| Caminandes: Llamigos | [Blender](https://studio.blender.org) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Caminandes: Gran Dillama | [Blender](https://studio.blender.org) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Gymnopédies by Erik Satie, played by Michael Laucke; paintings by Monet and Hokusai | [Wikimedia Commons](https://commons.wikimedia.org) | public domain |

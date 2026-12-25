@@ -95,14 +95,14 @@ private actor SlowLists: MediaEngine {
 }
 
 /// A process may picture its own windows without screen recording permission, but Swift no longer imports the call.
-@MainActor private func ownWindow(_ window: NSWindow) -> CGImage? {
+@MainActor func ownWindow(_ window: NSWindow) -> CGImage? {
     typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
     guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-    let onlyThisWindow: UInt32 = 1 << 3, withoutShadow: UInt32 = 1 << 0
-    return unsafeBitCast(symbol, to: Capture.self)(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadow)?.takeRetainedValue()
+    let onlyThisWindow: UInt32 = 1 << 3, withoutShadow: UInt32 = 1 << 0, sharp: UInt32 = 1 << 3
+    return unsafeBitCast(symbol, to: Capture.self)(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadow | sharp)?.takeRetainedValue()
 }
 
-private extension NSBitmapImageRep {
+extension NSBitmapImageRep {
     /// One colour from edge to edge.
     var isEmpty: Bool {
         let first = colorAt(x: pixelsWide / 2, y: pixelsHigh / 2)
