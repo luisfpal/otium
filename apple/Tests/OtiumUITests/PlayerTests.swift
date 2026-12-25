@@ -80,8 +80,9 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         player.play()
         player.set(sleep: .at(.now.addingTimeInterval(3)))
         try await wait(3) { player.isPlaying }
-        try await wait(6) { !player.isPlaying }
-        #expect(player.sleep == nil)
+        // Between two rounds of a repeated song nothing plays either, so the timer itself is asked.
+        try await wait(6) { player.sleep == nil }
+        #expect(!player.isPlaying)
         player.stop()
     }
 
