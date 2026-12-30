@@ -34,7 +34,7 @@ public partial class YouTubeView : UserControl
     private DateTime channelsAsked;
     /// <summary>The one video that may play in the page, because the app could not get it.</summary>
     private string? allowed;
-    private List<string> kept = [], beingRead = [];
+    private List<string> kept = [], beingRead = [], saved = [];
 
     public event Action<string, string?>? VideoChosen, Kept;
     public event Action<string, string?>? ListChosen;
@@ -306,18 +306,19 @@ public partial class YouTubeView : UserControl
     }
 
     /// <summary>The videos that wait to be saved, whose buttons show a tick.</summary>
-    public void ShowWaiting(int count, IEnumerable<string>? links = null, IEnumerable<string>? lists = null)
+    public void ShowWaiting(int count, IEnumerable<string>? links = null, IEnumerable<string>? lists = null, IEnumerable<string>? had = null)
     {
         SaveSome.Content = $"Save {count}";
         SaveSome.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var now = (links ?? []).Select(Links.VideoId).OfType<string>().ToList();
         var reads = (lists ?? []).Select(link => System.Web.HttpUtility.ParseQueryString(new Uri(link).Query)["list"]).OfType<string>().ToList();
-        if (now.SequenceEqual(kept) && reads.SequenceEqual(beingRead)) return;
-        (kept, beingRead) = (now, reads);
+        var his = (had ?? []).Select(Links.VideoId).OfType<string>().ToList();
+        if (now.SequenceEqual(kept) && reads.SequenceEqual(beingRead) && his.SequenceEqual(saved)) return;
+        (kept, beingRead, saved) = (now, reads, his);
         _ = Mark();
     }
 
-    private Task Mark() => page?.CoreWebView2?.ExecuteScriptAsync($"window.otiumPage?.keep({JsonSerializer.Serialize(kept)});window.otiumPage?.busy({JsonSerializer.Serialize(beingRead)})") ?? Task.CompletedTask;
+    private Task Mark() => page?.CoreWebView2?.ExecuteScriptAsync($"window.otiumPage?.keep({JsonSerializer.Serialize(kept)},{JsonSerializer.Serialize(saved)});window.otiumPage?.busy({JsonSerializer.Serialize(beingRead)})") ?? Task.CompletedTask;
 
     private void ShowPlace()
     {

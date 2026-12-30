@@ -27,6 +27,8 @@ import WebKit
     @ObservationIgnored var onList: (URL, String?) -> Void = { _, _ in }
     /// Videos in the basket, whose buttons show a tick.
     @ObservationIgnored var kept: [String] = [] { didSet { if kept != oldValue { mark() } } }
+    /// Videos he has already, or that are on their way.
+    @ObservationIgnored var had: [String] = [] { didSet { if had != oldValue { mark() } } }
     /// Playlists the app is reading, so that their buttons in the page turn.
     @ObservationIgnored var beingRead: [URL] = [] { didSet { if beingRead != oldValue { mark() } } }
     @ObservationIgnored private var reading: CheckedContinuation<VideoList?, Never>?
@@ -120,8 +122,8 @@ import WebKit
     }
 
     private func mark() {
-        guard let ids = try? JSONEncoder().encode(kept) else { return }
-        page.evaluateJavaScript("window.otiumPage?.keep(\(String(decoding: ids, as: UTF8.self)))")
+        guard let ids = try? JSONEncoder().encode(kept), let mine = try? JSONEncoder().encode(had) else { return }
+        page.evaluateJavaScript("window.otiumPage?.keep(\(String(decoding: ids, as: UTF8.self)),\(String(decoding: mine, as: UTF8.self)))")
         guard let lists = try? JSONEncoder().encode(beingRead.compactMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "list" }?.value }) else { return }
         page.evaluateJavaScript("window.otiumPage?.busy(\(String(decoding: lists, as: UTF8.self)))")
     }
@@ -404,6 +406,7 @@ struct YouTubeView: View {
             }
             .onChange(of: store.readings.filter(\.isRunning).map(\.link), initial: true) { youTube.beingRead = $1 }
             .onChange(of: store.ready.compactMap(\.link), initial: true) { youTube.kept = store.ready.compactMap(\.link).compactMap(Links.videoID) }
+            .onChange(of: store.library.filter { $0.file != nil || $0.isUnfinished }.compactMap(\.link), initial: true) { youTube.had = $1.compactMap(Links.videoID) }
     }
 }
 

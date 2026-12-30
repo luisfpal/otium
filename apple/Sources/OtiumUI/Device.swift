@@ -8,13 +8,18 @@ import SwiftUI
     static let showName = "Show in Finder"
     static let deleteName = "Move to Trash"
     static func show(_ files: [URL]) { NSWorkspace.shared.activateFileViewerSelecting(files) }
-    static func delete(_ file: URL) throws { try FileManager.default.trashItem(at: file, resultingItemURL: nil) }
+    /// Where the file went, so it can be taken back.
+    static func delete(_ file: URL) throws -> URL? {
+        var place: NSURL?
+        try FileManager.default.trashItem(at: file, resultingItemURL: &place)
+        return place as URL?
+    }
     static func badge(_ count: Int) { NSApp?.dockTile.badgeLabel = count == 0 ? nil : String(count) }
     #else
     typealias Picture = UIImage
     static var clipboard: String { UIPasteboard.general.string ?? "" }
     static let deleteName = "Delete"
-    static func delete(_ file: URL) throws { try FileManager.default.removeItem(at: file) }
+    static func delete(_ file: URL) throws -> URL? { try FileManager.default.removeItem(at: file); return nil }
     static func badge(_ count: Int) {}
     #endif
 }

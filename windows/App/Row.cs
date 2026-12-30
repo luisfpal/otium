@@ -30,8 +30,16 @@ public sealed class Row(string id) : INotifyPropertyChanged
     public Visibility LengthShows => Length.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SongShows { get; private set; } = Visibility.Collapsed;
     public Visibility ProgressShows { get; private set; } = Visibility.Collapsed;
+    public Visibility DetailShows => Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ButtonTextShows => ButtonText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool HasButton { get; set; } = true;
+    /// <summary>Under a heading with the channel's name it is not said again.</summary>
+    public bool NamesChannel { get; set; } = true;
+    /// <summary>What it stands under when the list is by channel.</summary>
+    public string Maker { get; private set; } = "";
+    private bool isPicked;
+    /// <summary>One of several he does something with.</summary>
+    public bool IsPicked { get => isPicked; set { if (isPicked != value) { isPicked = value; PropertyChanged?.Invoke(this, new(nameof(IsPicked))); } } }
     public Visibility ButtonShows => HasButton ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>What the button at the end does.</summary>
     public Action<UIElement> Act { get; set; } = _ => { };
@@ -55,7 +63,7 @@ public sealed class Row(string id) : INotifyPropertyChanged
             State.Failed => item.Problem ?? "",
             State.Waiting => $"Waiting · {format?.Label}",
             State.Saving => (Progress > 0 ? $"{Progress:P0}" : "Starting") + $" · {format?.Label}",
-            State.Saved => item.Channel ?? Path.GetExtension(item.File)?.TrimStart('.').ToUpperInvariant() ?? "",
+            State.Saved => !NamesChannel ? "" : item.Channel ?? Path.GetExtension(item.File)?.TrimStart('.').ToUpperInvariant() ?? "",
             _ => item.Channel ?? "",
         };
         (ButtonIcon, ButtonName, ButtonText) = item.State switch
@@ -65,6 +73,7 @@ public sealed class Row(string id) : INotifyPropertyChanged
             State.Failed => ("retry", "Try again", ""),
             _ => ("more", "More", ""),
         };
+        Maker = item.Channel ?? "Others";
         askPicture = () => _ = LearnCover(item, covers);
         PropertyChanged?.Invoke(this, new(null));
     }

@@ -6,11 +6,12 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { intoPlaylist, sharing } from './Library';
 import { formats } from './engine';
 import { Cover, Glass, Icon, IconButton, Sheet, SheetTitle, Tap, ask, clock, film, space, type, useEdges, useLook } from './look';
 import { follow, lookAt, mark, rate, useAbout } from './marks';
 import { type Sleep, close, hasNext, next, play, player, previous, seek, setOpen, setSleep, setSpeed, show, skip, toggle, tryAgain, turnRepeat, upNext, usePlayer, video } from './player';
-import { coverOf, saveNow, useStore } from './store';
+import { coverOf, item, saveNow, useStore } from './store';
 
 const isPad = Platform.OS === 'ios' && Platform.isPad;
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3], naps = [15, 30, 45, 60, 90];
@@ -41,6 +42,7 @@ function Inside() {
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: pulled.value }] }));
 
   const pictureHeight = isWide ? height : Math.min(width * 9 / 16, height * 0.5);
+  const own = now!.id ? item(now!.id) : undefined;
   const names = (
     <View style={{ flex: isWide ? 1 : undefined, gap: 4 }}>
       <Text numberOfLines={isWide ? 1 : 2} style={[type.headline, { color: film.ink }]}>{now!.title ?? 'YouTube'}</Text>
@@ -56,6 +58,7 @@ function Inside() {
         onPress={() => void Screen.lockAsync(isWide ? Screen.OrientationLock.PORTRAIT_UP : Screen.OrientationLock.LANDSCAPE_RIGHT)} />}
       {isVideo && <Words touch={touch} />}
       {!now!.id && !now!.isLive && <IconButton name="Save" icon="arrow.down.to.line" color={film.ink} onPress={() => ask(formats.map(one => ({ name: one.kind === 'audio' ? `Only sound, ${one.label}` : `Video, ${one.label}`, do: () => saveNow(now!, one.id) })), 'Save to your library')} />}
+      {own && <IconButton name="More" icon="ellipsis" color={film.ink} onPress={() => { touch(); ask([{ name: 'Add to a playlist', do: () => intoPlaylist([own.id]) }, ...sharing(own)], own.title); }} />}
     </View>
   );
   const problem = why && (
@@ -133,7 +136,7 @@ function Controls({ touch, openQueue }: { touch: () => void; openQueue: () => vo
 /** Follows who made the video. */
 function Follow({ touch }: { touch: () => void }) {
   const { now } = usePlayer(), { isIn } = useStore(), about = useAbout(), on = !!about?.channel?.on;
-  if (!now?.link || (isIn && !about?.channel)) return null;
+  if (!now?.link || now.id || (isIn && !about?.channel)) return null;
   return (
     <Tap label={on ? 'Subscribed' : 'Subscribe'} selected={on} onPress={() => { touch(); if (isIn) follow(); else mark(now.link!, now.title); }} hitSlop={6} style={{ height: 34, borderRadius: 17, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: on ? film.fill : '#fff' }}>
       <Text style={[type.detail, { fontWeight: '600', color: on ? film.ink : '#000' }]}>{on ? 'Subscribed' : 'Subscribe'}</Text>
@@ -143,16 +146,16 @@ function Follow({ touch }: { touch: () => void }) {
 
 /** What he can do with a video of YouTube's, as under the video there. */
 function Thoughts({ isWide, touch }: { isWide: boolean; touch: () => void }) {
-  const { now } = usePlayer(), { isIn } = useStore(), like = useAbout()?.like, link = now?.link;
+  const { now } = usePlayer(), { isIn } = useStore(), like = useAbout()?.like, link = now?.id ? undefined : now?.link;
   useEffect(() => lookAt(link), [link, isIn]);
   if (!link) return null;
-  const think = (how: 'LIKE' | 'DISLIKE') => () => { touch(); if (isIn) rate(how); else mark(link, now.title); };
+  const think = (how: 'LIKE' | 'DISLIKE') => () => { touch(); if (isIn) rate(how); else mark(link, now!.title); };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: isWide ? 'flex-end' : 'space-between', gap: isWide ? 4 : 0, width: '100%' }}>
       {isWide && <><Follow touch={touch} /><View style={{ flex: 1 }} /></>}
       <IconButton name={like === 'LIKE' ? 'Take the like back' : 'Like'} icon={like === 'LIKE' ? 'hand.thumbsup.fill' : 'hand.thumbsup'} color={like === 'LIKE' ? film.accent : film.ink} onPress={think('LIKE')} />
       <IconButton name={like === 'DISLIKE' ? 'Take the dislike back' : 'Dislike'} icon={like === 'DISLIKE' ? 'hand.thumbsdown.fill' : 'hand.thumbsdown'} color={like === 'DISLIKE' ? film.accent : film.ink} onPress={think('DISLIKE')} />
-      <IconButton name="Add to a YouTube playlist" icon="bookmark" color={film.ink} onPress={() => { touch(); mark(link, now.title); }} />
+      <IconButton name="Add to a YouTube playlist" icon="bookmark" color={film.ink} onPress={() => { touch(); mark(link, now!.title); }} />
       <IconButton name="Share" icon="square.and.arrow.up" color={film.ink} onPress={() => void Share.share({ url: link })} />
     </View>
   );

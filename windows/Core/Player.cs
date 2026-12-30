@@ -1,7 +1,11 @@
 namespace Otium;
 
 /// <summary>What is playing, whether from the list or straight from YouTube.</summary>
-public sealed record Now(string? Id, string? Link, string? File, string Title, string? Channel, Kind Kind);
+public sealed record Now(string? Id, string? Link, string? File, string Title, string? Channel, Kind Kind)
+{
+    /// <summary>The video of YouTube's he is watching. What he saved is his own, and nothing of YouTube's belongs beside it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Watched => Id is null ? Link : null;
+}
 
 /// <summary>What was on when the app closed, so it is there again when he comes back.</summary>
 public sealed record Last(Now? Now, Queue Queue, double Time, double Length);
@@ -126,6 +130,18 @@ public sealed class Player
         if (playable.Count == 0) return;
         Shuffle(shuffled);
         Play(shuffled ? playable[Random.Shared.Next(playable.Count)] : playable[0], playable);
+    }
+
+    /// <summary>These follow what plays now. With nothing playing they start.</summary>
+    public void PlayNext(IEnumerable<Item> items)
+    {
+        var playable = items.Where(item => item.File is not null).ToList();
+        if (playable.Count == 0) return;
+        if (Now is null) { PlayAll(playable); return; }
+        Queue = Queue.PlayNext(playable.Select(item => item.Id));
+        KeepPlace();
+        Changed?.Invoke();
+        Store.Say(playable.Count == 1 ? "Plays next" : $"{playable.Count} play next");
     }
 
     public void PlayQueued(string id, bool fromStart = false)
@@ -273,7 +289,7 @@ public sealed class Player
         // The end can be reported just after he, or the sleep timer, stopped it.
         if (clock() - stopped < TimeSpan.FromSeconds(1)) { Rest(); return; }
         if (Sleep is { At: null }) { Sleep = null; Rest(); return; }
-        if (Queue.Repeat == Repeat.One || (Queue.Items.Count <= 1 && Queue.Repeat == Repeat.All)) { backend.Seek(0); backend.Play(); return; }
+        if (Queue.Repeat == Repeat.One || (Queue.Items.All(id => id == Queue.Now) && Queue.Repeat == Repeat.All)) { backend.Seek(0); backend.Play(); return; }
         if (Queue.Next(auto: true) is { } next) PlayQueued(next, fromStart: true); else Rest();
     }
 
@@ -399,9 +415,10 @@ public sealed class Player
 
     private void FollowTheList()
     {
-        if (Now?.Id is not { } id) return;
-        if (Store.Item(id) is not { } item) { Stop(); return; }
+        if (Now is null) return;
+        if (Now.Id is { } gone && Store.Item(gone) is null) { Stop(); return; }
         Queue = Queue.Keep(one => Store.Item(one) is not null);
+        if (Now.Id is not { } id || Store.Item(id) is not { } item) return;
         if (item.Title is { } title && title != Now.Title) Now = Now with { Title = title, File = item.File };
     }
 

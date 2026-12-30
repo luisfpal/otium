@@ -11,6 +11,9 @@ struct Now: Codable, Equatable {
     var title: String
     var channel: String?
     var kind: Format.Kind
+
+    /// The video of YouTube's he is watching. What he saved is his own, and nothing of YouTube's belongs beside it.
+    var watched: URL? { id == nil ? link : nil }
 }
 
 /// What was on when the app closed, so it is there again when he comes back.
@@ -119,6 +122,15 @@ enum Sleep: Equatable {
         guard let first = shuffled ? playable.randomElement() : playable.first else { return }
         shuffle(shuffled)
         play(first, among: playable)
+    }
+
+    /// These follow what plays now. With nothing playing they start.
+    func playNext(_ items: [Item]) {
+        let playable = items.filter { $0.file != nil }
+        guard now != nil else { return playAll(playable) }
+        queue.next(playable.map(\.id))
+        keepPlace()
+        store.say(playable.count == 1 ? "Plays next" : "\(playable.count) play next")
     }
 
     func play(queued id: Item.ID, fromStart: Bool = false) {
@@ -395,7 +407,7 @@ enum Sleep: Equatable {
             sleep = nil
             return rest()
         }
-        if queue.repeat == .one || (queue.items.count <= 1 && queue.repeat == .all) {
+        if queue.repeat == .one || (queue.items.allSatisfy { $0 == queue.now } && queue.repeat == .all) {
             backend.seek(to: 0)
             return backend.play()
         }

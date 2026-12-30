@@ -41,7 +41,8 @@ public partial class MainWindow : Window
         controls = new(this, player);
 
         store.Changed += ShowStore;
-        store.Said += Say;
+        store.Said += text => Say(text, store.Undo is not null);
+        Closed += (_, _) => store.Settle();
         store.Progressed += (id, _) => { library.Progress(id); screen.ShowSaving(); };
         store.ReadSignedIn = youTube.Read;
         player.Changed += ShowPlaying;
@@ -56,8 +57,8 @@ public partial class MainWindow : Window
         youTube.ListChosen += (link, title) => { OpenSaving(); _ = store.Add(link, title); };
         screen.FullAsked += TurnFull;
         screen.SmallAsked += OpenSmall;
-        noticeEnds.Tick += (_, _) => { Notice.IsOpen = false; noticeEnds.Stop(); };
-        // The sentence stays in the middle of the top while the window changes.
+        noticeEnds.Tick += (_, _) => { EndNotice(); store.Settle(); };
+        // The sentence stays in the middle while the window changes.
         Notice.Opened += (_, _) => Center();
         SizeChanged += (_, _) => { if (Notice.IsOpen) Center(); };
 
@@ -67,11 +68,11 @@ public partial class MainWindow : Window
         NewVersion.Content = Look.Labelled("save", "Restart to update");
         update.Changed += ShowVersion;
         ShowVersion();
-        youTube.Said += Say;
+        youTube.Said += store.Say;
         screen.MarkMenu = youTube.MarkMenu;
         screen.YouTube = youTube;
         youTube.WhatChanged += screen.ShowThoughts;
-        youTube.AccountChanged += () => { if (player.IsOpen) youTube.LookAt(player.Now?.Link); screen.ShowThoughts(); };
+        youTube.AccountChanged += () => { if (player.IsOpen) youTube.LookAt(player.Now?.Watched); screen.ShowThoughts(); };
         ShowStore();
         ShowPlaying();
         ShowHis();
@@ -180,7 +181,8 @@ public partial class MainWindow : Window
         library.Show();
         saving?.ShowReady();
         screen.ShowSaving();
-        youTube.ShowWaiting(store.Ready.Count(), store.Ready.Select(item => item.Link!), store.Readings.Where(one => one.IsRunning).Select(one => one.Link));
+        youTube.ShowWaiting(store.Ready.Count(), store.Ready.Select(item => item.Link!), store.Readings.Where(one => one.IsRunning).Select(one => one.Link),
+            store.Library.Where(item => item.Link is not null && (item.File is not null || item.IsUnfinished)).Select(item => item.Link!));
         if (list is not null && store.Playlists.All(one => one.Id != list)) { LibraryPlace.IsChecked = true; Go(null); }
         var now = string.Join('\n', store.Playlists.Select(one => one.Id + one.Name));
         if (now == listsShown) return;
@@ -211,7 +213,7 @@ public partial class MainWindow : Window
         Look.Dress(this, isOpen ? true : null);
         Title = isOpen && now!.Title.Length > 0 ? now.Title : "Otium";
         screen.Show();
-        if (isOpen) youTube.LookAt(now!.Link);
+        if (isOpen) youTube.LookAt(now!.Watched);
         library.ShowPlaying();
         small?.Show(player);
         KeepAwake(player.IsPlaying && now?.Kind == Kind.Video);
@@ -279,14 +281,20 @@ public partial class MainWindow : Window
         saving.SaveAsked += () =>
         {
             store.DownloadReady();
-            Say("Saving to the library");
+            store.Say("Saving to the library");
         };
         saving.Show();
     }
 
-    private void Say(string text)
+    private void EndNotice() { Notice.IsOpen = false; noticeEnds.Stop(); }
+
+    private void TakeBack(object sender, RoutedEventArgs e) { EndNotice(); store.Undo?.Invoke(); }
+
+    private void Say(string text, bool canUndo)
     {
         if (saving is not null && saving.IsActive) { saving.Say(text); return; }
+        UndoButton.Visibility = canUndo ? Visibility.Visible : Visibility.Collapsed;
+        noticeEnds.Interval = TimeSpan.FromSeconds(canUndo ? 7 : 4);
         (NoticeText.Text, Notice.IsOpen) = (text, true);
         Center();
         noticeEnds.Stop();
@@ -297,6 +305,8 @@ public partial class MainWindow : Window
     {
         Notice.Child.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
         Notice.HorizontalOffset = (All.ActualWidth - Notice.Child.DesiredSize.Width) / 2;
+        // Low, where it covers no button; over a film those are at the bottom too.
+        Notice.VerticalOffset = player.IsOpen ? 56 : All.ActualHeight - Notice.Child.DesiredSize.Height - (Bar.Visibility == Visibility.Visible ? 72 : 12);
     }
 
     // Keys

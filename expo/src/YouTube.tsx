@@ -29,8 +29,9 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
 
   const kept = JSON.stringify(store.items.filter(one => one.state === 'ready' && one.link).map(one => videoID(one.link!)));
   const busy = JSON.stringify(store.readings.filter(one => !one.result).map(one => one.link.match(/[?&]list=([\w-]+)/)?.[1]).filter(Boolean));
-  const mark = () => run(`window.otiumPage?.keep(${kept});window.otiumPage?.busy(${busy})`);
-  useEffect(mark, [kept, busy]);
+  const had = JSON.stringify(store.items.filter(one => one.link && ['waiting', 'running', 'saved'].includes(one.state)).map(one => videoID(one.link!)));
+  const mark = () => run(`window.otiumPage?.keep(${kept},${had});window.otiumPage?.busy(${busy})`);
+  useEffect(mark, [kept, had, busy]);
 
   /** The page is given his pass whenever it is new, and draws his own things with it. */
   const introduce = async (isStale = false) => {

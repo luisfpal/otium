@@ -24,6 +24,9 @@ struct Reading: Identifiable, Equatable {
     /// The playlists he asked for, in the save sheet until it closes: being read, or with what came of them.
     private(set) var readings: [Reading] = []
     private(set) var notice: String?
+    /// Takes back what the notice tells, while it is there.
+    private(set) var undo: (() -> Void)?
+    @ObservationIgnored private var telling: Task<Void, Never>?
     private(set) var kind: Format.Kind
     private var formatIDs: [Format.Kind: String]
 
@@ -235,6 +238,7 @@ struct Reading: Identifiable, Equatable {
         let bytes = (try? place.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
         let item = Item(file: place, bytes: bytes, kind: kind)
         items.insert(item, at: 0)
+        leaveOut([place], false)
         Task {
             let length = (try? await AVURLAsset(url: place, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]).load(.duration).seconds).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             if let seconds = length == nil ? await VLCFile.length(place) : length { learned(length: seconds, of: item.id) }
@@ -275,7 +279,8 @@ struct Reading: Identifiable, Equatable {
 
     /// Takes in files that appeared in the app's folders without it.
     public func look() {
-        for (file, kind) in shelf.files() { _ = include(file, kind) }
+        let out = Set(settings.stringArray(forKey: "leftOut") ?? [])
+        for (file, kind) in shelf.files() where !out.contains(file.standardizedFileURL.path()) { _ = include(file, kind) }
     }
 
     // MARK: Changing items
@@ -321,9 +326,9 @@ struct Reading: Identifiable, Equatable {
         if !name.isEmpty { edit(playlist) { $0.name = name } }
     }
     func remove(playlist: Playlist.ID) {
-        guard let gone = playlists.first(where: { $0.id == playlist }) else { return }
-        playlists.removeAll { $0.id == playlist }
-        say("“\(gone.name)” is deleted. What was in it stays in your library.")
+        guard let place = playlists.firstIndex(where: { $0.id == playlist }) else { return }
+        let gone = playlists.remove(at: place)
+        say("“\(gone.name)” is deleted. What was in it stays in your library.") { [self] in playlists.insert(gone, at: min(place, playlists.count)) }
     }
 
     private func edit(_ id: Playlist.ID, _ change: (inout Playlist) -> Void) {
@@ -364,13 +369,43 @@ struct Reading: Identifiable, Equatable {
         onRemoved()
     }
 
-    /// Deletes the files too.
-    func delete(_ ids: Set<Item.ID>) {
-        let files = files(ids)
+    /// As `remove`, but he can take it back for a moment. `withFiles` puts the files in the Trash too.
+    func discard(_ ids: Set<Item.ID>, withFiles: Bool) {
+        let were = items, lists = playlists, gone = were.filter { ids.contains($0.id) }, files = withFiles ? files(ids) : []
+        guard !gone.isEmpty else { return }
         remove(ids)
+        var moved: [(from: URL, to: URL)] = []
         for file in files {
-            do { try Device.delete(file) } catch { say("“\(file.lastPathComponent)” could not be deleted: \(error.localizedDescription)") }
+            do { if let place = try Device.delete(file) { moved.append((file, place)) } } catch { return say("“\(file.lastPathComponent)” could not be deleted: \(error.localizedDescription)") }
         }
+        if !withFiles { leaveOut(gone.compactMap(\.file), true) }
+        let what = gone.count == 1 ? "“\(gone[0].title ?? "That one")” is" : "\(gone.count) items are"
+        say("\(what) \(files.isEmpty ? "out of the library" : "in the Trash")") { [self] in
+            for (from, to) in moved { try? FileManager.default.moveItem(at: to, to: from) }
+            leaveOut(gone.compactMap(\.file), false)
+            let now = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+            let back = were.compactMap { old -> Item? in
+                if let same = now[old.id] { return same }
+                guard ids.contains(old.id) else { return nil }
+                var old = old
+                if old.state == .saving { old.state = .waiting }
+                return old
+            }
+            items = items.filter { new in !were.contains { $0.id == new.id } } + back
+            playlists = playlists.map { list in
+                guard let old = lists.first(where: { $0.id == list.id })?.items else { return list }
+                var list = list
+                list.items = old.filter { list.items.contains($0) || ids.contains($0) } + list.items.filter { !old.contains($0) }
+                return list
+            }
+            fill()
+        }
+    }
+
+    /// Files he took off the list stay in the app's folders, and must not come back by themselves.
+    private func leaveOut(_ files: [URL], _ out: Bool) {
+        let paths = Set(files.map { $0.standardizedFileURL.path() }), had = Set(settings.stringArray(forKey: "leftOut") ?? [])
+        settings.set(Array(out ? had.union(paths) : had.subtracting(paths)), forKey: "leftOut")
     }
 
     /// Stops the engine. What was running starts again on the next launch.
@@ -497,11 +532,21 @@ struct Reading: Identifiable, Equatable {
         do { try playlistsFile.save(playlists) } catch { say("The playlists could not be saved: \(error.localizedDescription)") }
     }
 
-    func say(_ text: String) {
+    func say(_ text: String) { say(text, undo: nil) }
+
+    func say(_ text: String, undo back: (() -> Void)?) {
+        telling?.cancel()
         notice = text
-        Task {
-            try? await Task.sleep(for: .seconds(4))
-            if notice == text { notice = nil }
+        undo = back.map { back in { [weak self] in self?.hush(); back() } }
+        telling = Task {
+            try? await Task.sleep(for: .seconds(back == nil ? 4 : 7))
+            if !Task.isCancelled { hush() }
         }
+    }
+
+    private func hush() {
+        telling?.cancel()
+        notice = nil
+        undo = nil
     }
 }

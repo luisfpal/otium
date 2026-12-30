@@ -25,6 +25,18 @@ public sealed record Queue
 
     public Queue Clear() => this with { Now = null, Seen = [], Items = [] };
 
+    /// <summary>Puts these right after what plays now, wherever they were before.</summary>
+    public Queue PlayNext(IEnumerable<string> ids)
+    {
+        var fresh = ids.Where(id => id != Now).ToList();
+        ImmutableList<string> Put(ImmutableList<string> list)
+        {
+            var rest = list.RemoveAll(fresh.Contains);
+            return rest.InsertRange(Now is null ? 0 : rest.IndexOf(Now) + 1, fresh);
+        }
+        return this with { Seen = Put(Seen), Items = Put(Items) };
+    }
+
     /// <summary><paramref name="auto"/> is the end of an item. Repeating one ends only when he presses next.</summary>
     public string? Next(bool auto) => auto && Repeat == Repeat.One ? Now : Step(1);
 
@@ -40,7 +52,9 @@ public sealed record Queue
 
     private string? Step(int by)
     {
-        var at = Now is null ? -1 : Items.IndexOf(Now);
+        // A video watched from YouTube is in no list; what he put after it still follows.
+        if (Now is null) return by > 0 ? Items.FirstOrDefault() : null;
+        var at = Items.IndexOf(Now);
         if (at < 0) return null;
         var to = at + by;
         if (to >= 0 && to < Items.Count) return Items[to];

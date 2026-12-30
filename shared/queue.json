@@ -1,5 +1,5 @@
 {
- "about": "What plays next. items are in the order he sees; shuffled is the same items mixed. auto is the end of an item, otherwise he pressed a button.",
+ "about": "What plays next. items are in the order he sees; shuffled is the same items mixed. auto is the end of an item, otherwise he pressed a button. put is what he sent to play next while now was playing.",
  "cases": [
   {
    "items": "abc",
@@ -77,6 +77,38 @@
    "repeat": "all",
    "auto": false,
    "previous": "c"
+  },
+  {
+   "items": "abc",
+   "now": "a",
+   "put": "c",
+   "repeat": "off",
+   "auto": true,
+   "next": "c"
+  },
+  {
+   "items": "abc",
+   "now": "b",
+   "put": "xa",
+   "repeat": "off",
+   "auto": false,
+   "next": "x"
+  },
+  {
+   "items": "abc",
+   "now": "c",
+   "put": "a",
+   "repeat": "off",
+   "auto": false,
+   "previous": "b"
+  },
+  {
+   "items": "abc",
+   "now": "a",
+   "put": "a",
+   "repeat": "off",
+   "auto": true,
+   "next": "b"
   }
  ]
 }

@@ -137,9 +137,9 @@ fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit, youTube: 
                     Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).padding(horizontal = 24.dp, vertical = Look.gap), Arrangement.spacedBy(if (wide) 0.dp else Look.gap)) {
                         if (!wide || !isVideo) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Names(now, if (wide) 1 else 2) }
-                            if (now.link != null && !wide) Follow(youTube, now.link, now.title, ::touch)
+                            if (!wide) now.watched?.let { Follow(youTube, it, now.title, ::touch) }
                         }
-                        if (now.link != null) Thoughts(youTube, player.store, now.link, now.title, wide, ::touch)
+                        now.watched?.let { Thoughts(youTube, player.store, it, now.title, wide, ::touch) }
                         when (line) {
                             Line.Time -> TimeLine(player, ::touch)
                             Line.Speed -> ValueLine(player.speed, Player.SPEEDS, 0.05f, speedName(player.speed), "Speed") { player.playAt(it); touch() }
@@ -206,7 +206,26 @@ private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Un
             activity?.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
-    if (now?.link != null && now.id == null && !player.isLive) SaveMenu(player, now.link, onMenu)
+    if (now?.watched != null && !player.isLive) SaveMenu(player, now.watched!!, onMenu)
+    now?.id?.let(player.store::item)?.let { OwnMenu(player.store, it, onMenu) }
+}
+
+/** What he can do with something of his own while it plays. */
+@Composable
+private fun OwnMenu(store: Store, item: Item, onMenu: (Boolean) -> Unit) {
+    var naming by remember { mutableStateOf(false) }
+    MenuButton(R.drawable.ic_more, "More", onOpen = onMenu) { close ->
+        MenuTitle("Add to playlist")
+        store.playlists.forEach { list ->
+            val isIn = item.id in list.items
+            MenuRow(list.name, icon = if (isIn) R.drawable.ic_done else R.drawable.ic_playlist) { close(); if (isIn) store.take(item.id, list.id) else store.put(listOf(item.id), list.id) }
+        }
+        MenuRow("New playlist", icon = R.drawable.ic_add) { close(); naming = true }
+        HorizontalDivider(color = colors.outlineVariant)
+        item.link?.let { link -> MenuRow("Share link") { close(); store.share(link) } }
+        MenuRow("Share file") { close(); store.share(item) }
+    }
+    if (naming) NameDialog("New playlist", "", "Create", { naming = false }) { store.addPlaylist(it, listOf(item.id)) }
 }
 
 /** Saves what he is watching. */
@@ -243,12 +262,11 @@ private fun TimeLine(player: Player, touch: () -> Unit) {
                 dragged = if (done) null else to
                 if (done && player.length > 0) player.seek(to)
             }
-            Text("-" + clock(player.length - time), Modifier.widthIn(min = 40.dp), style = Look.detail, color = faint, textAlign = TextAlign.End)
+            Text(if (player.length > 0) "-" + clock(player.length - time) else "", Modifier.widthIn(min = 40.dp), style = Look.detail, color = faint, textAlign = TextAlign.End)
         }
     }
 }
 
-/** The same line, setting a number: minus, the track, plus, and the number where the time was. */
 /** A time to stop, or the end of what plays. Sideways there is no height to spare, so they share a row. */
 @Composable
 private fun SleepLine(player: Player, wide: Boolean, touch: () -> Unit) {
@@ -300,6 +318,7 @@ private fun Names(now: Now, lines: Int) {
     now.channel?.let { Text(it, style = Look.detail, color = faint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
+/** The same line, setting a number: minus, the track, plus, and the number where the time was. */
 @Composable
 private fun ValueLine(value: Float, range: ClosedFloatingPointRange<Float>, step: Float, label: String, name: String, set: (Float) -> Unit) {
     val span = range.endInclusive - range.start
@@ -334,7 +353,7 @@ private fun Chips(player: Player, line: Line, turn: (Line) -> Unit, touch: () ->
         if (player.sleep != null) key(player.time / 5_000) { Text(if (player.sleep == Sleep.EndOfThis) "End" else "${player.sleepMinutes}", style = Look.action, color = it) }
     }
     if (player.qualities.size > 1) QualityChip(player, touch)
-    else if (player.queue.items.size > 1) Chip("Up next", false, showQueue) { Text("Up next", style = Look.action, color = it) }
+    else if (player.queue.items.any { it != player.queue.now }) Chip("Up next", false, showQueue) { Text("Up next", style = Look.action, color = it) }
 }
 
 private fun qualityName(height: Int) = if (height == 2160) "4K" else "${height}p"

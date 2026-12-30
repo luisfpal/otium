@@ -298,6 +298,43 @@ public class LifeTests
         store.RemovePlaylist(store.AddPlaylist("Night", [song.Id]).Id);
         Assert.Empty(store.Playlists);
         Assert.Single(store.Items);
+        store.Undo!();
+        Assert.Equal([song.Id], store.Playlists.Single().Items);
+    });
+
+    [Fact] public void DeletingCanBeTakenBack() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var items = await desk.Files(store, "a.mp3", "b.mp3", "c.mp3");
+        var list = store.AddPlaylist("Night", items.Select(item => item.Id));
+        List<string> gone = [], order = [.. store.Items.Select(item => item.Id)];
+        store.Discard([items[1].Id], gone.Add);
+        Assert.Equal((2, 2, 0), (store.Items.Count, store.Playlists[0].Items.Count, gone.Count));
+        store.Undo!();
+        store.Settle();
+        Assert.Equal(order, store.Items.Select(item => item.Id));
+        Assert.Equal(list.Items, store.Playlists[0].Items);
+        Assert.Empty(gone);
+        store.Discard([items[1].Id], gone.Add);
+        store.Say("Something else");
+        Assert.Null(store.Undo);
+        Assert.Equal([items[1].File!], gone);
+    });
+
+    [Fact] public void WhatHeSendsToPlayNextIsNext() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var player = desk.Player(store);
+        var items = await desk.Files(store, "1.mp3", "2.mp3", "3.mp3");
+        player.PlayNext([items[0]]);
+        Assert.Equal(items[0].Id, player.Now!.Id);
+        Assert.Null(player.Now.Watched);
+        player.Play(items[0], items);
+        player.PlayNext([items[2]]);
+        desk.Backend.Say(new Report.Playing(true), new Report.Ended());
+        Assert.Equal(items[2].Id, player.Now!.Id);
     });
 
     [Fact] public void SleepGrowsQuietAndStops() => Loop.Run(async () =>

@@ -55,6 +55,10 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         private set
     var notice by mutableStateOf<String?>(null)
         private set
+    /** Takes back what the notice tells, while it is there. */
+    var undo by mutableStateOf<(() -> Unit)?>(null)
+        private set
+    private var telling: Job? = null
     var kind by mutableStateOf(Format.Kind.valueOf(settings.getString("kind", null) ?: Format.Kind.Video.name))
         private set
     private var formatIds by mutableStateOf(
@@ -204,9 +208,30 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         onChanged()
     }
 
-    fun delete(item: Item) {
-        item.uri?.let { shelf.delete(Uri.parse(it)) }
-        remove(setOf(item.id))
+    fun delete(item: Item) = discard(setOf(item.id), withFiles = true)
+
+    /** As [remove], but he can take it back for a moment. [withFiles] also deletes the files the app saved. */
+    fun discard(ids: Set<String>, withFiles: Boolean) {
+        val were = items
+        val lists = playlists
+        val gone = were.filter { it.id in ids }.ifEmpty { return }
+        val files = if (withFiles) gone.filter(::isOurs).map { Uri.parse(it.uri) } else emptyList()
+        files.forEach(shelf::delete)
+        remove(ids)
+        val what = if (gone.size == 1) "“${gone[0].title ?: "That one"}”" else "${gone.size} items"
+        val done = "$what ${if (gone.size == 1) "is" else "are"} ${if (files.isEmpty()) "out of the library" else "deleted"}"
+        if (files.isNotEmpty() && !shelf.canRestore) return say(done)
+        say(done) {
+            files.forEach(shelf::restore)
+            val now = items.associateBy { it.id }
+            val back = were.mapNotNull { old -> now[old.id] ?: old.takeIf { it.id in ids }?.let { if (it.state == State.Saving) it.copy(state = State.Waiting) else it } }
+            put(items.filter { new -> were.none { it.id == new.id } } + back)
+            put(lists = playlists.map { list ->
+                val old = lists.firstOrNull { it.id == list.id }?.items ?: return@map list
+                list.copy(items = old.filter { it in list.items || it in ids } + (list.items - old.toSet()))
+            })
+            fill()
+        }
     }
 
     fun isOurs(item: Item) = item.uri?.let { shelf.isOurs(Uri.parse(it)) } == true
@@ -382,8 +407,9 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     }
 
     fun removePlaylist(id: String) = playlists.firstOrNull { it.id == id }?.let { gone ->
+        val at = playlists.indexOf(gone)
         put(lists = playlists - gone)
-        say("“${gone.name}” is deleted. What was in it stays in your library.")
+        say("“${gone.name}” is deleted. What was in it stays in your library.") { put(lists = playlists.toMutableList().apply { add(at.coerceAtMost(size), gone) }) }
     }
 
     private fun changeList(id: String, edit: (Playlist) -> Playlist) = put(lists = playlists.map { if (it.id == id) edit(it) else it })
@@ -403,12 +429,20 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         file.save(new)
     }
 
-    fun say(text: String) {
+    fun say(text: String, undo: (() -> Unit)? = null) {
+        telling?.cancel()
         notice = text
-        scope.launch {
-            delay(4_000)
-            if (notice == text) notice = null
+        this.undo = undo?.let { back -> { hush(); back() } }
+        telling = scope.launch {
+            delay(if (undo == null) 4_000 else 7_000)
+            hush()
         }
+    }
+
+    private fun hush() {
+        telling?.cancel()
+        notice = null
+        undo = null
     }
 
     private companion object {

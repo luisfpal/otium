@@ -20,7 +20,7 @@ export default function App() {
 }
 
 function Root() {
-  const look = useLook(), edges = useEdges(), store = useStore(), { now } = usePlayer(), isWide = useWindowDimensions().width >= space.wide, page = useRef<YouTubeHandle | null>(null);
+  const look = useLook(), edges = useEdges(), store = useStore(), { now, isOpen } = usePlayer(), isWide = useWindowDimensions().width >= space.wide, page = useRef<YouTubeHandle | null>(null);
   const [place, setPlace] = useState<'library' | 'youtube'>('library'), [list, setList] = useState<string | null>(null), [isAdding, setAdding] = useState(false), [showsMenu, setShowsMenu] = useState(false);
   useEffect(fill, []);
   // YouTube is loaded when he first goes there, not while the library opens.
@@ -55,7 +55,7 @@ function Root() {
       <PlayerView />
       <MarkSheet />
       <AddSheet isOpen={isAdding} onClose={() => setAdding(false)} />
-      <Notice top={edges.top + 8} />
+      <Notice {...(isOpen ? { top: edges.top + 8 } : { bottom: below })} />
     </View>
   );
 }

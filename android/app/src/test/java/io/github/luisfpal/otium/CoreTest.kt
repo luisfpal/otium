@@ -91,16 +91,22 @@ class CoreTest {
         assertEquals("Other", Names.free("Other") { it in taken })
     }
 
-    @Serializable private class QueueCase(val items: String, val now: String, val repeat: Repeat, val auto: Boolean, val next: String? = null, val previous: String? = null)
+    @Serializable private class QueueCase(val items: String, val now: String, val repeat: Repeat, val auto: Boolean, val next: String? = null, val previous: String? = null, val put: String = "")
     @Serializable private class QueueCases(val cases: List<QueueCase>)
 
     @Test fun `what plays next`() {
         val text = File(folder, "queue.json").readText()
         val raw = Shared.json.parseToJsonElement(text).jsonObject["cases"]!!.jsonArray
         Shared.json.decodeFromString<QueueCases>(text).cases.zip(raw).forEach { (case, source) ->
-            val queue = Queue(repeat = case.repeat).play(case.now, case.items.map { it.toString() })
+            val queue = Queue(repeat = case.repeat).play(case.now, case.items.map { it.toString() }).next(case.put.map { it.toString() })
             if ("previous" in source.jsonObject) assertEquals("$source", case.previous, queue.previous()) else assertEquals("$source", case.next, queue.next(case.auto))
         }
+    }
+
+    @Test fun `what he puts after a video from YouTube follows it`() {
+        val queue = Queue().next(listOf("a", "b"))
+        assertEquals("a", queue.next(auto = true))
+        assertEquals(null, queue.previous())
     }
 
     @Test fun `shuffle plays everything once and comes back to the same order`() {

@@ -174,7 +174,7 @@ public partial class PlayerView : UserControl
         RepeatChip.ToolTip = repeat switch { Repeat.Off => "Repeat, off", Repeat.All => "Repeat all", _ => "Repeat this one" };
         AutomationProperties.SetName(RepeatChip, (string)RepeatChip.ToolTip);
         var hasQualities = player.Qualities.Count > 1;
-        LastChip.Visibility = hasQualities || player.Queue.Items.Count > 1 ? Visibility.Visible : Visibility.Hidden;
+        LastChip.Visibility = hasQualities || player.Queue.Items.Any(id => id != player.Queue.Now) ? Visibility.Visible : Visibility.Hidden;
         LastChip.Content = !hasQualities ? "Up next" : player.Quality == 0 ? "Auto" : Look.QualityName(player.Quality);
         LastChip.ToolTip = hasQualities ? "Quality" : "Up next";
         LastChip.Tag = hasQualities && player.Quality > 0 ? "on" : null;
@@ -217,7 +217,7 @@ public partial class PlayerView : UserControl
         if (player.Sleep?.At is not null) SleepText.Text = $"{player.SleepMinutes}";
     }
 
-    private void ShowClocks(double time) => (TimeText.Text, LeftText.Text) = (player.IsLive ? "Live" : Look.Clock(time), "-" + Look.Clock(player.Length - time));
+    private void ShowClocks(double time) => (TimeText.Text, LeftText.Text) = (player.IsLive ? "Live" : Look.Clock(time), player.Length > 0 ? "-" + Look.Clock(player.Length - time) : "");
 
     /// <summary>The words being said step up while the buttons are there, and stay inside the picture.</summary>
     private void ShowWords()
@@ -251,8 +251,9 @@ public partial class PlayerView : UserControl
     /// <summary>Saving belongs to what is watched and not to what he already has.</summary>
     public void ShowSaving()
     {
-        var link = player.Now is { Id: null, Link: { } one } && !player.IsLive ? one : null;
+        var link = player.IsLive ? null : player.Now?.Watched;
         ShowThoughts();
+        OwnButton.Visibility = player.Now?.Id is null ? Visibility.Collapsed : Visibility.Visible;
         SaveButton.Visibility = link is null ? Visibility.Collapsed : Visibility.Visible;
         var saving = player.Store.Library.FirstOrDefault(item => item.Link == link);
         var isBusy = saving?.IsUnfinished == true;
@@ -310,7 +311,7 @@ public partial class PlayerView : UserControl
     /// <summary>What he can do with a video of YouTube's, as under the video there.</summary>
     public void ShowThoughts()
     {
-        Thoughts.Visibility = player.Now?.Link is null ? Visibility.Collapsed : Visibility.Visible;
+        Thoughts.Visibility = player.Now?.Watched is null ? Visibility.Collapsed : Visibility.Visible;
         var about = YouTube?.What;
         void Lit(Button button, Icon icon, bool isOn, string name)
         {
@@ -340,6 +341,22 @@ public partial class PlayerView : UserControl
         var store = player.Store;
         IEnumerable<object> Of(Kind kind) => store.Shared.Formats.Where(format => format.Kind == kind).Select(format => Look.Do(format.Label, () => store.Save(link, now.Title, now.Channel, format)));
         Ask(Look.Menu([Look.Heading("Video"), .. Of(Kind.Video), Look.Heading("Only sound"), .. Of(Kind.Audio)]), SaveButton);
+    }
+
+    /// <summary>What he can do with something of his own while it plays.</summary>
+    private void AskOwn(object sender, RoutedEventArgs e)
+    {
+        var store = player.Store;
+        if (store.Item(player.Now?.Id) is not { } item) return;
+        var window = Window.GetWindow(this)!;
+        Ask(Look.Menu([
+            Look.Heading("Add to playlist"),
+            .. store.Playlists.Select(list => { var isIn = list.Items.Contains(item.Id); return Look.Do(list.Name, () => { if (isIn) store.Take([item.Id], list.Id); else store.Put([item.Id], list.Id); }, isIn); }),
+            Look.Do("New playlist", () => { if (NameWindow.Ask(window, "New playlist", "", "Create") is { } name) store.AddPlaylist(name, [item.Id]); }, icon: "add"),
+            new Separator(),
+            item.Link is null ? null : Look.Do("Share link", () => Sharing.Link(window, item.Link, item.Title, Say), icon: "share"),
+            item.File is null ? null : Look.Do("Show in Explorer", () => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{item.File}\"")),
+        ]), OwnButton);
     }
 
     private void AskLast(object sender, RoutedEventArgs e)

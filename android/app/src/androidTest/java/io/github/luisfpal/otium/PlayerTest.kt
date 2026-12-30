@@ -151,6 +151,23 @@ class PlayerTest {
         assertEquals(listOf(items[2].id, items[1].id), store.playlists[0].items)
     }
 
+    @Test fun deletingCanBeTakenBack() {
+        val items = songs(3)
+        val list = get { store.addPlaylist("Night", items.map { it.id }) }
+        onMain { store.discard(setOf(items[1].id), withFiles = true) }
+        assertTrue(get { store.items.size == 2 && !store.has(items[1].uri!!) && store.playlists[0].items.size == 2 })
+        onMain { store.undo!!() }
+        assertTrue(get { store.items.map { it.id } == items.map { it.id } && store.has(items[1].uri!!) && store.playlists[0].items == items.map { it.id } && store.notice == null })
+        onMain { store.removePlaylist(list.id); store.undo!!() }
+        assertEquals(listOf("Night"), get { store.playlists.map { it.name } })
+    }
+
+    @Test fun whatHeSendsToPlayNextIsNext() {
+        val items = songs(3)
+        onMain { player.play(items[0], items); player.playNext(listOf(items[2])) }
+        assertTrue(until(12) { player.now?.id == items[2].id && player.isPlaying })
+    }
+
     /** He closes Otium in the middle of a song, and opens it again. */
     @Test fun whatPlayedIsThereAgainAtTheSameSecond() {
         val items = songs(2, minute())

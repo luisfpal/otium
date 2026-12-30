@@ -176,11 +176,15 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     var kept = emptyList<String>()
         set(new) { if (field != new) { field = new; if (page.url != null) mark() } }
 
+    /** Videos he has already, or that are on their way. */
+    var had = emptyList<String>()
+        set(new) { if (field != new) { field = new; if (page.url != null) mark() } }
+
     /** Playlists being read, whose buttons turn. */
     var beingRead = emptyList<String>()
         set(new) { if (field != new) { field = new; if (page.url != null) mark() } }
 
-    private fun mark() = page.evaluateJavascript("window.otiumPage?.keep(${Shared.json.encodeToString(kept)});window.otiumPage?.busy(${Shared.json.encodeToString(beingRead)})", null)
+    private fun mark() = page.evaluateJavascript("window.otiumPage?.keep(${Shared.json.encodeToString(kept)},${Shared.json.encodeToString(had)});window.otiumPage?.busy(${Shared.json.encodeToString(beingRead)})", null)
 
     /** What the page on the screen calls itself. */
     val pageName get() = page.title?.replace(Regex("^\\(\\d+\\)\\s*|\\s-\\sYouTube$"), "")?.ifBlank { null }

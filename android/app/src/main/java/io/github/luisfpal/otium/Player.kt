@@ -20,6 +20,8 @@ import kotlinx.serialization.Serializable
 /** What is playing, whether from the list or straight from YouTube. */
 @Serializable
 data class Now(val id: String?, val link: String?, val uri: String?, val title: String, val channel: String?, val kind: Format.Kind) {
+    /** The video of YouTube's he is watching. What he saved is his own, and nothing of YouTube's belongs beside it. */
+    val watched get() = link.takeIf { id == null }
     val thumbnail get() = link?.let(Links::videoId)?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 }
 
@@ -105,6 +107,16 @@ class Player(private val context: Context, val store: Store, private val scope: 
         val first = (if (shuffled) playable.randomOrNull() else playable.firstOrNull()) ?: return
         shuffle(shuffled)
         play(first, playable)
+    }
+
+    /** These follow what plays now. With nothing playing they start. */
+    fun playNext(items: List<Item>) {
+        val playable = items.filter { it.uri != null }
+        if (now == null) return playAll(playable)
+        queue = queue.next(playable.map { it.id })
+        keepPlace()
+        onChange()
+        store.say(if (playable.size == 1) "Plays next" else "${playable.size} play next")
     }
 
     fun playQueued(id: String, fromStart: Boolean = false) {
@@ -272,7 +284,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
         // The end can be reported just after he, or the sleep timer, stopped it.
         if (System.currentTimeMillis() - stopped < 1000) return rest()
         if (sleep == Sleep.EndOfThis) { sleep = null; return rest() }
-        if (queue.repeat == Repeat.One || (queue.items.size <= 1 && queue.repeat == Repeat.All)) {
+        if (queue.repeat == Repeat.One || (queue.items.all { it == queue.now } && queue.repeat == Repeat.All)) {
             backend?.seek(0)
             backend?.play()
             return

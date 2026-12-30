@@ -5,8 +5,8 @@ import { type Ad, findAds, landing } from './ads';
 import { type Entry, stream } from './engine';
 import { explain } from './failures';
 import { videoID } from './links';
-import { type Queue, type Repeat, emptyQueue, shuffled, step } from './queue';
-import { type Item, change, coverOf, fileOf, item, now as shelf, remember, write } from './store';
+import { type Queue, type Repeat, emptyQueue, putNext, shuffled, step } from './queue';
+import { type Item, change, coverOf, fileOf, item, now as shelf, remember, say, write } from './store';
 
 type Now = Entry & { id?: string; kind: 'video' | 'audio'; isLive?: boolean };
 export type Sleep = { at: number } | 'end' | null;
@@ -69,7 +69,7 @@ function note() {
   const position = !now.isLive && (!length || (state.time > edge && state.time < length - edge)) ? state.time : 0;
   if (now.id) { if (item(now.id) && item(now.id)!.position !== position) change(now.id, { position }); remember({ last: { now, order: queue.order, time: position, length } }); return; }
   const { [videoID(now.link)!]: _, ...others } = shelf().habits.places;
-  remember({ last: { now, order: [], time: position, length }, places: position ? { ...others, [videoID(now.link)!]: position } : others });
+  remember({ last: { now, order: queue.order, time: position, length }, places: position ? { ...others, [videoID(now.link)!]: position } : others });
 }
 
 /** `at` is known from the start, so his place is not lost when YouTube refuses or there is no connection. */
@@ -104,7 +104,17 @@ export function play(one: Item, among: Item[], isShuffled = false) {
   set({ queue: { ...state.queue, order: isShuffled ? [one.id, ...shuffled(ids.filter(id => id !== one.id))] : ids }, isOpen: one.kind === 'video' || state.isOpen });
   void go(one.id);
 }
+/** These follow what plays now. With nothing playing they start. */
+export function playNext(some: Item[]) {
+  const ready = some.filter(one => one.state === 'saved'); if (!ready.length) return;
+  if (!state.now) return play(ready[0], ready);
+  set({ queue: putNext(state.queue, ready.map(one => one.id)) }); note();
+  say(ready.length === 1 ? 'Plays next' : `${ready.length} play next`);
+}
+/** Watches a video of YouTube's without saving it. The saved file is used when there is one. */
 export function watch(link: string, title?: string) {
+  const own = shelf().items.find(one => one.link === link && one.kind === 'video' && one.state === 'saved');
+  if (own) return play(own, [own]);
   set({ queue: { ...emptyQueue, repeat: state.queue.repeat }, isOpen: true });
   void start({ link, title, kind: 'video' }, shelf().habits.places[videoID(link)!] ?? 0, async () => {
     const found = await stream(link);

@@ -59,7 +59,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
     if (floating && player.now != null) return PlayerScreen(player, true, float, app.youTube)
     var onYouTube by rememberSaveable { mutableStateOf(false) }
     var list by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(player.now?.link, player.isOpen, app.youTube.isSignedIn) { if (player.isOpen) app.youTube.lookAt(player.now?.link) }
+    LaunchedEffect(player.now, player.isOpen, app.youTube.isSignedIn) { if (player.isOpen) app.youTube.lookAt(player.now?.watched) }
     LaunchedEffect(player) { app.youTube.onSay = store::say; player.onPage = { onYouTube = true; app.youTube.watch(it) } }
     BackHandler(onYouTube || list != null) {
         if (onYouTube && app.youTube.canGoBack) app.youTube.goBack() else if (onYouTube) onYouTube = false else list = null
@@ -80,6 +80,8 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
                 if (onYouTube) {
                     val kept = store.ready.mapNotNull { it.link?.let(Links::videoId) }
                     LaunchedEffect(kept) { app.youTube.kept = kept }
+                    val had = store.library.filter { it.state !is Item.State.Failed }.mapNotNull { it.link?.let(Links::videoId) }
+                    LaunchedEffect(had) { app.youTube.had = had }
                     val beingRead = store.readings.filter { it.result == null }.mapNotNull { Uri.parse(it.link).getQueryParameter("list") }
                     LaunchedEffect(beingRead) { app.youTube.beingRead = beingRead }
                     YouTubeScreen(app.youTube, store.ready.size, { scope.launch { menu.open() } }, { store.add(it, app.youTube.pageName); app.isAdding = true }) { app.isAdding = true }
@@ -95,7 +97,8 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
         AnimatedVisibility(player.isOpen && player.now != null, enter = slideInVertically(spring(stiffness = 400f)) { it }, exit = slideOutVertically(spring(stiffness = 400f)) { it }) {
             PlayerScreen(player, false, float, app.youTube)
         }
-        Notice(store.notice, Modifier.align(Alignment.TopCenter))
+        if (player.isOpen) Notice(store.notice, store.undo, Modifier.align(Alignment.TopCenter).statusBarsPadding())
+        else Notice(store.notice, store.undo, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (player.now == null) 56.dp else 120.dp))
     } } }
     MarkSheet(app.youTube)
     if (app.isAdding) AddSheet(store, { app.isAdding = false; store.forgetReadings() }, onPaste, onSave)
@@ -134,10 +137,14 @@ private fun NowBar(player: Player) {
 
 /** One sentence that leaves by itself. */
 @Composable
-private fun Notice(text: String?, modifier: Modifier) {
+private fun Notice(text: String?, undo: (() -> Unit)?, modifier: Modifier) {
     var last by remember { mutableStateOf("") }
-    text?.let { last = it }
-    AnimatedVisibility(text != null, modifier.statusBarsPadding().padding(Look.gap), fadeIn(), fadeOut()) {
-        Text(last, Modifier.background(colors.surfaceContainerHigh, CircleShape).padding(horizontal = 16.dp, vertical = 10.dp), style = Look.detail, color = colors.onSurface)
+    var canUndo by remember { mutableStateOf(false) }
+    if (text != null) { last = text; canUndo = undo != null }
+    AnimatedVisibility(text != null, modifier.padding(Look.gap), fadeIn(), fadeOut()) {
+        Row(Modifier.clip(Look.menuShape).background(colors.surfaceContainerHigh).padding(start = 16.dp, end = if (canUndo) 4.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(last, Modifier.weight(1f, fill = false).padding(vertical = 10.dp), style = Look.detail, color = colors.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (canUndo) Box(Modifier.height(Look.touch).clip(CircleShape).clickable(role = Role.Button) { undo?.invoke() }.padding(horizontal = 14.dp), Alignment.Center) { Text("Undo", style = Look.action, color = colors.primary) }
+        }
     }
 }

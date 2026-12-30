@@ -58,8 +58,8 @@ func everyTitleBecomesAFileName(_ example: NameCase) {
 struct QueueFile: Decodable {
     struct Case: Decodable, Sendable {
         let items: String, now: String, `repeat`: Repeat, auto: Bool
-        let next: String?, previous: String?
-        private enum CodingKeys: CodingKey { case items, now, `repeat`, auto, next, previous }
+        let next: String?, previous: String?, put: String
+        private enum CodingKeys: CodingKey { case items, now, `repeat`, auto, next, previous, put }
         let asksPrevious: Bool
         init(from decoder: any Decoder) throws {
             let box = try decoder.container(keyedBy: CodingKeys.self)
@@ -69,6 +69,7 @@ struct QueueFile: Decodable {
             auto = try box.decode(Bool.self, forKey: .auto)
             next = try box.decodeIfPresent(String.self, forKey: .next)
             previous = try box.decodeIfPresent(String.self, forKey: .previous)
+            put = try box.decodeIfPresent(String.self, forKey: .put) ?? ""
             asksPrevious = box.contains(.previous)
         }
     }
@@ -78,10 +79,11 @@ let queueCases = try! JSONDecoder().decode(QueueFile.self, from: Data(contentsOf
 
 @Test(arguments: queueCases)
 func whatPlaysNext(_ example: QueueFile.Case) {
-    let ids = Dictionary(uniqueKeysWithValues: example.items.map { (String($0), UUID()) })
+    let ids = Dictionary(uniqueKeysWithValues: Set(example.items + example.put).map { (String($0), UUID()) })
     var queue = Queue()
     queue.repeat = example.repeat
     queue.play(ids[example.now]!, among: example.items.map { ids[String($0)]! })
+    queue.next(example.put.map { ids[String($0)]! })
     if example.asksPrevious {
         #expect(queue.previous() == example.previous.map { ids[$0]! })
     } else {

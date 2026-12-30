@@ -36,8 +36,11 @@
         </Grid>
       </Border>
     </Grid>
-    <Popup x:Name="Notice" Placement="Relative" PlacementTarget="{Binding ElementName=All}" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="12" IsHitTestVisible="False">
-      <Border CornerRadius="18" Background="{DynamicResource Ink}" Padding="18,9" Margin="8"><TextBlock x:Name="NoticeText" Style="{StaticResource Text}" FontSize="13" Foreground="{DynamicResource Back}" MaxWidth="520" TextWrapping="Wrap"/></Border>
+    <Popup x:Name="Notice" Placement="Relative" PlacementTarget="{Binding ElementName=All}" AllowsTransparency="True" PopupAnimation="Fade">
+      <Border CornerRadius="18" Background="{DynamicResource Ink}" Padding="18,9" Margin="8"><StackPanel Orientation="Horizontal">
+        <TextBlock x:Name="NoticeText" Style="{StaticResource Text}" FontSize="13" Foreground="{DynamicResource Back}" MaxWidth="520" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button x:Name="UndoButton" Style="{StaticResource Press}" MinHeight="24" Height="24" Padding="8,0" Margin="8,0,-8,0" Background="Transparent" Foreground="{DynamicResource Back}" FontWeight="Bold" Click="TakeBack">Undo</Button>
+      </StackPanel></Border>
     </Popup>
   </Grid>
 </Window>

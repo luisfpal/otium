@@ -25,8 +25,20 @@ struct LibraryView: View {
     private var list: Playlist? { playlist.flatMap { id in store.playlists.first { $0.id == id } } }
     private var everything: [Item] { list.map(store.items(in:)) ?? store.library }
 
+    /// With only songs, or only videos, there is nothing to choose.
+    private var isMixed: Bool { Set(everything.map(\.kind)).count > 1 }
+    private var isSifted: Bool { isMixed && show != .all }
+    private var byChannel: Bool { list == nil && order == .channel }
+
+    private var makers: [(name: String, items: [Item])] {
+        shown.reduce(into: []) { all, item in
+            let name = item.channel ?? "Others"
+            if all.last?.name == name { all[all.count - 1].items.append(item) } else { all.append((name, [item])) }
+        }
+    }
+
     private var shown: [Item] {
-        var items = everything.filter { show == .all || $0.kind.rawValue == show.rawValue.kindName }
+        var items = everything.filter { !isSifted || $0.kind.rawValue == show.rawValue.kindName }
         if !search.isEmpty { items = items.filter { "\($0.title ?? "") \($0.channel ?? "")".localizedStandardContains(search) } }
         guard list == nil else { return items }
         switch order {
@@ -91,30 +103,38 @@ struct LibraryView: View {
             #if os(iOS)
             if playlist == nil, search.isEmpty { shelf }
             #endif
-            ForEach(shown) { item in
-                Row(item: item, progress: store.progress[item.id], isNow: player.now?.id == item.id, isPlaying: player.isPlaying, store: store) { act(on: item) }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .contextMenu { menu([item.id]) }
-                    .swipeActions(edge: .trailing) {
-                        if playlist == nil {
-                            Button(Device.deleteName, systemImage: "trash", role: .destructive) { store.delete([item.id]) }
-                        } else {
-                            Button("Take Out", systemImage: "minus.circle", role: .destructive) { store.take([item.id], from: playlist!) }
-                        }
-                    }
-                    .swipeActions(edge: .leading) {
-                        Button("Rename", systemImage: "pencil") { ask(item) }.tint(Look.accent)
-                    }
+            if byChannel {
+                ForEach(makers, id: \.name) { maker in
+                    Section { ForEach(maker.items, content: row) } header: { Text(maker.name).font(Look.title).foregroundStyle(.primary) }
+                }
+            } else {
+                ForEach(shown, content: row)
+                    .onMove(perform: playlist != nil && search.isEmpty && !isSifted ? { store.move(in: playlist!, from: $0, to: $1) } : nil)
             }
-            .onMove(perform: playlist != nil && search.isEmpty && show == .all ? { store.move(in: playlist!, from: $0, to: $1) } : nil)
         }
         .listStyle(.plain)
         .searchable(text: $search)
         #if os(macOS)
-        .onDeleteCommand { if let playlist { store.take(selection, from: playlist) } else { store.delete(selection) } }
+        .onDeleteCommand { if let playlist { store.take(selection, from: playlist) } else { store.discard(selection, withFiles: true) } }
         .onKeyPress(.return) { shown.first { selection.contains($0.id) }.map(act); return .handled }
         #endif
+    }
+
+    private func row(_ item: Item) -> some View {
+        Row(item: item, progress: store.progress[item.id], isNow: player.now?.id == item.id, isPlaying: player.isPlaying, namesChannel: !byChannel, store: store) { act(on: item) }
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .contextMenu { menu([item.id]) }
+            .swipeActions(edge: .trailing) {
+                if playlist == nil {
+                    Button(Device.deleteName, systemImage: "trash", role: .destructive) { store.discard([item.id], withFiles: true) }
+                } else {
+                    Button("Take Out", systemImage: "minus.circle", role: .destructive) { store.take([item.id], from: playlist!) }
+                }
+            }
+            .swipeActions(edge: .leading) {
+                Button("Rename", systemImage: "pencil") { ask(item) }.tint(Look.accent)
+            }
     }
 
     #if os(iOS)
@@ -164,6 +184,7 @@ struct LibraryView: View {
     @ViewBuilder private func menu(_ clicked: Set<Item.ID>) -> some View {
         let ids = clicked.isSubset(of: selection) ? selection : clicked
         let files = store.files(ids)
+        if !files.isEmpty { Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(shown.filter { ids.contains($0.id) }) } }
         if ids.count == 1, let item = ids.first.flatMap(store.item) {
             Button("Rename", systemImage: "pencil") { ask(item) }
         }
@@ -183,8 +204,8 @@ struct LibraryView: View {
         if !links.isEmpty { ShareLink("Share Link", items: links) }
         Divider()
         if let playlist { Button("Take Out of Playlist", systemImage: "minus.circle") { store.take(ids, from: playlist) } }
-        Button("Remove from Library", systemImage: "eye.slash") { store.remove(ids) }
-        if !files.isEmpty { Button(Device.deleteName, systemImage: "trash", role: .destructive) { store.delete(ids) } }
+        Button("Remove from Library", systemImage: "eye.slash") { store.discard(ids, withFiles: false) }
+        if !files.isEmpty { Button(Device.deleteName, systemImage: "trash", role: .destructive) { store.discard(ids, withFiles: true) } }
     }
 
     /// The iPad's tabs sit in the middle of the bar, so its two sides share the buttons and Add is never hidden.
@@ -196,21 +217,24 @@ struct LibraryView: View {
     }
 
     @ToolbarContentBuilder private var bar: some ToolbarContent {
+        if isMixed {
+            ToolbarItem(placement: .principal) {
+                Picker("Show", selection: $show) { ForEach(Show.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+        }
         ToolbarItemGroup(placement: side) {
             if !shown.isEmpty {
                 Button("Play All", systemImage: "play.fill") { player.playAll(shown) }.tint(Look.ink)
                 Button("Shuffle", systemImage: "shuffle") { player.playAll(shown, shuffled: true) }.tint(Look.ink)
             }
-            Menu("Show", systemImage: show == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") {
-                Picker("Show", selection: $show) { ForEach(Show.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.inline)
+            Menu(playlist == nil ? "Order" : "Playlist", systemImage: playlist == nil ? "line.3.horizontal.decrease" : "ellipsis") {
                 if playlist == nil { Picker("Order", selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.inline) }
                 if let list {
-                    Divider()
                     Button("Rename Playlist", systemImage: "pencil") { newName = list.name; renamingList = list }
                     Button("Delete Playlist", systemImage: "trash", role: .destructive) { store.remove(playlist: list.id) }
                 }
             }
-            .tint(show == .all ? Look.ink : Look.accent)
+            .tint(Look.ink)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
@@ -249,6 +273,7 @@ struct Row: View {
     let progress: Double?
     let isNow: Bool
     let isPlaying: Bool
+    var namesChannel = true
     let store: Store
     let act: () -> Void
 
@@ -259,7 +284,7 @@ struct Row: View {
                     cover
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title ?? item.link?.absoluteString ?? "").font(Look.title).lineLimit(2).foregroundStyle(isNow ? AnyShapeStyle(Look.accent) : AnyShapeStyle(.primary))
-                        Text(detail).font(Look.detail).foregroundStyle(.secondary).lineLimit(2)
+                        if !detail.isEmpty { Text(detail).font(Look.detail).foregroundStyle(.secondary).lineLimit(2) }
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -306,7 +331,7 @@ struct Row: View {
         case .failed(let message): message
         case .waiting: facts(["Waiting", store.shared.format(item.formatID).label])
         case .saving: facts([progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "Starting", store.shared.format(item.formatID).label])
-        case .saved, .ready: facts([item.channel ?? item.file?.pathExtension.uppercased()])
+        case .saved, .ready: namesChannel ? item.channel ?? item.file?.pathExtension.uppercased() ?? "" : ""
         }
     }
 

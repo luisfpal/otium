@@ -90,11 +90,19 @@ class Shelf(private val context: Context) {
     fun isOurs(uri: Uri) = uri.authority == MediaStore.AUTHORITY
 
     fun delete(uri: Uri) {
+        if (!isOurs(uri)) return
+        // The phone keeps it in its own trash for a month, so a slip of the finger can be undone.
+        if (canRestore) trash(uri, true)
+        else try { resolver.delete(uri, null, null) } catch (_: SecurityException) { } // Already deleted from another app.
+    }
+
+    val canRestore = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+    fun restore(uri: Uri) { if (canRestore) trash(uri, false) }
+
+    private fun trash(uri: Uri, on: Boolean) {
         try {
-            if (!isOurs(uri)) return
-            // The phone keeps it in its own trash for a month, so a slip of the finger can be undone.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, 1) }, null, null)
-            else resolver.delete(uri, null, null)
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, if (on) 1 else 0) }, null, null)
         } catch (_: SecurityException) {
             // Already deleted from another app.
         }

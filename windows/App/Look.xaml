@@ -95,6 +95,7 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Fill" Property="Background" Value="{DynamicResource Fill}"/></Trigger>
               <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Fill" Property="Background" Value="{DynamicResource Fill}"/></Trigger>
+              <DataTrigger Binding="{Binding IsPicked}" Value="True"><Setter TargetName="Fill" Property="Background" Value="{DynamicResource High}"/></DataTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value></Setter>
@@ -103,4 +104,5 @@
   </Style>
 
   <DataTemplate x:Key="Row"><o:RowView/></DataTemplate>
+  <DataTemplate x:Key="Maker"><TextBlock Text="{Binding Name}" Style="{StaticResource Title}" FontSize="17" Foreground="{DynamicResource Ink}" Margin="8,16,8,4"/></DataTemplate>
 </ResourceDictionary>

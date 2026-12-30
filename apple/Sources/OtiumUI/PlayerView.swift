@@ -142,7 +142,7 @@ struct PlayerView: View {
             VStack(spacing: Look.edge) {
                 HStack(spacing: Look.gap) {
                     names.lineLimit(2)
-                    if let link = player.now?.link { follow(link) }
+                    if let link = player.now?.watched { follow(link) }
                 }
                 controls(wide: false)
             }
@@ -204,7 +204,8 @@ struct PlayerView: View {
             }
             #endif
             if isVideo, player.choices.contains(where: { $0.kind == .words }) || player.choices.count > 1 || player.now?.file != nil { ChoiceMenu(player: player, read: read) }
-            if let link = player.now?.link, player.now?.id == nil, !player.isLive { SaveMenu(player: player, link: link, read: read) }
+            if let link = player.now?.watched, !player.isLive { SaveMenu(player: player, link: link, read: read) }
+            if let item = player.now?.id.flatMap(player.store.item) { OwnMenu(store: player.store, item: item, read: read) }
         }
     }
 
@@ -227,7 +228,7 @@ struct PlayerView: View {
 
     private func controls(wide: Bool) -> some View {
         VStack(spacing: Look.gap) {
-            if let link = player.now?.link { thoughts(link, wide: wide) }
+            if let link = player.now?.watched { thoughts(link, wide: wide) }
             switch line {
             case .time: TimeLine(player: player) { touch() }
             case .speed:
@@ -272,7 +273,7 @@ struct PlayerView: View {
                 sleepChip
                 if player.qualities.count > 1 {
                     QualityMenu(player: player, read: read).frame(maxWidth: .infinity)
-                } else if player.queue.items.count > 1 {
+                } else if player.queue.items.contains(where: { $0 != player.queue.now }) {
                     chip("Up next", on: false, action: { showsQueue = true }) { Text("Up next").font(.system(size: 15, weight: .semibold)).fixedSize() }
                 }
             }
@@ -416,6 +417,43 @@ private struct SaveMenu: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .accessibilityLabel("Save").help("Save")
+    }
+}
+
+/// What he can do with something of his own while it plays.
+private struct OwnMenu: View {
+    let store: Store
+    let item: Item
+    let read: () -> Void
+    @State private var isNaming = false
+    @State private var name = ""
+
+    var body: some View {
+        Menu {
+            Section("Add to Playlist") {
+                ForEach(store.playlists) { list in
+                    Toggle(list.name, isOn: Binding { list.items.contains(item.id) } set: { $0 ? store.put([item.id], in: list.id) : store.take([item.id], from: list.id) })
+                }
+                Button("New Playlist", systemImage: "plus") { name = ""; isNaming = true }
+            }
+            .onAppear(perform: read)
+            Section {
+                if let link = item.link { ShareLink("Share Link", item: link) }
+                if let file = item.file { ShareLink("Share File", item: file) }
+                #if os(macOS)
+                if let file = item.file { Button(Device.showName, systemImage: "folder") { Device.show([file]) } }
+                #endif
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .accessibilityLabel("More").help("More")
+        .alert("New Playlist", isPresented: $isNaming) {
+            TextField("Name", text: $name)
+            Button("Create") { store.addPlaylist(name, with: [item.id]) }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }
 

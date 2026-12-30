@@ -113,6 +113,7 @@ public static class Day
             await Task.Delay(300);
             await Picture(dark ? "8 dark" : "8 light");
         }
+        await Own();
         if (Environment.GetEnvironmentVariable("OTIUM_LIVE") == "1") await YouTube();
 
         // Whatever YouTube answers here, the link can be sent. Last, since Windows' own panel stays over the app.
@@ -124,6 +125,41 @@ public static class Day
         share.RaiseEvent(new(ButtonBase.ClickEvent));
         await Task.Delay(1500);
         Console.WriteLine($"ok   shared{(Clipboard.ContainsText() && Clipboard.GetText().Contains("aqz-KE-bpKQ") ? ", by copying the link" : " with Windows' panel")}");
+        player.Stop();
+    }
+
+    /// <summary>What is his: no buttons of YouTube's, headings by channel, several at once, and taking it back.</summary>
+    private static async Task Own()
+    {
+        var view = All(window).OfType<LibraryView>().First();
+        var rows = All(view).OfType<Rows>().First();
+        store.Set(store.Settings with { Order = Order.Channel });
+        await Task.Delay(500);
+        await Picture("8 by channel");
+        store.Set(store.Settings with { Order = Order.Newest, Only = Only.Songs });
+        await Task.Delay(300);
+        Check(rows.Items.Count == store.Library.Count(item => item.Kind == Kind.Audio), "only songs");
+        store.Set(store.Settings with { Only = Only.All });
+        rows.SelectAll();
+        await Task.Delay(300);
+        Check(rows.Picked.Count == store.Library.Count(), "all picked");
+        await Picture("8 picked");
+        rows.Unpick();
+        var had = store.Items.Select(item => item.Id).ToList();
+        store.Discard([had[0]]);
+        var undo = (Button)window.FindName("UndoButton");
+        await Until(() => undo.IsVisible, 5, "an offer to take it back");
+        await Task.Delay(300);
+        await Picture("8 undo", (Control)undo);
+        undo.RaiseEvent(new(ButtonBase.ClickEvent));
+        Check(store.Items.Select(item => item.Id).SequenceEqual(had), "taken back");
+        player.Play(store.Items.First(item => item.Kind == Kind.Video), store.Items);
+        player.IsOpen = true;
+        var screen = All(window).OfType<PlayerView>().First();
+        await Until(() => ((Button)screen.FindName("OwnButton")).IsVisible, 5, "a menu for what is his");
+        Check(!((FrameworkElement)screen.FindName("Thoughts")).IsVisible && !((FrameworkElement)screen.FindName("SaveButton")).IsVisible, "nothing of YouTube's beside it");
+        await Until(() => player.IsPlaying, 20, "his film");
+        await Picture("8 his film");
         player.Stop();
     }
 

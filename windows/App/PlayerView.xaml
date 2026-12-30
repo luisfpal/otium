@@ -10,6 +10,7 @@
       <DockPanel VerticalAlignment="Top" Margin="8,8">
         <Button x:Name="CloseButton" DockPanel.Dock="Left" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Close" AutomationProperties.Name="Close" Click="Close"><o:Icon Is="down" Size="24"/></Button>
         <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Save" AutomationProperties.Name="Save" Click="AskSave"><Grid><o:Icon x:Name="SaveIcon" Is="save" Size="22"/><o:Ring x:Name="SaveRing" Width="22" Height="22"/></Grid></Button>
+        <Button x:Name="OwnButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="More" AutomationProperties.Name="More" Click="AskOwn"><o:Icon Is="more" Size="22"/></Button>
         <Button x:Name="FullButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Full screen" AutomationProperties.Name="Full screen" Click="Full"><o:Icon Is="full" Size="22"/></Button>
         <Button x:Name="WordsButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Subtitles and language" AutomationProperties.Name="Subtitles and language" Click="AskWords"><o:Icon x:Name="WordsIcon" Is="captions" Size="22"/></Button>
         <Button x:Name="SmallButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Small window" AutomationProperties.Name="Small window" Click="Small"><o:Icon Is="float" Size="22"/></Button>

@@ -96,7 +96,7 @@ public class CoreTests
         Assert.Equal(["youtube en", "youtube en automatic", "youtube ar"], stream.Captions.Select(caption => caption.Id));
     }
 
-    private sealed record QueueCase(string Items, string Now, Repeat Repeat, bool Auto);
+    private sealed record QueueCase(string Items, string Now, Repeat Repeat, bool Auto, string? Put);
     [Fact] public void WhatPlaysNext()
     {
         var cases = Here.Read<JsonElement>("queue.json").GetProperty("cases").EnumerateArray().ToList();
@@ -104,7 +104,7 @@ public class CoreTests
         foreach (var one in cases)
         {
             var given = one.Deserialize<QueueCase>(Shared.Json)!;
-            var queue = new Queue { Repeat = given.Repeat }.Play(given.Now, given.Items.Select(letter => letter.ToString()));
+            var queue = new Queue { Repeat = given.Repeat }.Play(given.Now, given.Items.Select(letter => letter.ToString())).PlayNext((given.Put ?? "").Select(letter => letter.ToString()));
             if (one.TryGetProperty("previous", out var previous)) Assert.True(previous.GetString() == queue.Previous(), one.ToString());
             else Assert.True(one.GetProperty("next").GetString() == queue.Next(given.Auto), one.ToString());
         }

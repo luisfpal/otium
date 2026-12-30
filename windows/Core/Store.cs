@@ -2,6 +2,12 @@ using System.Text.Json;
 
 namespace Otium;
 
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<Only>))]
+public enum Only { All, Songs, Videos }
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<Order>))]
+public enum Order { Newest, Title, Channel }
+
 /// <summary>What he chose, kept between runs.</summary>
 public sealed record Settings
 {
@@ -15,6 +21,9 @@ public sealed record Settings
     /// <summary>The list of channels is unfolded.</summary>
     public bool ShowsChannels { get; init; } = true;
     public int Volume { get; init; } = 100;
+    /// <summary>What the library shows, and in which order.</summary>
+    public Only Only { get; init; }
+    public Order Order { get; init; }
     /// <summary>Height of the picture while watching, or 0 to follow the connection.</summary>
     public int Quality { get; init; }
     public bool ShowsCaptions { get; init; }
@@ -63,6 +72,9 @@ public sealed class Store
     public event Action<string, double>? Progressed;
     /// <summary>One sentence for him.</summary>
     public event Action<string>? Said;
+    /// <summary>Takes back what the last sentence told, until <see cref="Settle"/>.</summary>
+    public Action? Undo { get; private set; }
+    private Action? settle;
     /// <summary>Reads a playlist where he is signed in, for those that only he can see.</summary>
     public Func<string, Task<VideoList?>> ReadSignedIn { get; set; } = _ => Task.FromResult<VideoList?>(null);
 
@@ -235,12 +247,43 @@ public sealed class Store
 
     public bool IsOurs(Item item) => item.File is { } file && shelf.IsOurs(file);
 
-    /// <summary>Leaves the list, and the file goes away through <paramref name="discard"/>, which can put it in the Recycle Bin.</summary>
-    public bool Delete(Item item, Func<string, bool> discard)
+    /// <summary>Leaves the list, and he can take it back for a moment. Only when that is over do the files go through <paramref name="discard"/>, which puts them in the Recycle Bin.</summary>
+    public void Discard(IReadOnlyCollection<string> ids, Action<string>? discard = null)
     {
-        if (item.File is { } file && File.Exists(file) && !discard(file)) return false;
-        Remove([item.Id]);
-        return true;
+        List<Item> were = Items, gone = [.. were.Where(item => ids.Contains(item.Id))];
+        if (gone.Count == 0) return;
+        var lists = Playlists;
+        Remove(ids);
+        var what = gone.Count == 1 ? $"“{gone[0].Title ?? "That one"}” is" : $"{gone.Count} items are";
+        Offer($"{what} {(discard is null ? "out of the library" : "deleted")}", () =>
+        {
+            var back = were.Select(old => Item(old.Id) ?? (!ids.Contains(old.Id) ? null : old.State == State.Saving ? old with { State = State.Waiting } : old)).OfType<Item>();
+            var added = Items.Where(item => were.All(old => old.Id != item.Id));
+            Playlists = [.. Playlists.Select(list =>
+            {
+                var had = lists.FirstOrDefault(old => old.Id == list.Id)?.Items ?? [];
+                return list with { Items = [.. had.Where(id => list.Items.Contains(id) || ids.Contains(id)), .. list.Items.Except(had)] };
+            })];
+            listsFile.Save(Playlists);
+            Put([.. added, .. back]);
+            Fill();
+        }, () => { foreach (var item in gone) if (discard is not null && item.File is { } file && File.Exists(file)) discard(file); });
+    }
+
+    private void Offer(string text, Action undo, Action? after = null)
+    {
+        Settle();
+        settle = after;
+        Undo = () => { (Undo, settle) = (null, null); undo(); };
+        Said?.Invoke(text);
+    }
+
+    /// <summary>The offer to take something back is over.</summary>
+    public void Settle()
+    {
+        var now = settle;
+        (Undo, settle) = (null, null);
+        now?.Invoke();
     }
 
     private void Fill()
@@ -385,7 +428,7 @@ public sealed class Store
 
     public void Put(IEnumerable<string> ids, string into) => ChangeList(into, list => list with { Items = [.. list.Items.Concat(ids).Distinct()] });
 
-    public void Take(string id, string from) => ChangeList(from, list => list with { Items = [.. list.Items.Where(item => item != id)] });
+    public void Take(IEnumerable<string> ids, string from) => ChangeList(from, list => list with { Items = [.. list.Items.Except(ids)] });
 
     public void Move(string id, string inList, int by) => ChangeList(inList, list =>
     {
@@ -405,8 +448,9 @@ public sealed class Store
     public void RemovePlaylist(string id)
     {
         if (Playlists.FirstOrDefault(list => list.Id == id) is not { } gone) return;
+        var at = Playlists.IndexOf(gone);
         PutLists([.. Playlists.Where(list => list.Id != id)]);
-        Say($"“{gone.Name}” is deleted. What was in it stays in your library.");
+        Offer($"“{gone.Name}” is deleted. What was in it stays in your library.", () => PutLists([.. Playlists.Take(at), gone, .. Playlists.Skip(at)]));
     }
 
     private void ChangeList(string id, Func<Playlist, Playlist> edit) => PutLists([.. Playlists.Select(list => list.Id == id ? edit(list) : list)]);
@@ -436,5 +480,5 @@ public sealed class Store
         Changed?.Invoke();
     }
 
-    public void Say(string text) => Said?.Invoke(text);
+    public void Say(string text) { Settle(); Said?.Invoke(text); }
 }

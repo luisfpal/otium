@@ -7,7 +7,7 @@
     .otium-save{all:unset;position:absolute;top:0;left:0;width:48px;height:48px;z-index:900;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .otium-save svg{width:18px;height:18px;padding:7px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgb(0 0 0/.45);fill:none;stroke:#111;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
     .otium-save:active svg{transform:scale(.9)}.otium-save:focus-visible svg{outline:2px solid #e5a076}
-    .otium-save.on svg{background:#e5a076;stroke:#2a1408}.otium-save path+path{display:none}.otium-save.on path{display:none}.otium-save.on path+path{display:inline}
+    .otium-save.on svg{background:#e5a076;stroke:#2a1408}.otium-save path+path{display:none}.otium-save:is(.on,.has) path{display:none}.otium-save:is(.on,.has) path+path{display:inline}.otium-save.has svg{background:#121110;stroke:#e5a076}
     .otium-save.busy path{display:none!important}.otium-save.busy::after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid rgb(0 0 0/.18);border-top-color:#111;animation:otium-turn .8s linear infinite}@keyframes otium-turn{to{transform:rotate(1turn)}}
     .otium-mark{left:auto;right:0}.otium-mark[hidden]{display:none}.otium-mark path+path{display:inline}html:not([otium-in]) .otium-mark{display:none}
     html[otium-in] :is(a[href*="ServiceLogin"],.mobile-topbar-header-content>:is(button,.search-bar)~button,ytd-topbar-menu-button-renderer,#guide-button,ytd-guide-renderer,ytd-background-promo-renderer,ytm-sign-in-promo-with-background-renderer,ytd-channel-renderer #buttons,ytm-subscribe-button-renderer,ytd-subscribe-button-renderer,ytd-grid-channel-renderer #subscribe,ytm-slim-video-action-bar-renderer,ytd-watch-metadata #actions,ytd-comment-action-buttons-renderer,ytm-comment-action-buttons-renderer,ytd-playlist-header-renderer ytd-toggle-button-renderer,yt-page-header-view-model yt-flexible-actions-view-model>:not(.otium-follow)),
@@ -63,7 +63,7 @@
   const pageName = () => document.title.replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '');
 
   // Two buttons on every picture. Left: into the basket, or out of it; on a playlist it takes the whole list. Right: into his playlists on YouTube.
-  let kept = new Set(), busy = new Set();
+  let kept = new Set(), had = new Set(), busy = new Set();
   const button = (kind, lines) => {
     const b = document.createElement('button'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     b.className = kind; b.type = 'button'; svg.setAttribute('viewBox', '0 0 24 24');
@@ -81,11 +81,11 @@
         const keeps = button('otium-save otium-mark', ['M6 4h12v16l-6-4.5L6 20z']); keeps.title = 'Add to a YouTube playlist'; keeps.setAttribute('aria-label', keeps.title); a.append(keeps);
       }
       // YouTube uses its cards again for other videos, so the button asks its link every time.
-      const list = playlist(a), link = video(a), on = !list && !!link && kept.has(id(link));
+      const list = playlist(a), link = video(a), on = !list && !!link && kept.has(id(link)), has = !on && !list && !!link && had.has(id(link));
       b.nextElementSibling.hidden = !!list;
-      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+      b.classList.toggle('on', on); b.classList.toggle('has', has); b.setAttribute('aria-pressed', on);
       const turns = !!list && busy.has(new URL(list).searchParams.get('list')); b.classList.toggle('busy', turns); b.setAttribute('aria-busy', turns);
-      const name = list ? 'Save this playlist' : on ? 'Leave out' : 'Save'; b.setAttribute('aria-label', name); b.title = name;
+      const name = list ? 'Save this playlist' : on ? 'Leave out' : has ? 'Saved. Save again' : 'Save'; b.setAttribute('aria-label', name); b.title = name;
     }
   };
   // His own pages. He signed in through his browser, which gives the app a pass and not this page, so what is his is asked for with the pass and drawn here.
@@ -223,7 +223,8 @@
 
   // The app asks these. A private playlist can only be read here, where he is signed in.
   window.otiumPage = {
-    keep(ids) { kept = new Set(ids); mark(); },
+    // The videos in the basket, and those he already has.
+    keep(ids, saved = []) { kept = new Set(ids); had = new Set(saved); mark(); },
     busy(lists) { busy = new Set(lists); mark(); },
     // The pass of a sign-in through his browser, or null.
     pass(one) { if (one === pass) return; pass = one; known(!!one); greet(!!one); shown = null; void paint(); follow(); },

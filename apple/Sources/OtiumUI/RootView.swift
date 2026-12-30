@@ -61,10 +61,10 @@ public struct RootView: View {
         #if os(macOS)
         .background(WindowBar(isHidden: player.isOpen && player.now != nil))
         #endif
-        .overlay(alignment: .top) { Notice(text: store.notice) }
+        .overlay(alignment: player.isOpen ? .top : .bottom) { Notice(text: store.notice, undo: store.undo).padding(.bottom, player.isOpen ? 0 : player.now == nil ? 8 : 76) }
         .task { youTube.onSay = store.say }
         .onChange(of: store.playlists.map(\.id)) { _, left in if case .playlist(let id) = place, !left.contains(id) { place = .library } }
-        .task(id: [player.isOpen.description, player.now?.link?.absoluteString, youTube.isSignedIn.description]) { if player.isOpen { youTube.look(at: player.now?.link) } }
+        .task(id: [player.isOpen.description, player.now?.watched?.absoluteString, youTube.isSignedIn.description]) { if player.isOpen { youTube.look(at: player.now?.watched) } }
         .sheet(item: Bindable(youTube).marking) { _ in MarkView(youTube: youTube) }
         .animation(Look.spring, value: player.isOpen)
         .tint(Look.accent)
@@ -209,16 +209,21 @@ private struct WindowBar: NSViewRepresentable {
 /// One sentence that leaves by itself.
 struct Notice: View {
     let text: String?
+    let undo: (() -> Void)?
 
     var body: some View {
         ZStack {
             if let text {
-                Text(text).font(Look.detail).padding(.horizontal, Look.edge).padding(.vertical, 10).glassEffect()
+                HStack(spacing: Look.gap) {
+                    Text(text).font(Look.detail).lineLimit(3)
+                    if let undo { Button("Undo", action: undo).buttonStyle(.plain).font(Look.title).foregroundStyle(Look.accent) }
+                }
+                .padding(.horizontal, Look.edge).padding(.vertical, 10).glassEffect()
                     .padding(Look.gap).transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(Look.spring, value: text)
-        .allowsHitTesting(false)
+        .allowsHitTesting(undo != nil)
     }
 }
 

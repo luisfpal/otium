@@ -11,15 +11,10 @@ namespace Otium;
 /// <summary>Everything he has, or one playlist of it.</summary>
 public partial class LibraryView : UserControl
 {
-    private enum Only { All, Songs, Videos }
-    private enum Order { Newest, Title, Channel }
-
     private readonly Store store;
     private readonly Player player;
     private readonly Covers covers;
-    private readonly Rows rows = new();
-    private Only only;
-    private Order order;
+    private readonly Rows rows = new() { SelectionMode = SelectionMode.Extended };
     private string? listId;
     private List<Item> shown = [];
 
@@ -29,11 +24,10 @@ public partial class LibraryView : UserControl
     {
         (this.store, this.player, this.covers) = (store, player, covers);
         InitializeComponent();
-        PlayButton.Content = Look.Labelled("play", "Play");
-        ShuffleButton.Content = Look.Labelled("shuffle", "Shuffle");
         System.Windows.Automation.AutomationProperties.SetName(rows, "Songs and videos");
         rows.Chosen += Choose;
-        rows.Asked += (id, at) => { if (store.Item(id) is { } item) Look.Open(MenuOf(item), at); };
+        rows.Asked += (id, at) => { if (store.Item(id) is { } item) Look.Open(rows.Picked is { Count: > 1 } picked && picked.Contains(id) ? MenuOf(picked) : MenuOf(item), at); };
+        rows.DeletePressed += ids => { if (List is { } list) store.Take(ids, list.Id); else Discard(ids, AreOurs(ids)); };
         Room.Children.Add(rows);
     }
 
@@ -42,6 +36,7 @@ public partial class LibraryView : UserControl
     public void Open(string? list)
     {
         listId = list;
+        rows.Unpick();
         CloseSearch();
         Show();
     }
@@ -51,21 +46,48 @@ public partial class LibraryView : UserControl
         var list = List;
         var everything = (list is null ? store.Library : store.ItemsOf(list)).ToList();
         var search = SearchBox.Text.Trim();
+        // With only songs, or only videos, there is nothing to choose.
+        var isMixed = everything.Select(item => item.Kind).Distinct().Count() > 1;
+        var (only, order) = (isMixed ? store.Settings.Only : Only.All, store.Settings.Order);
         var some = everything.Where(item => only == Only.All || (item.Kind == Kind.Audio) == (only == Only.Songs))
             .Where(item => search.Length == 0 || $"{item.Title} {item.Channel}".Contains(search, StringComparison.CurrentCultureIgnoreCase));
-        if (list is null && order != Order.Newest) some = some.OrderBy(item => order == Order.Title ? item.Title ?? "" : item.Channel ?? "\uFFFF", StringComparer.CurrentCultureIgnoreCase);
+        if (list is null && order != Order.Newest) some = some.OrderBy(item => order == Order.Title ? item.Title ?? "" : item.Channel ?? "\uFFFF", StringComparer.CurrentCultureIgnoreCase).ThenBy(item => order == Order.Title ? "" : item.Title ?? "", StringComparer.CurrentCultureIgnoreCase);
         shown = [.. some];
         TitleText.Text = list?.Name ?? "Library";
         MoreButton.Visibility = list is null ? Visibility.Collapsed : Visibility.Visible;
         AddButton.Visibility = list is null ? Visibility.Visible : Visibility.Collapsed;
-        SearchButton.Visibility = FilterButton.Visibility = everything.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        FilterButton.Tag = only == Only.All ? null : "on";
+        SearchButton.Visibility = everything.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FilterButton.Visibility = list is null && everything.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        Kinds.Visibility = isMixed ? Visibility.Visible : Visibility.Collapsed;
+        (AllHalf.IsChecked, SongsHalf.IsChecked, VideosHalf.IsChecked) = (only == Only.All, only == Only.Songs, only == Only.Videos);
+        ShowPlayAll(isSmall: isMixed);
         PlayAll.Visibility = shown.Count(item => item.File is not null) > 1 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = everything.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = list is null ? "Your songs and videos, offline" : "Add items from the library";
         EmptyButton.Visibility = list is null ? Visibility.Visible : Visibility.Collapsed;
-        rows.Show(shown, store, player, covers, ButtonOf);
+        rows.Show(shown, store, player, covers, ButtonOf, byMaker: list is null && order == Order.Channel);
     }
+
+    private bool? isSmallNow;
+
+    /// <summary>Beside All, Songs and Videos there is room for icons only.</summary>
+    private void ShowPlayAll(bool isSmall)
+    {
+        if (isSmall == isSmallNow) return;
+        isSmallNow = isSmall;
+        PlayAll.HorizontalAlignment = isSmall ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        PlayButton.Margin = new(0, 0, isSmall ? 0 : 8, 0);
+        foreach (var (button, icon, name) in new[] { (PlayButton, "play", "Play"), (ShuffleButton, "shuffle", "Shuffle") })
+        {
+            button.Style = Look.Style(isSmall ? "Round" : "Capsule");
+            button.Content = isSmall ? new Icon { Is = icon } : Look.Labelled(icon, name);
+        }
+    }
+
+    private void ShowOnly(Only only) => store.Set(store.Settings with { Only = only });
+    private void ShowAll(object sender, RoutedEventArgs e) => ShowOnly(Only.All);
+    private void ShowSongs(object sender, RoutedEventArgs e) => ShowOnly(Only.Songs);
+    private void ShowVideos(object sender, RoutedEventArgs e) => ShowOnly(Only.Videos);
 
     public void ShowPlaying() { foreach (var item in shown) if (item.Id == player.Now?.Id || item.Id == wasPlaying) rows.Show(item, store, player, covers); wasPlaying = player.Now?.Id; }
     private string? wasPlaying;
@@ -90,38 +112,56 @@ public partial class LibraryView : UserControl
         _ => at => { if (store.Item(item.Id) is { } now) Look.Open(MenuOf(now), at); },
     };
 
+    private MenuItem Into(IReadOnlyList<string> ids)
+    {
+        var into = Look.Do("Add to playlist", () => { }, icon: "list_add");
+        foreach (var one in store.Playlists.Where(one => one.Id != listId)) into.Items.Add(Look.Do(one.Name, () => store.Put(ids, one.Id)));
+        if (into.Items.Count > 0) into.Items.Add(new Separator());
+        into.Items.Add(Look.Do("New playlist", () => MakeList(ids), icon: "add"));
+        return into;
+    }
+
+    private MenuItem Deleting(IReadOnlyList<string> ids)
+    {
+        var delete = Look.Do("Move to Recycle Bin", () => Discard(ids, withFiles: true));
+        delete.SetResourceReference(ForegroundProperty, "Bad");
+        return delete;
+    }
+
+    private bool AreOurs(IEnumerable<string> ids) => ids.All(id => store.Item(id) is { } item && store.IsOurs(item));
+
+    /// <summary>For several at once.</summary>
+    private ContextMenu MenuOf(IReadOnlyList<string> ids) => Look.Menu(
+        Look.Heading($"{ids.Count} items"),
+        Look.Do("Play next", () => player.PlayNext(ids.Select(store.Item).OfType<Item>()), icon: "playlist"),
+        Into(ids),
+        new Separator(),
+        List is { } list ? Look.Do("Take out of playlist", () => store.Take(ids, list.Id)) : null,
+        Look.Do("Remove from library", () => Discard(ids, withFiles: false)),
+        AreOurs(ids) ? Deleting(ids) : null);
+
     private ContextMenu MenuOf(Item item)
     {
         var list = List;
-        var into = Look.Do("Add to playlist", () => { }, icon: "playlist");
-        foreach (var one in store.Playlists.Where(one => one.Id != listId)) into.Items.Add(Look.Do(one.Name, () => store.Put([item.Id], one.Id)));
-        if (into.Items.Count > 0) into.Items.Add(new Separator());
-        into.Items.Add(Look.Do("New playlist", () => MakeList([item.Id]), icon: "add"));
-        var delete = Look.Do("Move to Recycle Bin", () => Delete(item));
-        delete.SetResourceReference(ForegroundProperty, "Bad");
         return Look.Menu(
+            item.File is null ? null : Look.Do("Play next", () => player.PlayNext([item]), icon: "playlist"),
             Look.Do("Rename", () => { if (NameWindow.Ask(Window.GetWindow(this)!, "Rename", item.Title ?? "", "Rename") is { } name) store.Rename(item.Id, name); }),
-            into,
+            Into([item.Id]),
             item.Link is null ? null : Look.Do("Share link", () => Sharing.Link(Window.GetWindow(this)!, item.Link, item.Title, store.Say)),
             item.File is null ? null : Look.Do("Show in Explorer", () => Process.Start("explorer.exe", $"/select,\"{store.Item(item.Id)?.File ?? item.File}\"")),
             new Separator(),
             list is not null && list.Items.FirstOrDefault() != item.Id ? Look.Do("Move up", () => store.Move(item.Id, list.Id, -1)) : null,
             list is not null && list.Items.LastOrDefault() != item.Id ? Look.Do("Move down", () => store.Move(item.Id, list.Id, 1)) : null,
-            list is not null ? Look.Do("Take out of playlist", () => store.Take(item.Id, list.Id)) : null,
-            Look.Do("Remove from library", () => store.Remove([item.Id])),
-            store.IsOurs(item) ? delete : null);
+            list is not null ? Look.Do("Take out of playlist", () => store.Take([item.Id], list.Id)) : null,
+            Look.Do("Remove from library", () => Discard([item.Id], withFiles: false)),
+            store.IsOurs(item) ? Deleting([item.Id]) : null);
     }
 
-    private void Delete(Item item)
+    private void Discard(IReadOnlyList<string> ids, bool withFiles) => store.Discard(ids, !withFiles ? null : file =>
     {
-        if (player.Now?.Id == item.Id) player.Stop();
-        if (store.Item(item.Id) is not { } now) return;
-        store.Delete(now, file =>
-        {
-            try { FileSystem.DeleteFile(file, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing); return true; }
-            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { store.Say("Windows did not let go of that file. Try again in a moment."); return false; }
-        });
-    }
+        try { FileSystem.DeleteFile(file, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing); }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { store.Say($"Windows did not let go of “{System.IO.Path.GetFileName(file)}”. It is still in its folder."); }
+    });
 
     private void MakeList(IReadOnlyList<string> ids) { if (NameWindow.Ask(Window.GetWindow(this)!, "New playlist", "", "Create") is { } name) store.AddPlaylist(name, ids); }
 
@@ -145,9 +185,7 @@ public partial class LibraryView : UserControl
 
     private void AskFilter(object sender, RoutedEventArgs e)
     {
-        List<object?> menu = [.. Enum.GetValues<Only>().Select(one => Look.Do(one.ToString(), () => { only = one; Show(); }, one == only))];
-        if (List is null) menu.AddRange([new Separator(), .. Enum.GetValues<Order>().Select(one => Look.Do(one.ToString(), () => { order = one; Show(); }, one == order))]);
-        Look.Open(Look.Menu(menu), FilterButton);
+        Look.Open(Look.Menu(Enum.GetValues<Order>().Select(one => Look.Do(one.ToString(), () => store.Set(store.Settings with { Order = one }), one == store.Settings.Order))), FilterButton);
     }
 
     private void AskList(object sender, RoutedEventArgs e)

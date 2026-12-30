@@ -160,6 +160,28 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         #expect(player.now == nil)
     }
 
+    @Test func deletingCanBeTakenBackAndRemovingHolds() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open()
+        _ = try desk.shelf.add(try await desk.media(["a.m4a"], seconds: 1)[0], title: "Mine", kind: .audio)
+        store.look()
+        let mine = store.items[0], file = mine.file!
+        let others = store.add(files: try await desk.media(["b.m4a", "c.m4a"], seconds: 1))
+        let list = store.addPlaylist("Night", with: [mine.id] + others.map(\.id)), order = store.items.map(\.id)
+        func isThere() -> Bool { FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) }
+        store.discard([mine.id], withFiles: true)
+        #expect(store.items.count == 2 && store.playlists[0].items.count == 2 && !isThere())
+        store.undo?()
+        #expect(store.items.map(\.id) == order && store.playlists[0].items == list.items && isThere() && store.notice == nil)
+        store.remove(playlist: list.id)
+        store.undo?()
+        #expect(store.playlists.map(\.name) == ["Night"])
+        store.discard([mine.id], withFiles: false)
+        let again = try desk.open()
+        #expect(isThere() && !again.items.contains { $0.title == "Mine" })
+    }
+
     @Test func playlistsHoldSongsAndVideosTogether() async throws {
         let desk = Desk()
         defer { try? FileManager.default.removeItem(at: desk.folder) }

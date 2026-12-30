@@ -53,8 +53,21 @@ public struct Queue: Codable, Equatable, Sendable {
 
     public mutating func move(to id: Item.ID) { now = id }
 
+    /// Puts these right after what plays now, wherever they were before.
+    public mutating func next(_ ids: [Item.ID]) {
+        let new = ids.filter { $0 != now }
+        func put(in list: inout [Item.ID]) {
+            list.removeAll { new.contains($0) }
+            list.insert(contentsOf: new, at: now.flatMap(list.firstIndex).map { $0 + 1 } ?? 0)
+        }
+        put(in: &seen)
+        put(in: &order)
+    }
+
     private func step(_ by: Int) -> Item.ID? {
-        guard let now, let at = order.firstIndex(of: now) else { return nil }
+        // A video watched from YouTube is in no list; what he put after it still follows.
+        guard let now else { return by > 0 ? order.first : nil }
+        guard let at = order.firstIndex(of: now) else { return nil }
         let to = at + by
         if order.indices.contains(to) { return order[to] }
         return `repeat` == .off ? nil : (by > 0 ? order.first : order.last)

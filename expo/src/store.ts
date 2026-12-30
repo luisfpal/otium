@@ -1,4 +1,4 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 import { type Ad, findAds } from './ads';
 import { type Entry, type Kind, Stopped, cannotPlay, entries, format, isMedia, isNative, save, unwrap } from './engine';
@@ -15,10 +15,13 @@ export type Reading = { link: string; title?: string; result?: { found: number }
 /** What is on, so that it is there again when he comes back. */
 export type Last = { now: Entry & { id?: string; kind: Kind; isLive?: boolean }; order: string[]; time: number; length: number };
 /** How he left the player. `places` holds where he is in the videos he watches without saving. */
-export type Habits = { last?: Last; places: Record<string, number>; speed: number; repeat: 'off' | 'all' | 'one' };
+export type Habits = { last?: Last; places: Record<string, number>; speed: number; repeat: 'off' | 'all' | 'one'; show?: Show; order?: Order };
+export const shows = ['All', 'Songs', 'Videos'] as const, orders = ['Newest', 'Title', 'Channel'] as const;
+export type Show = (typeof shows)[number];
+export type Order = (typeof orders)[number];
 type Kept = { items: Item[]; playlists: Playlist[]; format: string; channels: Channel[]; skipsSignIn?: boolean; habits: Habits };
 export type Channel = { link: string; title: string; picture: string };
-type State = Kept & { progress: Record<string, number>; readings: Reading[]; notice: string | null; isIn: boolean };
+type State = Kept & { progress: Record<string, number>; readings: Reading[]; notice: string | null; undo: (() => void) | null; isIn: boolean };
 
 const shelf = new File(Paths.document, 'library.json');
 const atOnce = 2;
@@ -38,7 +41,7 @@ function open(): Kept {
   }
 }
 
-let state: State = { ...open(), progress: {}, readings: [], notice: null, isIn: false };
+let state: State = { ...open(), progress: {}, readings: [], notice: null, undo: null, isIn: false };
 const listeners = new Set<() => void>(), stopped = new Set<string>();
 let gathered: { name: string; ids: string[] }[] = [], late: ReturnType<typeof setTimeout> | undefined, quiet: ReturnType<typeof setTimeout> | undefined;
 
@@ -69,10 +72,12 @@ export const remember = (to: Partial<Habits>) => set({ habits: { ...state.habits
 export const skipSignIn = () => set({ skipsSignIn: true });
 export const keepChannels = (channels: Channel[]) => set({ channels });
 
-export function say(notice: string) {
-  set({ notice });
-  clearTimeout(quiet); quiet = setTimeout(() => set({ notice: null }), 2600);
+/** `undo` takes back what the notice tells, while it is there. */
+export function say(notice: string, undo?: () => void) {
+  set({ notice, undo: undo ? () => { hush(); undo(); } : null });
+  clearTimeout(quiet); quiet = setTimeout(hush, undo ? 7000 : 2600);
 }
+function hush() { clearTimeout(quiet); set({ notice: null, undo: null }); }
 
 // Adding
 
@@ -220,6 +225,30 @@ export function remove(ids: string[]) {
   }
   set({ items: state.items.filter(one => !ids.includes(one.id)), playlists: state.playlists.map(list => ({ ...list, items: list.items.filter(id => !ids.includes(id)) })) });
 }
+
+/** Deleted files wait here while he can still take them back. What a closed app left in it goes when the app opens. */
+const bin = new Directory(Paths.cache, 'bin');
+if (bin.exists) bin.delete();
+
+export function discard(ids: string[]) {
+  const were = state.items, lists = state.playlists, gone = were.filter(one => ids.includes(one.id)); if (!gone.length) return;
+  bin.create({ idempotent: true, intermediates: true });
+  const files = gone.filter(one => one.file && fileOf(one).exists).map(one => one.file!);
+  for (const file of files) new File(Paths.document, file).move(new File(bin, file), { overwrite: true });
+  remove(ids);
+  say(gone.length === 1 ? `“${gone[0].title ?? 'That one'}” is deleted` : `${gone.length} items are deleted`, () => {
+    for (const file of files) new File(bin, file).move(new File(Paths.document, file));
+    const old = were.flatMap(one => item(one.id) ?? (!ids.includes(one.id) ? [] : one.state === 'running' ? { ...one, state: 'failed' as const, why: 'Stopped' } : one));
+    set({
+      items: [...state.items.filter(one => !were.some(other => other.id === one.id)), ...old],
+      playlists: state.playlists.map(list => {
+        const had = lists.find(one => one.id === list.id)?.items ?? [];
+        return { ...list, items: [...had.filter(id => list.items.includes(id) || ids.includes(id)), ...list.items.filter(id => !had.includes(id))] };
+      }),
+    });
+    fill();
+  });
+}
 export const rename = (id: string, title: string) => { if (title.trim()) change(id, { title: title.trim() }); };
 
 // Playlists
@@ -231,10 +260,15 @@ export function addPlaylist(name: string, items: string[] = []) {
 }
 const changeList = (id: string, to: (list: Playlist) => Partial<Playlist>) => set({ playlists: state.playlists.map(one => (one.id === id ? { ...one, ...to(one) } : one)) });
 export const put = (ids: string[], list: string) => changeList(list, one => ({ items: [...new Set([...one.items, ...ids])] }));
-export const takeOut = (id: string, list: string) => changeList(list, one => ({ items: one.items.filter(other => other !== id) }));
+export const takeOut = (ids: string[], list: string) => changeList(list, one => ({ items: one.items.filter(id => !ids.includes(id)) }));
+export const move = (id: string, list: string, by: 1 | -1) => changeList(list, one => {
+  const items = [...one.items], at = items.indexOf(id), to = at + by; if (at < 0 || to < 0 || to >= items.length) return {};
+  [items[at], items[to]] = [items[to], items[at]]; return { items };
+});
 export const renamePlaylist = (id: string, name: string) => { if (name.trim()) changeList(id, () => ({ name: name.trim() })); };
 export function removePlaylist(id: string) {
   const gone = state.playlists.find(one => one.id === id); if (!gone) return;
+  const at = state.playlists.indexOf(gone);
   set({ playlists: state.playlists.filter(one => one !== gone) });
-  say(`“${gone.name}” is deleted. What was in it stays in your library.`);
+  say(`“${gone.name}” is deleted. What was in it stays in your library.`, () => set({ playlists: [...state.playlists.slice(0, at), gone, ...state.playlists.slice(at)] }));
 }
