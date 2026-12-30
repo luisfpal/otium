@@ -152,9 +152,11 @@ private struct VersionLine: View {
     var body: some View {
         if let ready = updater.ready {
             Button { updater.restart() } label: {
-                Label("Update to \(ready)", systemImage: "arrow.down.circle.fill").fontWeight(.semibold).lineLimit(1).frame(maxWidth: .infinity)
+                // The system's own button turns pale while another window is in front.
+                Text("Update to \(ready)").font(Look.menu).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(Look.onAccent).padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 32).background(Look.accent, in: .capsule).contentShape(.capsule)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large).tint(Look.accent).foregroundStyle(Look.onAccent)
+            .buttonStyle(.plain)
             .help("Restarts Otium. The new version also comes by itself the next time you quit.")
         } else {
             Button { Task { await updater.look() } } label: {
