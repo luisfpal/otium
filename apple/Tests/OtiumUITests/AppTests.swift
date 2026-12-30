@@ -18,8 +18,11 @@ private actor SlowLists: MediaEngine {
     func update() async throws -> Bool { false }
 }
 
+/// GitHub's Mac is several times slower than a real one.
+private let patience = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 4.0
+
 @MainActor func until(_ seconds: Double, _ holds: () async -> Bool) async throws {
-    let end = Date.now + seconds
+    let end = Date.now + seconds * patience
     while await !holds() { try #require(Date.now < end); try await Task.sleep(for: .milliseconds(50)) }
 }
 
@@ -114,7 +117,7 @@ extension NSBitmapImageRep {
 }
 
 @MainActor func wait(_ seconds: Double, until done: () -> Bool) async throws {
-    let end = Date.now.addingTimeInterval(seconds)
+    let end = Date.now.addingTimeInterval(seconds * patience)
     while !done() {
         try #require(Date.now < end, "timed out")
         try await Task.sleep(for: .milliseconds(50))

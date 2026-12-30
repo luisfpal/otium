@@ -82,6 +82,9 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         try await wait(3) { player.isPlaying }
         // Between two rounds of a repeated song nothing plays either, so the timer itself is asked.
         try await wait(6) { player.sleep == nil }
+        // The engine reports the pause a moment later; it must stay so.
+        try await wait(3) { !player.isPlaying }
+        try await Task.sleep(for: .milliseconds(600))
         #expect(!player.isPlaying)
         player.stop()
     }
