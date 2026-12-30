@@ -166,7 +166,10 @@ public class LifeTests
         Assert.Null(update.Setup);
 
         sent = setup;
+        var parts = new List<double>();
+        update.Changed += () => { if (update.Coming is { } coming) parts.Add(coming.Part); };
         await update.Look();
+        Assert.Equal((0, 1), (parts[0], parts[^1]));
         Assert.Equal(setup, File.ReadAllBytes(update.Setup!));
         await update.Look();
         Assert.Equal(2, asked.Count(path => path == "/v2.1/Setup.exe"));

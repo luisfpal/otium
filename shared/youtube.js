@@ -300,6 +300,18 @@
     },
   };
 
+  // On phones a swipe to the right opens the app's menu, as soon as it cannot be anything else. A row of the page that still has something on its left moves instead, and the very edge belongs to the device.
+  let from = null;
+  const moves = e => { for (let n = e.target; n && n !== document.documentElement; n = n.parentElement) if (n.scrollLeft > 0 || n.matches?.('input,textarea,[contenteditable=true]')) return true; return false; };
+  document.addEventListener('touchstart', e => { const at = e.touches[0]; from = location.hostname === 'm.youtube.com' && e.touches.length === 1 && at.clientX > 24 && !moves(e) ? { x: at.clientX, y: at.clientY } : null; }, { capture: true, passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!from) return;
+    const x = e.touches[0].clientX - from.x, y = Math.abs(e.touches[0].clientY - from.y);
+    if (e.touches.length > 1 || x < -10 || y > 24) from = null;
+    else if (x > 36 && x > y * 2) { from = null; send({ menu: true }); }
+  }, { capture: true, passive: true });
+  for (const end of ['touchend', 'touchcancel']) document.addEventListener(end, () => { from = null; }, { capture: true, passive: true });
+
   document.addEventListener('click', e => {
     const path = e.composedPath(), a = path.find(n => n.tagName === 'A' && n.href);
     if (!a) return;

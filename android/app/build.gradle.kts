@@ -34,7 +34,7 @@ android {
     }
     buildFeatures { compose = true }
     // The engine runs its programs from files, so they must be unpacked at install.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging { jniLibs { useLegacyPackaging = true }; dex { useLegacyPackaging = true } } // Packed code makes every update a quarter smaller.
     sourceSets["main"].assets.srcDir("../../shared")
     sourceSets["androidTest"].assets.srcDir("../../build/media")
     compileOptions {

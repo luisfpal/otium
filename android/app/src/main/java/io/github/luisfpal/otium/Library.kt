@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -132,7 +133,7 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                 Text("Library", style = Look.large, color = colors.onBackground, maxLines = 1)
                 // Which Otium this is, and whether there is a newer one. A tap looks at once.
                 Text(
-                    if (update.ready == null) "Otium ${update.installed} · ${update.says}" else "Otium ${update.installed}",
+                    if (update.ready == null && update.coming == null) "Otium ${update.installed} · ${update.says}" else "Otium ${update.installed}",
                     Modifier.clip(Look.badgeShape).clickable(onClickLabel = "Check for a newer version", role = Role.Button, onClick = update::lookNow),
                     style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -152,7 +153,7 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                 MenuRow("New playlist", icon = R.drawable.ic_playlist) { close(); filling = emptyList() }
             }
         }
-        update.ready?.let { NewVersion(it, update.isInstalling, update::install) }
+        NewVersion(update)
         if (everything.isEmpty() && (list != null || store.playlists.isEmpty())) return@Column Empty(list != null, onLinks)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Look.gap)) {
             if (list == null && search == null && store.playlists.isNotEmpty()) item(key = "playlists") {
@@ -309,14 +310,23 @@ private fun detail(item: Item, store: Store): String {
     }
 }
 
-/** It also comes by itself when he leaves the app. This is for him who does not want to wait. */
+/** What happens with the newer version, from its first byte. It also goes in by itself when he leaves the app: the button is for him who does not want to wait. */
 @Composable
-private fun NewVersion(version: String, isInstalling: Boolean, install: () -> Unit) = Row(
-    Modifier.padding(start = Look.edge, end = Look.edge, bottom = Look.gap).fillMaxWidth().height(56.dp).clip(Look.bigShape).background(colors.surfaceContainer)
-        .clickable(enabled = !isInstalling, role = Role.Button, onClick = install).padding(horizontal = Look.edge),
-    Arrangement.spacedBy(Look.gap), Alignment.CenterVertically,
-) {
-    Icon(painterResource(R.drawable.ic_save), null, tint = colors.primary)
-    Text(if (isInstalling) "Updating. Open Otium again when it closes" else "Otium $version is here", Modifier.weight(1f), style = Look.title, color = colors.onSurface)
-    if (!isInstalling) Text("Update", style = Look.action, color = colors.primary)
+private fun NewVersion(update: AppUpdate) {
+    val coming = update.coming
+    val version = coming?.version ?: update.ready ?: return
+    val canInstall = coming == null && !update.isInstalling
+    Row(
+        Modifier.padding(start = Look.edge, end = Look.edge, bottom = Look.gap).fillMaxWidth().heightIn(min = 64.dp).clip(Look.bigShape).background(colors.surfaceContainer)
+            .clickable(enabled = canInstall, role = Role.Button) { update.install(isAsked = true) }.padding(horizontal = Look.edge, vertical = 10.dp),
+        Arrangement.spacedBy(Look.gap), Alignment.CenterVertically,
+    ) {
+        if (canInstall) Icon(painterResource(R.drawable.ic_save), null, tint = colors.primary) else Ring(coming?.part, track = colors.onSurface.copy(alpha = 0.12f))
+        Column(Modifier.weight(1f)) {
+            Text(if (coming != null) "Getting Otium $version" else if (update.isInstalling) "Updating to $version" else "Otium $version is here", style = Look.title, color = colors.onSurface)
+            if (update.isInstalling) Text("Otium closes for a moment", style = Look.detail, color = colors.onSurfaceVariant)
+        }
+        if (coming != null) Text("${(coming.part * 100).toInt()}%", style = Look.action, color = colors.onSurfaceVariant)
+        else if (canInstall) Text("Update", style = Look.action, color = colors.primary)
+    }
 }

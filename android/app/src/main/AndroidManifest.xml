@@ -55,5 +55,6 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <receiver android:name=".UpdateAnswer" android:exported="false" />
+        <receiver android:name=".UpdateDone" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>
     </application>
 </manifest>

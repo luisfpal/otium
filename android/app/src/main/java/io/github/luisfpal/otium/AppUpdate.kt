@@ -1,5 +1,7 @@
 package io.github.luisfpal.otium
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -10,9 +12,14 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.IntentCompat
+import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.GeneralSecurityException
@@ -72,6 +79,7 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
     private val source = Shared.json.decodeFromString<Source>(context.assets.open("updates.json").bufferedReader().use { it.readText() })
     private val folder = File(context.filesDir, "update")
     val installed get() = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    private val memory = context.getSharedPreferences("update", Context.MODE_PRIVATE)
     private var file: File? = null
     private var isInFront = false
     private var asksAlways = false
@@ -87,6 +95,10 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
         private set
     /** Which one is running and whether that is the newest. */
     var says by mutableStateOf(CHECKING)
+        private set
+    /** The newer version on its way, and how much of it is here. */
+    class Coming(val version: String, val part: Float)
+    var coming by mutableStateOf<Coming?>(null)
         private set
     private var isLooking = false
     private var lookedAt = 0L
@@ -114,6 +126,7 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
         } catch (_: SerializationException) { FAILED
         } catch (_: IllegalArgumentException) { FAILED
         }
+        coming = null
         isLooking = false
         look()
     }
@@ -124,17 +137,34 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
         if (wanted == null || !release.isNewerThan(installed)) { folder.deleteRecursively(); return null }
         val ready = File(folder, "${release.version}.apk")
         if (ready.exists() && sum(ready) == wanted.sha256) return ready
-        scope.launch { says = "Getting ${release.version}…" }
+        coming = Coming(release.version, 0f)
         folder.deleteRecursively()
         folder.mkdirs()
-        val coming = File(folder, "coming")
-        open(source.files.replace("{version}", release.version) + wanted.name).use { from -> coming.outputStream().use(from::copyTo) }
-        if (sum(coming) != wanted.sha256) throw IOException("${wanted.name} ${release.version} has the wrong checksum")
-        if (!coming.renameTo(ready)) throw IOException("Cannot name $ready")
+        val part = File(folder, "coming")
+        val address = connect(source.files.replace("{version}", release.version) + wanted.name)
+        address.inputStream.use { from -> part.outputStream().use { to -> copy(from, to, address.contentLengthLong) { coming = Coming(release.version, it) } } }
+        if (sum(part) != wanted.sha256) throw IOException("${wanted.name} ${release.version} has the wrong checksum")
+        if (!part.renameTo(ready)) throw IOException("Cannot name $ready")
         return ready
     }
 
-    private fun open(address: String) = (URL(address).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 30_000; useCaches = false }.inputStream
+    private fun open(address: String) = connect(address).inputStream
+
+    private fun connect(address: String) = (URL(address).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 30_000; useCaches = false }
+
+    /** Tells every percent, and no more often. */
+    private fun copy(from: InputStream, to: OutputStream, whole: Long, tell: (Float) -> Unit) {
+        val part = ByteArray(1 shl 16)
+        var done = 0L
+        var told = 0L
+        while (true) {
+            val count = from.read(part)
+            if (count < 0) break
+            to.write(part, 0, count)
+            done += count
+            if (whole > 0 && done * 100 / whole > told) { told = done * 100 / whole; tell(done.toFloat() / whole) }
+        }
+    }
 
     private fun sum(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -170,11 +200,12 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
     /** It did not go in, so the button is there again. */
     fun stopped() { isInstalling = false }
 
-    /** Also the button: Android then shows its own question, the first time only. */
-    fun install() {
+    /** Also the button: Android then shows its own question, the first time only. No app may open itself afterwards, so who pressed it gets a notification to come back with. */
+    fun install(isAsked: Boolean = false) {
         val file = file ?: return
         if (isInstalling) return
         isInstalling = true
+        memory.edit(commit = true) { putBoolean("comesBack", isAsked) }
         scope.launch(Dispatchers.IO) {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -206,5 +237,27 @@ class UpdateAnswer : BroadcastReceiver() {
         if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) != PackageInstaller.STATUS_PENDING_USER_ACTION) return update.stopped()
         val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return update.stopped()
         update.ask(question)
+    }
+}
+
+/** The new version is in place. Runs in the new one. */
+class UpdateDone : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val memory = context.getSharedPreferences("update", Context.MODE_PRIVATE)
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED || !memory.getBoolean("comesBack", false)) return
+        memory.edit { remove("comesBack") }
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_HIGH))
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val note = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mark).setContentTitle("Otium $version is ready").setContentText("Tap to open it")
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(open).setAutoCancel(true).build()
+        try { manager.notify(NOTIFICATION, note) } catch (_: SecurityException) { } // He took the permission back meanwhile.
+    }
+
+    companion object {
+        private const val CHANNEL = "updates"
+        const val NOTIFICATION = 2
     }
 }

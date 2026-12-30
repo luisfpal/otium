@@ -7,6 +7,8 @@ import OtiumCore
 public final class Updater {
     /// The version that waits for a restart.
     var ready: String?
+    /// The newer version on its way, and how much of it is here.
+    var coming: (version: String, part: Double)?
     /// The version that is running.
     let version: String
     /// Whether that is the newest.
@@ -39,14 +41,12 @@ public final class Updater {
     public func look() async {
         guard !isLooking else { return }
         (isLooking, lookedAt, says) = (true, .now, Self.checking)
-        defer { isLooking = false }
+        defer { (isLooking, coming) = (false, nil) }
         do {
-            if let found = try await update.fetch(coming: { version in await self.getting(version) }) { (ready, fresh) = (found.version, found.app) }
+            if let found = try await update.fetch(coming: { version, part in Task { @MainActor in if self.isLooking { self.coming = (version, part) } } }) { (ready, fresh) = (found.version, found.app) }
             says = ready.map { "\($0) is here" } ?? "Up to date"
         } catch { says = "Could not check" }
     }
-
-    private func getting(_ version: String) { says = "Getting \(version)…" }
 
     /// He may come back after days to an app that never closed.
     public func came() {

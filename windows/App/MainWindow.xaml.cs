@@ -103,7 +103,11 @@ public partial class MainWindow : Window
     /// <summary>Which Otium this is, and whether there is a newer one.</summary>
     private void ShowVersion()
     {
-        (VersionLine.Visibility, NewVersion.Visibility) = update.Ready is null ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
+        static Visibility If(bool shows) => shows ? Visibility.Visible : Visibility.Collapsed;
+        ComingVersion.Visibility = If(update.Coming is not null);
+        NewVersion.Visibility = If(update.Coming is null && update.Ready is not null);
+        VersionLine.Visibility = If(update.Coming is null && update.Ready is null);
+        if (update.Coming is { } coming) (ComingRing.Part, ComingText.Text, ComingPart.Text) = (coming.Part, $"Getting {coming.Version}", $"{(int)(coming.Part * 100)}%");
         if (update.Ready is { } ready)
         {
             NewVersion.Content = Look.Labelled("save", $"Update to {ready}");

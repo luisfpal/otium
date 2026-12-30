@@ -67,10 +67,11 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
 
     val menu = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    LaunchedEffect(menu) { app.youTube.onMenu = { scope.launch { menu.open() } } }
     fun closeMenu() { scope.launch { menu.close() } }
     BackHandler(menu.isOpen, ::closeMenu)
 
-    // From the very edge the finger means Back, so only the button opens it.
+    // The page itself knows a swipe for the menu from one that moves its own rows.
     CompositionLocalProvider(LocalContentColor provides colors.onBackground) { ModalNavigationDrawer(
         { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
     ) { Box(Modifier.fillMaxSize().background(colors.background)) {

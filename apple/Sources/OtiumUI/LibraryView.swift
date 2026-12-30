@@ -352,6 +352,7 @@ struct Row: View {
 /// Fills as the download advances; turns while the engine is still asking YouTube.
 struct Ring: View {
     let progress: Double?
+    var stops = true
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -364,7 +365,7 @@ struct Ring: View {
                     .stroke(Look.accent, style: StrokeStyle(lineWidth: Look.ring, lineCap: .round))
                     .rotationEffect(.degrees(progress == nil ? turn * 360 - 90 : -90))
                     .animation(Look.spring, value: progress)
-                RoundedRectangle(cornerRadius: 1.5).fill(.secondary).frame(width: 7, height: 7)
+                if stops { RoundedRectangle(cornerRadius: 1.5).fill(.secondary).frame(width: 7, height: 7) }
             }
         }
         .frame(width: 22, height: 22)

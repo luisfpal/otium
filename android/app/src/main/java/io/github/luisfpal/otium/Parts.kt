@@ -164,11 +164,11 @@ fun StopButton(progress: Float?, waiting: Boolean, stop: () -> Unit) = Box(
 }
 
 @Composable
-fun Ring(progress: Float?, waiting: Boolean = false) {
+fun Ring(progress: Float?, waiting: Boolean = false, track: Color = colors.surfaceContainer) {
     val ring = Modifier.size(28.dp)
-    if (progress == null && !waiting) return CircularProgressIndicator(ring, colors.primary, Look.ring, colors.surfaceContainer)
+    if (progress == null && !waiting) return CircularProgressIndicator(ring, colors.primary, Look.ring, track)
     val shown by animateFloatAsState(progress ?: 0f)
-    CircularProgressIndicator({ shown }, ring, colors.primary, Look.ring, colors.surfaceContainer, gapSize = 0.dp)
+    CircularProgressIndicator({ shown }, ring, colors.primary, Look.ring, track, gapSize = 0.dp)
 }
 
 /** A line that follows the finger, with a thumb that grows while held. */

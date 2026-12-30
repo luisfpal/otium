@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// A new version of the app, as the signed list beside every release describes it.
 public struct Release: Decodable, Equatable, Sendable {
@@ -35,6 +36,21 @@ public struct Release: Decodable, Equatable, Sendable {
 }
 
 #if os(macOS)
+/// Tells every percent of one download.
+private final class Watch: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let tell: @Sendable (Double) -> Void
+    private var watching: NSKeyValueObservation?
+    init(tell: @escaping @Sendable (Double) -> Void) { self.tell = tell }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        let told = Mutex(0)
+        watching = task.progress.observe(\.fractionCompleted) { [tell] progress, _ in
+            let part = progress.fractionCompleted, percent = Int(part * 100)
+            if told.withLock({ old in defer { old = max(old, percent) }; return percent > old }) { tell(part) }
+        }
+    }
+}
+
 /// Fetches a new version of the Mac app and puts it in the place of this one.
 public actor AppUpdate {
     private struct Source: Decodable { let latest: URL, files: String, key: Data }
@@ -50,8 +66,8 @@ public actor AppUpdate {
         self.folder = folder
     }
 
-    /// The new app, unpacked and ready to take this one's place, or nil when this one is the newest. Says which one it is when it has to be downloaded.
-    public func fetch(coming: @Sendable (String) async -> Void = { _ in }) async throws -> (version: String, app: URL)? {
+    /// The new app, unpacked and ready to take this one's place, or nil when this one is the newest. Says which one it is while it downloads, and how much of it is here.
+    public func fetch(coming: @escaping @Sendable (String, Double) -> Void = { _, _ in }) async throws -> (version: String, app: URL)? {
         var request = URLRequest(url: source.latest, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = "GET"
         let release = try Release(signed: try await Self.whole(URLSession.shared.data(for: request)), key: source.key)
@@ -62,9 +78,9 @@ public actor AppUpdate {
         let ready = folder.appending(path: release.version), fresh = ready.appending(path: "Otium.app")
         if FileManager.default.fileExists(atPath: fresh.path(percentEncoded: false)) { return (release.version, fresh) }
 
-        await coming(release.version)
+        coming(release.version, 0)
         let address = URL(string: source.files.replacing("{version}", with: release.version))!.appending(path: file.name)
-        let (archive, response) = try await URLSession.shared.download(from: address)
+        let (archive, response) = try await URLSession.shared.download(from: address, delegate: Watch { coming(release.version, $0) })
         defer { try? FileManager.default.removeItem(at: archive) }
         if let answer = response as? HTTPURLResponse, answer.statusCode != 200 { throw UpdateFailure.unreadableRelease }
         guard EngineUpdate.sha256(try Data(contentsOf: archive, options: .mappedIfSafe)) == file.sha256 else { throw UpdateFailure.wrongChecksum }

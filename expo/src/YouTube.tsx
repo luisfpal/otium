@@ -18,7 +18,7 @@ export const home = isPad ? 'https://www.youtube.com/?app=desktop&persist_app=1'
 /** The browser's own name with ours at the end. */
 const name = `Mozilla/5.0 (${isPad ? 'Macintosh; Intel Mac OS X 10_15_7' : 'iPhone; CPU iPhone OS 18_7 like Mac OS X'}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${Platform.Version} ${isPad ? 'Safari/605.1.15' : 'Mobile/15E148 Safari/604.1'} Otium`;
 export type YouTubeHandle = { show: (link: string) => void; home: () => void };
-type Heard = { about?: About; mark?: string; marks?: { id: string; lists?: Mark[]; problem?: string }; link?: string; keep?: string; list?: string; title?: string; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
+type Heard = { menu?: boolean; about?: About; mark?: string; marks?: { id: string; lists?: Mark[]; problem?: string }; link?: string; keep?: string; list?: string; title?: string; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
 
 export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolean; below: number; openMenu: () => void; openAdd: () => void }>(function YouTube({ first, isWide, below, openMenu, openAdd }, ref) {
   const look = useLook(), edges = useEdges(), store = useStore(), page = useRef<WebView<object>>(null), asked = useRef(0), isThere = useRef(false), moved = useRef({ url: '', at: 0 }), waiting = useRef<((list: Awaited<ReturnType<NonNullable<typeof his.read>>>) => void) | null>(null);
@@ -67,6 +67,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
     if (list) { add(list, title); openAdd(); }
     if (said.channels?.length) keepChannels(said.channels);
     if (said.stale) void introduce(true);
+    if (said.menu && !isWide) openMenu();
     if (said.read && said.items) {
       const entries = said.items.flatMap(one => { const link = clean(one.link); return link ? [{ link, title: one.title }] : []; });
       waiting.current?.(entries.length ? { title, entries } : null);

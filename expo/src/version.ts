@@ -20,7 +20,7 @@ async function newest() {
   return { made: new Date(text.match(/"createdAt":"([^"]+)"/)![1]!), name: text.match(/"version":"([^"]+)"/)?.[1] };
 }
 
-let state: { says: string; ready: string | null } = { says: 'Checking…', ready: null }, lookedAt = 0, isLooking = false;
+let state: { says: string; ready: string | null; isOpening?: boolean } = { says: 'Checking…', ready: null }, lookedAt = 0, isLooking = false;
 const listeners = new Set<() => void>(), set = (next: typeof state) => { state = next; listeners.forEach(tell => tell()); };
 
 export async function look() {
@@ -34,8 +34,8 @@ export async function look() {
   isLooking = false;
 }
 
-/** Expo Go fetches the newest one when Otium starts. */
-export const restart = () => void reloadAppAsync('A newer Otium');
+/** Expo Go fetches the newest one as Otium starts again, and does not tell how far it is. One drawn moment first, so that the tap has an answer. */
+export const restart = () => { set({ ...state, isOpening: true }); setTimeout(() => void reloadAppAsync('A newer Otium'), 300); };
 
 // He may come back after days to an app that never closed.
 AppState.addEventListener('change', to => { if (to === 'active' && Date.now() - lookedAt > 30 * 60_000) void look(); });

@@ -149,7 +149,9 @@ private extension Item {
         await updater.look()
         #expect(["Up to date", "Could not check"].contains(updater.says) && updater.ready == nil)
         try await desk.look(store, nil, "version", updater: updater)
-        updater.ready = "99.1"
+        updater.coming = ("99.1", 0.43)
+        try await desk.look(store, nil, "getting-version", size: NSSize(width: 860, height: 520), updater: updater)
+        (updater.coming, updater.ready) = (nil, "99.1")
         for dark in [false, true] { try await desk.look(store, nil, "new-version", dark: dark, size: NSSize(width: 860, height: 520), updater: updater) }
     }
 

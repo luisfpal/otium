@@ -150,7 +150,18 @@ private struct VersionLine: View {
     let updater: Updater
 
     var body: some View {
-        if let ready = updater.ready {
+        if let coming = updater.coming {
+            HStack(spacing: 10) {
+                Ring(progress: coming.part, stops: false)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Getting \(coming.version)").foregroundStyle(Look.ink).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(coming.part, format: .percent.precision(.fractionLength(0))).foregroundStyle(Look.muted).monospacedDigit()
+                }
+                .font(Look.detail)
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+        } else if let ready = updater.ready {
             Button { updater.restart() } label: {
                 // The system's own button turns pale while another window is in front.
                 Text("Update to \(ready)").font(Look.menu).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7)

@@ -65,7 +65,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     /** The playlist or channel on the screen, which can be saved whole. */
     val list get() = address?.let(Links::find)?.firstOrNull()?.takeIf(Links::isList)
 
-    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val about: About? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false)
+    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val about: About? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false, val menu: Boolean = false)
 
     /** One of his playlists on YouTube, and whether the video is in it. */
     @Serializable data class Mark(val id: String, val title: String, val on: Boolean)
@@ -122,6 +122,8 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     /** What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so [About.like] is null until then. */
     var about by mutableStateOf<About?>(null)
         private set
+    /** He swiped to the right on the page. */
+    var onMenu: () -> Unit = {}
     /** One sentence for the top of the screen. */
     var onSay: (String) -> Unit = {}
 
@@ -193,6 +195,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
         fun clean(link: String?) = link?.let(Links::find)?.firstOrNull()
         val title = tap.title.ifEmpty { null }
         if (tap.stale) introduce(isStale = true)
+        if (tap.menu) onMenu()
         clean(tap.link)?.let { onVideo(it, title) }
         clean(tap.keep)?.let { onKeep(it, title) }
         clean(tap.list)?.let { onList(it, title) }

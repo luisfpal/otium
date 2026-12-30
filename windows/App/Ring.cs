@@ -1,32 +1,26 @@
 using System.Windows;
-using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace Otium;
 
-/// <summary>Something is on its way.</summary>
+/// <summary>A circle that fills as something arrives.</summary>
 public sealed class Ring : FrameworkElement
 {
-    private readonly RotateTransform turn = new();
+    private const double Thick = 3;
+    private double part;
+    public double Part { get => part; set { part = Math.Clamp(value, 0, 1); InvalidateVisual(); } }
 
-    public Ring()
+    protected override void OnRender(DrawingContext drawing)
     {
-        (RenderTransform, RenderTransformOrigin, IsHitTestVisible) = (turn, new(0.5, 0.5), false);
-        // It turns only while it is seen, so a quiet window costs nothing.
-        IsVisibleChanged += (_, _) => turn.BeginAnimation(RotateTransform.AngleProperty, IsVisible ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever } : null);
-    }
-
-    protected override void OnRender(DrawingContext context)
-    {
-        var (radius, middle) = (ActualWidth / 2 - 1.5, new Point(ActualWidth / 2, ActualHeight / 2));
+        var (centre, radius) = (new Point(ActualWidth / 2, ActualHeight / 2), (Math.Min(ActualWidth, ActualHeight) - Thick) / 2);
         if (radius <= 0) return;
+        drawing.DrawEllipse(null, new Pen((Brush)FindResource("Fill"), Thick), centre, radius, radius);
+        if (part <= 0) return;
+        var pen = new Pen((Brush)FindResource("Accent"), Thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        if (part >= 1) { drawing.DrawEllipse(null, pen, centre, radius, radius); return; }
+        Point At(double turn) => new(centre.X + radius * Math.Sin(turn * 2 * Math.PI), centre.Y - radius * Math.Cos(turn * 2 * Math.PI));
         var arc = new StreamGeometry();
-        using (var draw = arc.Open())
-        {
-            draw.BeginFigure(new(middle.X, middle.Y - radius), false, false);
-            draw.ArcTo(new(middle.X - radius, middle.Y), new(radius, radius), 0, true, SweepDirection.Clockwise, true, false);
-        }
-        context.DrawGeometry(null, new((Brush)GetValue(TextElement.ForegroundProperty), 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc);
+        using (var line = arc.Open()) { line.BeginFigure(At(0), false, false); line.ArcTo(At(part), new Size(radius, radius), 0, part > 0.5, SweepDirection.Clockwise, true, false); }
+        drawing.DrawGeometry(null, pen, arc);
     }
 }

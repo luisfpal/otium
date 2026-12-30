@@ -41,6 +41,8 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     public string? Ready { get; private set; }
     /// <summary>Whether the installed one is the newest.</summary>
     public string Says { get; private set; } = Checking;
+    /// <summary>The newer version on its way, and how much of it is here.</summary>
+    public (string Version, double Part)? Coming { get; private set; }
     private const string Checking = "Checking…";
     private bool isLooking;
     private DateTime lookedAt;
@@ -67,10 +69,11 @@ public sealed class AppUpdate(string shared, string installed, string folder)
         var says = "Could not check";
         try { await Look(); says = Ready is null ? "Up to date" : $"{Ready} is here"; }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or JsonException or CryptographicException or FormatException or UnauthorizedAccessException) { Trace.WriteLine(error); }
-        isLooking = false;
+        (isLooking, Coming) = (false, null);
         Say(says);
     }
 
+    private void Tell(string version, double part) { Coming = (version, part); Changed?.Invoke(); }
     private void Say(string says) { Says = says; Changed?.Invoke(); }
 
     /// <summary>He may come back after days to an app that never closed.</summary>
@@ -83,12 +86,25 @@ public sealed class AppUpdate(string shared, string installed, string folder)
         var ready = Path.Combine(folder, $"Otium-Setup-{release.Version}.exe");
         if (!File.Exists(ready) || Sum(ready) != file.Sha256)
         {
-            Say($"Getting {release.Version}…");
+            Tell(release.Version, 0);
             Clean();
             Directory.CreateDirectory(folder);
             var coming = Path.Combine(folder, "coming");
-            await using (var from = await Client.GetStreamAsync(source.Files.Replace("{version}", release.Version) + file.Name))
-            await using (var to = File.Create(coming)) await from.CopyToAsync(to);
+            using (var answer = await Client.GetAsync(source.Files.Replace("{version}", release.Version) + file.Name, HttpCompletionOption.ResponseHeadersRead))
+            {
+                answer.EnsureSuccessStatusCode();
+                var whole = answer.Content.Headers.ContentLength ?? 0;
+                await using var from = await answer.Content.ReadAsStreamAsync();
+                await using var to = File.Create(coming);
+                var part = new byte[1 << 16];
+                long done = 0, told = 0;
+                for (int count; (count = await from.ReadAsync(part)) > 0;)
+                {
+                    await to.WriteAsync(part.AsMemory(0, count));
+                    done += count;
+                    if (whole > 0 && done * 100 / whole > told) { told = done * 100 / whole; Tell(release.Version, (double)done / whole); }
+                }
+            }
             if (Sum(coming) != file.Sha256) throw new InvalidDataException($"{file.Name} {release.Version} has the wrong checksum");
             File.Move(coming, ready);
         }
@@ -103,11 +119,11 @@ public sealed class AppUpdate(string shared, string installed, string folder)
         return Convert.ToHexStringLower(SHA256.HashData(data));
     }
 
-    /// <summary>Called as the app ends. The setup file waits until the app is gone, and opens the new one only if he asked for that.</summary>
+    /// <summary>Called as the app ends. The setup file waits until the app is gone. If he asked for it, it shows how far it is and opens the new one; else he sees nothing of it.</summary>
     public void Finish(bool opens)
     {
         if (Setup is null) return;
-        try { Process.Start(new ProcessStartInfo(Setup, opens ? "/S /OPEN" : "/S") { UseShellExecute = false }); }
+        try { Process.Start(new ProcessStartInfo(Setup, opens ? "/OPEN" : "/S") { UseShellExecute = false }); }
         catch (System.ComponentModel.Win32Exception error) { Trace.WriteLine(error); }
     }
 }
