@@ -47,6 +47,10 @@ public static class Day
 
     private static async Task Live(string home)
     {
+        // This build calls itself 1.0, so the newest release is on its way from the first second.
+        var ring = (Ring)window.FindName("ComingRing");
+        for (var i = 0; i < 400 && ring.Part is not > 0.3; i++) await Task.Delay(10);
+        await Picture("0 getting the new version");
         await Task.Delay(1500);
         await Picture("1 empty");
 

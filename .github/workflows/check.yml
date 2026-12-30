@@ -47,6 +47,21 @@ jobs:
         run: |
           dotnet publish windows/AppTests -c Release -o build/windows/Day
           build/windows/Day/Otium.AppTests.exe pictures
+      - name: An update, as the button in the app starts it
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) { $s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$PWD/pictures/$name.png") }
+          Start-Process dist/Otium-Setup.exe /S -Wait
+          $app = "$env:LOCALAPPDATA/Programs/Otium/Otium.exe"
+          if (!(Test-Path $app)) { throw 'The quiet setup installed nothing' }
+          if (Get-Process Otium -ErrorAction Ignore) { throw 'The quiet setup opened the app' }
+          $from = Get-Date; $setup = Start-Process dist/Otium-Setup.exe /OPEN -PassThru
+          $n = 0; while (!$setup.HasExited) { Start-Sleep 1; if ($n++ -lt 6) { Shot "12 updating $n" } }
+          for ($i = 0; $i -lt 60 -and !(Get-Process Otium -ErrorAction Ignore); $i++) { Start-Sleep -Milliseconds 250 }
+          if (!(Get-Process Otium -ErrorAction Ignore)) { throw 'Otium did not open again' }
+          "Updated and open again after $([int]((Get-Date) - $from).TotalSeconds) s"; Start-Sleep 4; Shot '13 open again'
+          Stop-Process -Name Otium
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: windows-pictures, path: pictures }

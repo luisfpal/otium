@@ -8,7 +8,7 @@
         <DockPanel>
         <Grid DockPanel.Dock="Bottom" Margin="12,8,12,12">
           <Button x:Name="VersionLine" Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="12,6" ToolTip="Check for a newer version" Click="AskVersion"><StackPanel><TextBlock x:Name="VersionText" Style="{StaticResource Text}" FontSize="13"/><TextBlock x:Name="VersionSays" Style="{StaticResource Detail}"/></StackPanel></Button>
-          <StackPanel x:Name="ComingVersion" Orientation="Horizontal" Margin="12,6" Visibility="Collapsed"><o:Ring x:Name="ComingRing" Width="26" Height="26" Margin="0,0,12,0"/><StackPanel><TextBlock x:Name="ComingText" Style="{StaticResource Text}" FontSize="13"/><TextBlock x:Name="ComingPart" Style="{StaticResource Detail}"/></StackPanel></StackPanel>
+          <StackPanel x:Name="ComingVersion" Orientation="Horizontal" Margin="12,6" Visibility="Collapsed"><o:Ring x:Name="ComingRing" TextElement.Foreground="{DynamicResource Accent}" Width="26" Height="26" Margin="0,0,12,0"/><StackPanel><TextBlock x:Name="ComingText" Style="{StaticResource Text}" FontSize="13"/><TextBlock x:Name="ComingPart" Style="{StaticResource Detail}"/></StackPanel></StackPanel>
           <Button x:Name="NewVersion" Style="{StaticResource Main}" Padding="12,0" Visibility="Collapsed" ToolTip="Restarts Otium. The new version also comes by itself the next time you close it." Click="Restart"/>
         </Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
