@@ -39,8 +39,11 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     public string Installed { get; } = installed.EndsWith(".0") && installed.Count(one => one == '.') == 2 ? installed[..^2] : installed;
     /// <summary>The newer version that is here and not in place yet.</summary>
     public string? Ready { get; private set; }
-    private string looked = "Looking for a newer version…";
-    public string Says => Ready is null ? looked : $"Version {Ready} is here. Click to restart";
+    /// <summary>Whether the installed one is the newest.</summary>
+    public string Says { get; private set; } = Checking;
+    private const string Checking = "Checking…";
+    private bool isLooking;
+    private DateTime lookedAt;
 
     /// <summary>The setup file of the version that waits.</summary>
     public string? Setup { get; private set; }
@@ -58,12 +61,20 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     /// <summary>Offline, or nothing published yet: the version in place stays, and the next look comes.</summary>
     public async Task TryLook()
     {
-        looked = "Looking for a newer version…";
-        Changed?.Invoke();
-        try { await Look(); looked = "This is the newest version"; }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or JsonException or CryptographicException or FormatException or UnauthorizedAccessException) { Trace.WriteLine(error); looked = "Could not look for a newer version"; }
-        Changed?.Invoke();
+        if (isLooking) return;
+        (isLooking, lookedAt) = (true, DateTime.UtcNow);
+        Say(Checking);
+        var says = "Could not check";
+        try { await Look(); says = Ready is null ? "Up to date" : $"{Ready} is here"; }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or JsonException or CryptographicException or FormatException or UnauthorizedAccessException) { Trace.WriteLine(error); }
+        isLooking = false;
+        Say(says);
     }
+
+    private void Say(string says) { Says = says; Changed?.Invoke(); }
+
+    /// <summary>He may come back after days to an app that never closed.</summary>
+    public void Came() { if (lookedAt != default && DateTime.UtcNow - lookedAt > TimeSpan.FromMinutes(30)) _ = TryLook(); }
 
     public async Task Look()
     {
@@ -72,6 +83,7 @@ public sealed class AppUpdate(string shared, string installed, string folder)
         var ready = Path.Combine(folder, $"Otium-Setup-{release.Version}.exe");
         if (!File.Exists(ready) || Sum(ready) != file.Sha256)
         {
+            Say($"Getting {release.Version}…");
             Clean();
             Directory.CreateDirectory(folder);
             var coming = Path.Combine(folder, "coming");

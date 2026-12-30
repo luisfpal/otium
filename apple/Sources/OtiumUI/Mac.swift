@@ -16,11 +16,17 @@ public extension Store {
 }
 
 public struct PlaybackCommands: Commands {
-    let player: Player
-    public init(player: Player) { self.player = player }
+    let player: Player, store: Store, updater: Updater?
+    public init(player: Player, store: Store, updater: Updater?) { (self.player, self.store, self.updater) = (player, store, updater) }
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {}
+        if let updater {
+            CommandGroup(after: .appInfo) {
+                if updater.ready != nil { Button("Restart to Update") { updater.restart() } }
+                else { Button("Check for Updates…") { Task { await updater.look(); store.say("Otium \(updater.version) · \(updater.says)") } } }
+            }
+        }
         CommandMenu("Playback") {
             Button(player.isPlaying ? "Pause" : "Play") { player.toggle() }.keyboardShortcut("p")
             Button("Next") { player.next() }.keyboardShortcut(.rightArrow).disabled(!player.hasNext)

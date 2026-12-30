@@ -6,12 +6,14 @@ import OtiumCore
 @MainActor @Observable
 public final class Updater {
     /// The version that waits for a restart.
-    private(set) var ready: String?
+    var ready: String?
     /// The version that is running.
     let version: String
-    private enum Looked: String { case looking = "Looking for a newer version…", newest = "This is the newest version", failed = "Could not look for a newer version" }
-    private var looked = Looked.looking
-    var says: String { ready.map { "Version \($0) is here. Click to restart" } ?? looked.rawValue }
+    /// Whether that is the newest.
+    private(set) var says = Updater.checking
+    private static let checking = "Checking…"
+    private var isLooking = false
+    private var lookedAt = Date.distantPast
     private var fresh: URL?
     private let update: AppUpdate
     private let app: URL
@@ -34,12 +36,21 @@ public final class Updater {
     }
 
     /// Offline, or nothing published yet: the version in place stays, and the next look comes.
-    func look() async {
-        looked = .looking
+    public func look() async {
+        guard !isLooking else { return }
+        (isLooking, lookedAt, says) = (true, .now, Self.checking)
+        defer { isLooking = false }
         do {
-            if let found = try await update.fetch() { (ready, fresh) = (found.version, found.app) }
-            looked = .newest
-        } catch { looked = .failed }
+            if let found = try await update.fetch(coming: { version in await self.getting(version) }) { (ready, fresh) = (found.version, found.app) }
+            says = ready.map { "\($0) is here" } ?? "Up to date"
+        } catch { says = "Could not check" }
+    }
+
+    private func getting(_ version: String) { says = "Getting \(version)…" }
+
+    /// He may come back after days to an app that never closed.
+    public func came() {
+        if lookedAt.timeIntervalSinceNow < -30 * 60 { Task { await look() } }
     }
 
     /// Called as the app ends.

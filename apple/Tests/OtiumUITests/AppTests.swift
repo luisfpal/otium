@@ -49,11 +49,11 @@ private let patience = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 
     }
 
     /// Pictures the real window, held outside the screen, into build/looks.
-    func look(_ store: Store, _ player: Player? = nil, _ name: String, dark: Bool = true, place: Place = .library, size: NSSize = NSSize(width: 1080, height: 720), youTube: YouTube? = nil, wait: Double = 1.5) async throws {
+    func look(_ store: Store, _ player: Player? = nil, _ name: String, dark: Bool = true, place: Place = .library, size: NSSize = NSSize(width: 1080, height: 720), youTube: YouTube? = nil, updater: Updater? = nil, wait: Double = 1.5) async throws {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentViewController = NSHostingController(rootView: RootView(store: store, player: player ?? self.player(store), youTube: youTube ?? page(), place: place))
+        window.contentViewController = NSHostingController(rootView: RootView(store: store, player: player ?? self.player(store), youTube: youTube ?? page(), updater: updater, place: place))
         window.setContentSize(size)
         window.setFrameOrigin(NSPoint(x: -4000, y: 0))
         window.orderBack(nil)
@@ -71,6 +71,15 @@ private let patience = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 
         let looks = root.appending(path: "build/looks")
         try FileManager.default.createDirectory(at: looks, withIntermediateDirectories: true)
         try bitmap.representation(using: .png, properties: [:])!.write(to: looks.appending(path: "mac-\(name)-\(dark ? "dark" : "light").png"))
+    }
+
+    /// An installed app of some version, as far as the updater looks.
+    func updater(_ version: String) throws -> Updater {
+        let app = folder.appending(path: "Installed \(version).app"), shared = app.appending(path: "Contents/Resources/shared")
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: root.appending(path: "shared/updates.json"), to: shared.appending(path: "updates.json"))
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version], format: .xml, options: 0).write(to: app.appending(path: "Contents/Info.plist"))
+        return try #require(Updater(app: app, support: folder.appending(path: "Support")))
     }
 
     /// Small silent files in formats of every kind, made on the spot.
@@ -131,6 +140,18 @@ private extension Item {
 
 @MainActor @Suite struct AppTests {
     private static let clips = "https://youtu.be/NxYEzbbpk-4 https://youtu.be/aqz-KE-bpKQ"
+
+    @Test func theVersionAndTheNewOneAreAlwaysInSight() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), updater = try desk.updater("99.0")
+        for number in 1...12 { store.addPlaylist("Playlist \(number)", with: []) }
+        await updater.look()
+        #expect(["Up to date", "Could not check"].contains(updater.says) && updater.ready == nil)
+        try await desk.look(store, nil, "version", updater: updater)
+        updater.ready = "99.1"
+        for dark in [false, true] { try await desk.look(store, nil, "new-version", dark: dark, size: NSSize(width: 860, height: 520), updater: updater) }
+    }
 
     @Test func theTopFormatAppliesToEverythingNotYetStarted() async throws {
         let store = try Desk().open()

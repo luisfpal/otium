@@ -11,7 +11,7 @@ struct OtiumMac: App {
             RootView(store: delegate.store, player: delegate.player, youTube: delegate.youTube, updater: delegate.updater).frame(minWidth: 640, minHeight: 480)
         }
         .defaultSize(width: 1080, height: 720)
-        .commands { PlaybackCommands(player: delegate.player) }
+        .commands { PlaybackCommands(player: delegate.player, store: delegate.store, updater: delegate.updater) }
     }
 }
 
@@ -31,7 +31,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) { updater?.start() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    func applicationDidBecomeActive(_ notification: Notification) { store.look() }
+    func applicationDidBecomeActive(_ notification: Notification) { store.look(); updater?.came() }
     func applicationWillTerminate(_ notification: Notification) {
         player.keepPlace()
         store.quit()

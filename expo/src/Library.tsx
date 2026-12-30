@@ -5,6 +5,7 @@ import { formats, format } from './engine';
 import { Capsule, Cover, Glass, Icon, IconButton, Tap, ask, clock, space, type, useEdges, useLook } from './look';
 import { forget, play, playNext, show as showPlayer, usePlayer } from './player';
 import { type Item, type Playlist, addFiles, addPlaylist, again, choose, coverOf, discard, fileOf, move, now as library, orders, put, remember, remove, removePlaylist, rename, renamePlaylist, shows, takeOut, useStore } from './store';
+import { VersionLine } from './VersionLine';
 
 /** Asks which of his playlists they go into. */
 export const intoPlaylist = (ids: string[], from?: string) => ask([
@@ -70,6 +71,7 @@ export function Library({ list, openList, openAdd, isWide, below }: { list: Play
               {!list && <IconButton name="Add" icon="plus" onPress={() => ask([{ name: 'YouTube links', do: openAdd }, { name: 'Files from this device', do: () => void addFiles() }, { name: 'New playlist', do: () => Alert.prompt('New playlist', undefined, name => addPlaylist(name)) }])} />}
             </View>
             <Text accessibilityRole="header" numberOfLines={2} style={[type.large, { color: look.ink }]}>{list?.name ?? 'Library'}</Text>
+            {!list && !isWide && <VersionLine />}
             {all.length > 7 && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, borderRadius: 20, paddingHorizontal: 12, marginTop: 10, backgroundColor: look.fill }}>
                 <Icon name="magnifyingglass" size={16} color={look.muted} />

@@ -65,7 +65,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += Pressed;
         DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.UnicodeText) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         Drop += Dropped;
-        NewVersion.Content = Look.Labelled("save", "Restart to update");
+        Activated += (_, _) => update.Came();
         update.Changed += ShowVersion;
         ShowVersion();
         youTube.Said += store.Say;
@@ -103,11 +103,16 @@ public partial class MainWindow : Window
     /// <summary>Which Otium this is, and whether there is a newer one.</summary>
     private void ShowVersion()
     {
-        NewVersion.Visibility = update.Ready is null ? Visibility.Collapsed : Visibility.Visible;
+        (VersionLine.Visibility, NewVersion.Visibility) = update.Ready is null ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
+        if (update.Ready is { } ready)
+        {
+            NewVersion.Content = Look.Labelled("save", $"Update to {ready}");
+            System.Windows.Automation.AutomationProperties.SetName(NewVersion, $"Update to {ready}");
+        }
         (VersionText.Text, VersionSays.Text) = ($"Otium {update.Installed}", update.Says);
     }
 
-    private void AskVersion(object sender, RoutedEventArgs e) { if (update.Ready is null) _ = update.TryLook(); else Restart(sender, e); }
+    private void AskVersion(object sender, RoutedEventArgs e) => _ = update.TryLook();
 
     private void Restart(object sender, RoutedEventArgs e) { OpensAgain = true; Close(); }
 

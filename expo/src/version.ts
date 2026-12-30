@@ -1,28 +1,44 @@
+import { reloadAppAsync } from 'expo';
 import Constants from 'expo-constants';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 // What Expo published. While it is being written there is none.
-const published = Constants.manifest2 as { id?: string; createdAt?: string } | null;
+const published = Constants.manifest2 as { createdAt?: string; metadata?: { branchName?: string } } | null;
 const mine = published?.createdAt ? new Date(published.createdAt) : null, address = Constants.expoConfig?.updates?.url;
-const when = (date: Date) => date.toLocaleString('en', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-/** Which Otium this is. Every publication is new, so its day and hour belong to it. */
-export const version = `Otium ${Constants.expoConfig?.version ?? ''}${mine ? `, ${when(mine)}` : ''}`;
+/** Which Otium this is. */
+export const version = `Otium ${Constants.expoConfig?.version ?? ''}`;
 
-/** Asks Expo for the newest one. Expo Go takes it by itself the next time it opens Otium. */
+const channel = published?.metadata?.branchName ?? 'main', runtime = `exposdk:${Constants.expoConfig?.sdkVersion ?? '58.0.0'}`;
+
+/** Asks Expo for the newest one. */
 async function newest() {
-  const answer = await fetch(address!, { headers: { accept: 'multipart/mixed,application/expo+json,application/json', 'expo-protocol-version': '1', 'expo-platform': 'ios', 'expo-runtime-version': `exposdk:${Constants.expoConfig?.sdkVersion ?? '58.0.0'}`, 'expo-channel-name': 'main' } });
+  const answer = await fetch(address!, { headers: { accept: 'multipart/mixed,application/expo+json,application/json', 'expo-protocol-version': '1', 'expo-platform': 'ios', 'expo-runtime-version': runtime, 'expo-channel-name': channel } });
   if (!answer.ok) throw new Error(`Expo answered ${answer.status}.`);
   const text = await answer.text();
-  return new Date(text.match(/"createdAt":"([^"]+)"/)![1]!);
+  return { made: new Date(text.match(/"createdAt":"([^"]+)"/)![1]!), name: text.match(/"version":"([^"]+)"/)?.[1] };
 }
 
-export function useVersion() {
-  const [says, setSays] = useState('Looking for a newer version…');
-  const look = () => {
-    setSays('Looking for a newer version…');
-    newest().then(theirs => setSays(mine && theirs.getTime() - mine.getTime() > 1000 ? `A newer one is here, from ${when(theirs)}. Close Expo Go and open Otium again` : 'This is the newest version'), () => setSays('Could not look for a newer version. Tap to try again'));
-  };
-  useEffect(look, []);
-  return { says, look };
+let state: { says: string; ready: string | null } = { says: 'Checking…', ready: null }, lookedAt = 0, isLooking = false;
+const listeners = new Set<() => void>(), set = (next: typeof state) => { state = next; listeners.forEach(tell => tell()); };
+
+export async function look() {
+  if (isLooking) return;
+  isLooking = true; lookedAt = Date.now();
+  set({ ...state, says: 'Checking…' });
+  try {
+    const { made, name } = await newest(), isNewer = !!mine && made.getTime() - mine.getTime() > 1000;
+    set(isNewer ? { says: `${name ?? 'A newer one'} is here`, ready: name ?? '' } : { says: 'Up to date', ready: null });
+  } catch { set({ ...state, says: 'Could not check' }); }
+  isLooking = false;
 }
+
+/** Expo Go fetches the newest one when Otium starts. */
+export const restart = () => void reloadAppAsync('A newer Otium');
+
+// He may come back after days to an app that never closed.
+AppState.addEventListener('change', to => { if (to === 'active' && Date.now() - lookedAt > 30 * 60_000) void look(); });
+void look();
+
+export const useVersion = () => useSyncExternalStore(tell => { listeners.add(tell); return () => listeners.delete(tell); }, () => state);

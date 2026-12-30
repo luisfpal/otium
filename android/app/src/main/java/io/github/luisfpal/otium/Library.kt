@@ -127,7 +127,16 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                 RoundButton(R.drawable.ic_close, "Close search") { search = null }
                 return@Row
             }
-            Text(list?.name ?: "Library", Modifier.weight(1f), style = Look.large, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (list != null) Text(list.name, Modifier.weight(1f), style = Look.large, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Column(Modifier.weight(1f)) {
+                Text("Library", style = Look.large, color = colors.onBackground, maxLines = 1)
+                // Which Otium this is, and whether there is a newer one. A tap looks at once.
+                Text(
+                    if (update.ready == null) "Otium ${update.installed} · ${update.says}" else "Otium ${update.installed}",
+                    Modifier.clip(Look.badgeShape).clickable(onClickLabel = "Check for a newer version", role = Role.Button, onClick = update::lookNow),
+                    style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (everything.isNotEmpty()) {
                 RoundButton(R.drawable.ic_search, "Search") { search = "" }
                 if (list == null) MenuButton(R.drawable.ic_filter, "Order") { close ->
@@ -143,7 +152,7 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                 MenuRow("New playlist", icon = R.drawable.ic_playlist) { close(); filling = emptyList() }
             }
         }
-        if (update.needsHim) NewVersion(update::install)
+        update.ready?.let { NewVersion(it, update.isInstalling, update::install) }
         if (everything.isEmpty() && (list != null || store.playlists.isEmpty())) return@Column Empty(list != null, onLinks)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Look.gap)) {
             if (list == null && search == null && store.playlists.isNotEmpty()) item(key = "playlists") {
@@ -300,14 +309,14 @@ private fun detail(item: Item, store: Store): String {
     }
 }
 
-/** Shown only until Otium may install its own new versions; after that they come by themselves. */
+/** It also comes by itself when he leaves the app. This is for him who does not want to wait. */
 @Composable
-private fun NewVersion(install: () -> Unit) = Row(
+private fun NewVersion(version: String, isInstalling: Boolean, install: () -> Unit) = Row(
     Modifier.padding(start = Look.edge, end = Look.edge, bottom = Look.gap).fillMaxWidth().height(56.dp).clip(Look.bigShape).background(colors.surfaceContainer)
-        .clickable(role = Role.Button, onClick = install).padding(horizontal = Look.edge),
+        .clickable(enabled = !isInstalling, role = Role.Button, onClick = install).padding(horizontal = Look.edge),
     Arrangement.spacedBy(Look.gap), Alignment.CenterVertically,
 ) {
     Icon(painterResource(R.drawable.ic_save), null, tint = colors.primary)
-    Text("A new version is here", Modifier.weight(1f), style = Look.title, color = colors.onSurface)
-    Text("Update", style = Look.action, color = colors.primary)
+    Text(if (isInstalling) "Updating. Open Otium again when it closes" else "Otium $version is here", Modifier.weight(1f), style = Look.title, color = colors.onSurface)
+    if (!isInstalling) Text("Update", style = Look.action, color = colors.primary)
 }

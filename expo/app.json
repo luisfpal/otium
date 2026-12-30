@@ -34,6 +34,7 @@
       "policy": "sdkVersion"
     },
     "updates": {
+      "fallbackToCacheTimeout": 10000,
       "url": "https://u.expo.dev/81995818-408e-4683-9694-65f9627656d9"
     }
   }

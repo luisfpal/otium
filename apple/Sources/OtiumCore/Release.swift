@@ -50,8 +50,8 @@ public actor AppUpdate {
         self.folder = folder
     }
 
-    /// The new app, unpacked and ready to take this one's place, or nil when this one is the newest.
-    public func fetch() async throws -> (version: String, app: URL)? {
+    /// The new app, unpacked and ready to take this one's place, or nil when this one is the newest. Says which one it is when it has to be downloaded.
+    public func fetch(coming: @Sendable (String) async -> Void = { _ in }) async throws -> (version: String, app: URL)? {
         var request = URLRequest(url: source.latest, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = "GET"
         let release = try Release(signed: try await Self.whole(URLSession.shared.data(for: request)), key: source.key)
@@ -62,6 +62,7 @@ public actor AppUpdate {
         let ready = folder.appending(path: release.version), fresh = ready.appending(path: "Otium.app")
         if FileManager.default.fileExists(atPath: fresh.path(percentEncoded: false)) { return (release.version, fresh) }
 
+        await coming(release.version)
         let address = URL(string: source.files.replacing("{version}", with: release.version))!.appending(path: file.name)
         let (archive, response) = try await URLSession.shared.download(from: address)
         defer { try? FileManager.default.removeItem(at: archive) }

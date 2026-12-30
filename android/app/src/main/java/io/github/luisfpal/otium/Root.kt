@@ -72,7 +72,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
 
     // From the very edge the finger means Back, so only the button opens it.
     CompositionLocalProvider(LocalContentColor provides colors.onBackground) { ModalNavigationDrawer(
-        { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, app.update, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
+        { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
     ) { Box(Modifier.fillMaxSize().background(colors.background)) {
         // Under the open player nothing is there for a screen reader either.
         Column(Modifier.fillMaxSize().then(if (player.isOpen) Modifier.clearAndSetSemantics {} else Modifier)) {

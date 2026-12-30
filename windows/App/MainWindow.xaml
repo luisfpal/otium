@@ -5,17 +5,21 @@
       <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Border Grid.RowSpan="2" Background="{DynamicResource Side}">
+        <DockPanel>
+        <Grid DockPanel.Dock="Bottom" Margin="12,8,12,12">
+          <Button x:Name="VersionLine" Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="12,6" ToolTip="Check for a newer version" Click="AskVersion"><StackPanel><TextBlock x:Name="VersionText" Style="{StaticResource Text}" FontSize="13"/><TextBlock x:Name="VersionSays" Style="{StaticResource Detail}"/></StackPanel></Button>
+          <Button x:Name="NewVersion" Style="{StaticResource Main}" Padding="12,0" Visibility="Collapsed" ToolTip="Restarts Otium. The new version also comes by itself the next time you close it." Click="Restart"/>
+        </Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-          <StackPanel Margin="12,12">
+          <StackPanel Margin="12,12,12,0">
             <RadioButton x:Name="LibraryPlace" Style="{StaticResource Place}" GroupName="Places" IsChecked="True" AutomationProperties.Name="Library" Click="GoLibrary"/>
             <RadioButton x:Name="YouTubePlace" Style="{StaticResource Place}" GroupName="Places" AutomationProperties.Name="YouTube" Click="GoYouTube"/>
-            <Button x:Name="NewVersion" Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="12,8" Visibility="Collapsed" AutomationProperties.Name="Restart to update" ToolTip="A new version is here. It also comes by itself the next time you close Otium." Click="Restart"/>
             <TextBlock x:Name="ListsTitle" Text="Playlists" Style="{StaticResource Detail}" FontWeight="SemiBold" Margin="12,20,0,6"/>
             <StackPanel x:Name="Lists"/>
             <StackPanel x:Name="His"/>
-            <Button x:Name="VersionLine" Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="12,8" Margin="0,12,0,0" ToolTip="Look for a newer version" Click="AskVersion"><StackPanel><TextBlock x:Name="VersionText" Style="{StaticResource Text}" FontSize="13"/><TextBlock x:Name="VersionSays" Style="{StaticResource Detail}" TextWrapping="Wrap"/></StackPanel></Button>
           </StackPanel>
         </ScrollViewer>
+        </DockPanel>
       </Border>
       <Grid x:Name="PlaceRoom" Grid.Column="1"/>
       <Border x:Name="Bar" Grid.Column="1" Grid.Row="1" Height="64" Background="{DynamicResource Side}" Visibility="Collapsed">

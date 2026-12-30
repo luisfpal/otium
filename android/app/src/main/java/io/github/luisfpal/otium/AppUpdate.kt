@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64 as Base
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -75,19 +77,21 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
     private var asksAlways = false
 
     /** A new version waits for his word: Otium may not install yet, or this Android asks every time. */
-    var needsHim by mutableStateOf(false)
-        private set
+    private var needsHim = false
 
     /** The newer version that is here and not in place yet. */
     var ready by mutableStateOf<String?>(null)
         private set
-    private var looked by mutableStateOf<Looked?>(null)
-    private enum class Looked(val says: String) { Looking("Looking for a newer version…"), Newest("This is the newest version"), Failed("Could not look for a newer version. Tap to try again") }
+    /** Android is putting it in place. The app closes when that is done. */
+    var isInstalling by mutableStateOf(false)
+        private set
+    /** Which one is running and whether that is the newest. */
+    var says by mutableStateOf(CHECKING)
+        private set
+    private var isLooking = false
+    private var lookedAt = 0L
 
-    val says get() = ready?.let { "Version $it is here. Tap to install it" } ?: looked?.says ?: Looked.Looking.says
-    val next get() = if (ready != null) "Install it" else "Look for a newer version"
-
-    fun tapped() { if (ready != null) install() else if (looked != Looked.Looking) scope.launch { find() } }
+    fun lookNow() { if (!isLooking) scope.launch { find() } }
 
     fun start() = scope.launch {
         while (true) {
@@ -98,16 +102,19 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
     }
 
     private suspend fun find() {
-        looked = Looked.Looking
-        try {
+        isLooking = true
+        says = CHECKING
+        lookedAt = SystemClock.elapsedRealtime()
+        says = try {
             file = withContext(Dispatchers.IO) { fetch() }
             ready = file?.nameWithoutExtension
-            looked = Looked.Newest
-        } catch (_: IOException) { looked = Looked.Failed // Offline, or nothing published yet: the next look comes.
-        } catch (_: GeneralSecurityException) { looked = Looked.Failed
-        } catch (_: SerializationException) { looked = Looked.Failed
-        } catch (_: IllegalArgumentException) { looked = Looked.Failed
+            ready?.let { "$it is here" } ?: "Up to date"
+        } catch (_: IOException) { FAILED // Offline, or nothing published yet: the next look comes.
+        } catch (_: GeneralSecurityException) { FAILED
+        } catch (_: SerializationException) { FAILED
+        } catch (_: IllegalArgumentException) { FAILED
         }
+        isLooking = false
         look()
     }
 
@@ -117,6 +124,7 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
         if (wanted == null || !release.isNewerThan(installed)) { folder.deleteRecursively(); return null }
         val ready = File(folder, "${release.version}.apk")
         if (ready.exists() && sum(ready) == wanted.sha256) return ready
+        scope.launch { says = "Getting ${release.version}…" }
         folder.deleteRecursively()
         folder.mkdirs()
         val coming = File(folder, "coming")
@@ -137,7 +145,12 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun came() { isInFront = true; look() }
+    /** He may come back after days to an app that never closed. */
+    fun came() {
+        isInFront = true
+        look()
+        if (SystemClock.elapsedRealtime() - lookedAt > 30.minutes.inWholeMilliseconds) lookNow()
+    }
 
     fun left() { isInFront = false; settle() }
 
@@ -150,12 +163,18 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
 
     /** Android's own question, which may not open over another app. */
     fun ask(question: Intent) {
+        isInstalling = false
         if (isInFront) context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else { asksAlways = true; look() }
     }
+
+    /** It did not go in, so the button is there again. */
+    fun stopped() { isInstalling = false }
 
     /** Also the button: Android then shows its own question, the first time only. */
     fun install() {
         val file = file ?: return
+        if (isInstalling) return
+        isInstalling = true
         scope.launch(Dispatchers.IO) {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -170,18 +189,22 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
                     val answer = Intent(context, UpdateAnswer::class.java)
                     session.commit(PendingIntent.getBroadcast(context, id, answer, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE).intentSender)
                 }
-            } catch (_: IOException) { // No room: the version in place stays.
-            } catch (_: SecurityException) {
+            } catch (_: IOException) { stopped() // No room: the version in place stays.
+            } catch (_: SecurityException) { stopped()
             }
         }
     }
 }
 
+private const val CHECKING = "Checking…"
+private const val FAILED = "Could not check"
+
 /** What Android says to a new version. */
 class UpdateAnswer : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) != PackageInstaller.STATUS_PENDING_USER_ACTION) return
-        val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return
-        (context.applicationContext as OtiumApp).update.ask(question)
+        val update = (context.applicationContext as OtiumApp).update
+        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) != PackageInstaller.STATUS_PENDING_USER_ACTION) return update.stopped()
+        val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return update.stopped()
+        update.ask(question)
     }
 }

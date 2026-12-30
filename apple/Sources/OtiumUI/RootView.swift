@@ -24,8 +24,10 @@ public struct RootView: View {
     #if os(macOS)
     private var updater: Updater?
 
-    public init(store: Store, player: Player, youTube: YouTube, updater: Updater?) {
-        self.init(store: store, player: player, youTube: youTube, place: .library)
+    public init(store: Store, player: Player, youTube: YouTube, updater: Updater?) { self.init(store: store, player: player, youTube: youTube, updater: updater, place: .library) }
+
+    init(store: Store, player: Player, youTube: YouTube, updater: Updater?, place: Place) {
+        self.init(store: store, player: player, youTube: youTube, place: place)
         self.updater = updater
     }
     #else
@@ -100,16 +102,15 @@ public struct RootView: View {
         .tabViewSidebarFooter {
             // The sidebar measures its footer once, so a menu that grew has to come as a new one.
             VStack(alignment: .leading, spacing: 0) {
-                #if os(macOS)
-                if let updater, updater.ready != nil { NewVersion(updater: updater) }
-                #endif
                 YouTubeMenu(youTube: youTube, covers: store.covers, hasHome: false) { place = .youTube }
-                #if os(macOS)
-                if let updater { VersionLine(updater: updater) }
-                #endif
             }
             .id(menuVersion)
         }
+        #if os(macOS)
+        .tabViewSidebarBottomBar {
+            if let updater { VersionLine(updater: updater).padding(.horizontal, Look.gap).padding(.bottom, Look.gap).id(updater.ready) }
+        }
+        #endif
         #if os(iOS)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: player.now != nil && !player.isFloating) { NowBar(player: player) }
@@ -117,11 +118,7 @@ public struct RootView: View {
     }
 
     private var menuVersion: [String] {
-        var version = ["\(youTube.isSignedIn)"] + youTube.channels.map(\.title)
-        #if os(macOS)
-        version.append(updater?.ready ?? "")
-        #endif
-        return version
+        ["\(youTube.isSignedIn)"] + youTube.channels.map(\.title)
     }
 
     private var playlists: some TabContent<Place> {
@@ -148,41 +145,27 @@ public struct RootView: View {
 }
 
 #if os(macOS)
-/// It comes by itself when he quits. This is for him who does not want to wait.
-private struct NewVersion: View {
-    let updater: Updater
-
-    var body: some View {
-        Button { updater.restart() } label: {
-            HStack(spacing: Look.menuGap) {
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(Look.accent).frame(width: Look.menuIcon, height: Look.menuIcon)
-                Text("Restart to Update").lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(Look.menu).frame(height: Look.menuRow).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Look.ink)
-        .padding(.top, Look.gap)
-        .help("Version \(updater.ready ?? "") is here. It also comes by itself the next time you quit.")
-    }
-}
-
-/// Which Otium this is, and whether there is a newer one. A click looks at once.
+/// Which Otium this is and whether there is a newer one, always at the bottom of the sidebar. A click looks at once, or restarts into the new one.
 private struct VersionLine: View {
     let updater: Updater
 
     var body: some View {
-        Button { if updater.ready == nil { Task { await updater.look() } } else { updater.restart() } } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Otium \(updater.version)").foregroundStyle(Look.ink)
-                Text(updater.says).foregroundStyle(Look.muted).fixedSize(horizontal: false, vertical: true)
+        if let ready = updater.ready {
+            Button { updater.restart() } label: {
+                Label("Update to \(ready)", systemImage: "arrow.down.circle.fill").fontWeight(.semibold).lineLimit(1).frame(maxWidth: .infinity)
             }
-            .font(Look.detail).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            .buttonStyle(.borderedProminent).controlSize(.large).tint(Look.accent).foregroundStyle(Look.onAccent)
+            .help("Restarts Otium. The new version also comes by itself the next time you quit.")
+        } else {
+            Button { Task { await updater.look() } } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Otium \(updater.version)").foregroundStyle(Look.ink)
+                    Text(updater.says).foregroundStyle(Look.muted).lineLimit(1)
+                }
+                .font(Look.detail).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).help("Check for a newer version")
         }
-        .buttonStyle(.plain)
-        .padding(.top, Look.edge)
-        .help(updater.ready == nil ? "Look for a newer version" : "Restart to update")
     }
 }
 
