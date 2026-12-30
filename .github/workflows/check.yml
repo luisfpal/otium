@@ -24,6 +24,9 @@ jobs:
       - uses: actions/checkout@v5
       - run: scripts/build-mac.sh
       - run: swift test --package-path apple
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: mac-pictures, path: build/looks }
   iphone:
     runs-on: macos-26
     timeout-minutes: 45
