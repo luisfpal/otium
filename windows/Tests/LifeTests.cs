@@ -247,6 +247,59 @@ public class LifeTests
         Assert.Equal("open film.mkv 3000 0", desk.Backend.Did[^1]);
     });
 
+    [Fact] public void WhatPlayedIsThereAgainAtTheSameSecond() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var player = desk.Player(store);
+        var songs = await desk.Files(store, "a.mp3", "b.mp3");
+        player.Play(songs[0], songs);
+        desk.Backend.Say(new Report.Length(180), new Report.Playing(true), new Report.Time(90));
+        player.KeepPlace();
+
+        var later = desk.Store();
+        var second = desk.Player(later);
+        Assert.Equal((songs[0].Id, 90.0, false, true), (second.Now?.Id, second.Time, second.IsPlaying, second.HasNext));
+        second.Seek(100);
+        second.Show();
+        Assert.Equal("open a.mp3 100 0", desk.Backend.Did[^1]);
+        // Skipped, it is done with, and the next one starts at its start.
+        desk.Backend.Say(new Report.Length(180), new Report.Time(120));
+        second.Next();
+        Assert.Equal("open b.mp3 0 0", desk.Backend.Did[^1]);
+        Assert.Equal(0, later.Item(songs[0].Id)!.Position);
+        // Closed by himself, it does not come back.
+        second.Stop();
+        Assert.Null(desk.Player(desk.Store()).Now);
+    });
+
+    [Fact] public void HisPlaceIsKeptWhenYouTubeRefuses() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        const string link = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+        Directory.CreateDirectory(Path.Combine(desk.Folder, "state"));
+        File.WriteAllText(Path.Combine(desk.Folder, "state", "places.json"), """{"aqz-KE-bpKQ":200}""");
+        // A program that always fails stands in for a YouTube that refuses.
+        var player = desk.Player(desk.Store(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "where.exe") : "/usr/bin/false"));
+        await player.Watch(link, "Bunny");
+        Assert.NotNull(player.Failure);
+        player.KeepPlace();
+        var second = desk.Player(desk.Store());
+        Assert.Equal(("Bunny", 200.0), (second.Now?.Title, second.Time));
+        second.Stop();
+        Assert.Contains("200", File.ReadAllText(Path.Combine(desk.Folder, "state", "places.json")));
+    });
+
+    [Fact] public void ADeletedPlaylistLeavesItsSongs() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var song = (await desk.Files(store, "a.mp3"))[0];
+        store.RemovePlaylist(store.AddPlaylist("Night", [song.Id]).Id);
+        Assert.Empty(store.Playlists);
+        Assert.Single(store.Items);
+    });
+
     [Fact] public void SleepGrowsQuietAndStops() => Loop.Run(async () =>
     {
         using var desk = new Desk();

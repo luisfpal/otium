@@ -63,6 +63,7 @@ public struct RootView: View {
         #endif
         .overlay(alignment: .top) { Notice(text: store.notice) }
         .task { youTube.onSay = store.say }
+        .onChange(of: store.playlists.map(\.id)) { _, left in if case .playlist(let id) = place, !left.contains(id) { place = .library } }
         .task(id: [player.isOpen.description, player.now?.link?.absoluteString, youTube.isSignedIn.description]) { if player.isOpen { youTube.look(at: player.now?.link) } }
         .sheet(item: Bindable(youTube).marking) { _ in MarkView(youTube: youTube) }
         .animation(Look.spring, value: player.isOpen)
@@ -129,6 +130,7 @@ public struct RootView: View {
                 Tab(list.name, systemImage: "music.note.list", value: Place.playlist(list.id)) {
                     screen { LibraryView(store: store, player: player, playlist: list.id) }
                 }
+                .contextMenu { Button("Delete Playlist", systemImage: "trash", role: .destructive) { store.remove(playlist: list.id) } }
             }
         }
     }
@@ -236,7 +238,7 @@ struct NowBar: View {
     var body: some View {
         if let now = player.now {
             HStack(spacing: Look.gap) {
-                Button { player.isOpen = true } label: {
+                Button { player.show() } label: {
                     HStack(spacing: Look.gap) {
                         Cover(now, player.store.covers).frame(width: 52, height: 32).clipShape(.rect(cornerRadius: 6, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {

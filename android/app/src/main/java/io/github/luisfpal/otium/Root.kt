@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 
 /** The whole app: two places, a bar that follows him, and the player over everything. */
 @Composable
-fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Unit, onSave: () -> Unit) {
+fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Unit, onPaste: () -> Unit, onSave: () -> Unit) {
     val store = app.store
     val player = app.player
     if (floating && player.now != null) return PlayerScreen(player, true, float, app.youTube)
@@ -84,7 +84,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onPaste: () -> Uni
                     LaunchedEffect(beingRead) { app.youTube.beingRead = beingRead }
                     YouTubeScreen(app.youTube, store.ready.size, { scope.launch { menu.open() } }, { store.add(it, app.youTube.pageName); app.isAdding = true }) { app.isAdding = true }
                 }
-                else Library(store, player, list, { list = it }, app.update) { app.isAdding = true }
+                else Library(store, player, list, { list = it }, app.update, onLinks)
             }
             if (player.now != null) NowBar(player)
             Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
@@ -114,7 +114,7 @@ private fun Place(icon: Int, name: String, on: Boolean, modifier: Modifier, go: 
 @Composable
 private fun NowBar(player: Player) {
     val now = player.now ?: return
-    Box(Modifier.padding(horizontal = 8.dp).clip(Look.bigShape).background(colors.surfaceContainer).clickable(onClickLabel = "Open the player") { player.isOpen = true }) {
+    Box(Modifier.padding(horizontal = 8.dp).clip(Look.bigShape).background(colors.surfaceContainer).clickable(onClickLabel = "Open the player", onClick = player::show)) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 8.dp, end = 4.dp), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
             Cover(now.thumbnail, now.uri, now.kind, Modifier.size(78.dp, 44.dp).clip(Look.thumbnailShape))
             Column(Modifier.weight(1f)) {

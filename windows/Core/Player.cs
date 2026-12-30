@@ -3,6 +3,9 @@ namespace Otium;
 /// <summary>What is playing, whether from the list or straight from YouTube.</summary>
 public sealed record Now(string? Id, string? Link, string? File, string Title, string? Channel, Kind Kind);
 
+/// <summary>What was on when the app closed, so it is there again when he comes back.</summary>
+public sealed record Last(Now? Now, Queue Queue, double Time, double Length);
+
 public enum ChoiceKind { Sound, Words }
 
 /// <summary>A language of the sound, or a set of subtitles, that the video carries.</summary>
@@ -43,13 +46,15 @@ public sealed record Sleep(DateTime? At);
 /// <summary>Lives as long as the app; touched only on the thread of the interface.</summary>
 public sealed class Player
 {
-    /// <summary>Longer than this is not finished in one sitting, so its place is kept.</summary>
+    /// <summary>Longer than this is no song: it goes on where he left it even when it only comes next.</summary>
     private const double Long = 600;
+    private const double Edge = 5;
     public const double Slowest = 0.25, Fastest = 3, FarthestSleep = 120;
 
     private readonly IBackend backend;
     private readonly Kept<Dictionary<string, double>> placesFile;
     private readonly Dictionary<string, double> places;
+    private readonly Kept<Last> lastFile;
     private readonly Func<DateTime> clock;
     private CancellationTokenSource asking = new();
     private DateTime kept;
@@ -67,6 +72,15 @@ public sealed class Player
         backend.Reported += Heard;
         store.Changed += FollowTheList;
         backend.SetVolume(Volume);
+        lastFile = new(Path.Combine(Path.GetDirectoryName(placesPath)!, "last.json"), () => new(null, new(), 0, 0));
+        BringBack(lastFile.Load());
+    }
+
+    private void BringBack(Last last)
+    {
+        if (last.Now is not { } now || (now.Id is { } id && Store.Item(id)?.File is null)) return;
+        (Now, Time, Length) = (now, last.Time, last.Length);
+        Queue = last.Queue.Keep(one => Store.Item(one) is not null);
     }
 
     /// <summary>Anything but the time.</summary>
@@ -114,14 +128,15 @@ public sealed class Player
         Play(shuffled ? playable[Random.Shared.Next(playable.Count)] : playable[0], playable);
     }
 
-    public void PlayQueued(string id)
+    public void PlayQueued(string id, bool fromStart = false)
     {
         if (Store.Item(id) is not { } item) return;
         Queue = Queue with { Now = id };
-        Start(item);
+        Start(item, fromStart);
     }
 
-    private void Start(Item item)
+    /// <summary>What he picks goes on where he left it. A song that only comes next in the row starts at its start.</summary>
+    private void Start(Item item, bool fromStart = false)
     {
         if (item.File is null || !File.Exists(item.File)) { Store.Say($"“{item.Title ?? "That file"}” is no longer where it was."); return; }
         var ask = Begin(new(item.Id, item.Link, item.File, item.Title ?? Path.GetFileName(item.File), item.Channel, item.Kind));
@@ -130,7 +145,7 @@ public sealed class Player
         if (item.Kind == Kind.Video) isOpen = true;
         _ = LearnAds(Store.FindAds(item), ask);
         _ = LearnWords(item, ask);
-        Open(item.File, item.Seconds is null or > (int)Long ? item.Position / 1000.0 : 0);
+        Open(item.File, fromStart && Length is > 0 and <= Long ? 0 : item.Position / 1000.0);
     }
 
     private async Task LearnAds(Task<List<Ad>> search, CancellationToken ask)
@@ -156,10 +171,12 @@ public sealed class Player
             IsOpen = true;
             return;
         }
-        if (link == Now?.Link && Now.Id is null && Failure is null) { IsOpen = true; return; }
+        if (link == Now?.Link && Now.Id is null && Failure is null && IsLoaded) { IsOpen = true; return; }
         Queue = Queue.Clear();
         var ask = Begin(new(null, link, null, title ?? "", null, Kind.Video));
         isOpen = IsWaiting = true;
+        // His place from the start, so it is not lost when YouTube refuses or there is no connection.
+        Time = places.GetValueOrDefault(Links.VideoId(link) ?? "");
         Changed?.Invoke();
         _ = LearnStreamAds(link, ask);
         try
@@ -168,7 +185,7 @@ public sealed class Player
             if (ask.IsCancellationRequested) return;
             Now = Now! with { Title = Now.Title.Length == 0 ? stream.Title : Now.Title, Channel = stream.Channel };
             (IsLive, Length, Qualities, captions) = (stream.IsLive, stream.Seconds ?? 0, stream.Qualities, stream.Captions);
-            Open(stream.Address, stream.IsLive ? 0 : places.GetValueOrDefault(Links.VideoId(link) ?? ""));
+            Open(stream.Address, stream.IsLive ? 0 : Time);
             if (Store.Settings.ShowsCaptions) await Show(captions.FirstOrDefault(one => one.Language == Store.Settings.CaptionLanguage) ?? captions.FirstOrDefault(), ask);
             LearnChoices();
         }
@@ -192,6 +209,16 @@ public sealed class Player
         return asking.Token;
     }
 
+    /// <summary>Not so for what was on when the app closed, until he plays it.</summary>
+    private bool IsLoaded => address is not null || IsWaiting || Failure is not null;
+
+    /// <summary>Shows the player. What was left from last time goes on at once.</summary>
+    public void Show()
+    {
+        IsOpen = true;
+        if (!IsLoaded) Play();
+    }
+
     private void Open(string where, double at)
     {
         (address, Time, IsWaiting) = (where, at, true);
@@ -206,7 +233,7 @@ public sealed class Player
 
     private void Heard(Report report)
     {
-        if (Now is null) return;
+        if (Now is null || !IsLoaded) return;
         switch (report)
         {
             case Report.Time { Seconds: var seconds }:
@@ -247,7 +274,7 @@ public sealed class Player
         if (clock() - stopped < TimeSpan.FromSeconds(1)) { Rest(); return; }
         if (Sleep is { At: null }) { Sleep = null; Rest(); return; }
         if (Queue.Repeat == Repeat.One || (Queue.Items.Count <= 1 && Queue.Repeat == Repeat.All)) { backend.Seek(0); backend.Play(); return; }
-        if (Queue.Next(auto: true) is { } next) PlayQueued(next); else Rest();
+        if (Queue.Next(auto: true) is { } next) PlayQueued(next, fromStart: true); else Rest();
     }
 
     /// <summary>At the end: quiet, at the start, ready to play again.</summary>
@@ -264,6 +291,12 @@ public sealed class Player
 
     public void Play()
     {
+        if (!IsLoaded && Now is { } was)
+        {
+            KeepPlace();
+            if (was.Id is { } id) { if (Store.Item(id) is { } item) Start(item); else Stop(); return; }
+            if (was.Link is { } left) { _ = Watch(left, was.Title); return; }
+        }
         if (Failure is not null && Now is { Id: null, Link: { } link, Title: var title }) { _ = Watch(link, title); return; }
         if (Now is null) return;
         if (Length > Long && Time > 3) Seek(Time - 2);
@@ -282,7 +315,7 @@ public sealed class Player
     {
         if (Now is null) return;
         Time = Math.Clamp(seconds, 0, Length > 0 ? Length : double.MaxValue);
-        backend.Seek(Time);
+        if (IsLoaded) backend.Seek(Time);
         TimeChanged?.Invoke();
     }
 
@@ -292,12 +325,19 @@ public sealed class Player
     /// <summary>With one song on repeat, Next would only start it again.</summary>
     public bool HasNext => Queue.Next(auto: false) is { } next && next != Queue.Now;
 
-    public void Next() { if (Queue.Next(auto: false) is { } next) PlayQueued(next); }
+    public void Next() { if (Queue.Next(auto: false) is { } next) SkipTo(next); }
+
+    /// <summary>A song he skips is done with; it does not wait in its middle.</summary>
+    private void SkipTo(string id)
+    {
+        if (Length <= Long) Time = 0;
+        PlayQueued(id, fromStart: true);
+    }
 
     /// <summary>As on every player: back to the start first, then to the one before.</summary>
     public void Previous()
     {
-        if (Time <= 3 && Queue.Previous() is { } before) PlayQueued(before); else Seek(0);
+        if (Time <= 3 && Queue.Previous() is { } before) SkipTo(before); else Seek(0);
     }
 
     public void SetSpeed(double speed)
@@ -353,6 +393,7 @@ public sealed class Player
         asking.Cancel();
         backend.Close();
         (Now, isOpen, IsPlaying, IsWaiting, Sleep, Queue) = (null, false, false, false, null, Queue.Clear());
+        lastFile.Save(new(null, new(), 0, 0));
         Changed?.Invoke();
     }
 
@@ -434,12 +475,14 @@ public sealed class Player
 
     // Places
 
-    /// <summary>Remembers where he is, for things too long for one sitting.</summary>
+    /// <summary>Remembers what is on and where he is in it. The first and the last seconds count as the start.</summary>
     public void KeepPlace()
     {
         kept = clock();
-        if (Now is null || IsLive) return;
-        var place = Length > Long && Time > 10 && Time < Length - 10 ? Time : 0;
+        if (Now is null) return;
+        var place = !IsLive && (Length <= 0 || Time > Edge && Time < Length - Edge) ? Time : 0;
+        if (Now.Id is not null || Now.Link is not null) lastFile.Save(new(Now, Queue, place, Length));
+        if (IsLive) return;
         if (Now.Id is { } id) Store.Keep((long)(place * 1000), id);
         else if (Now.Link is { } link && Links.VideoId(link) is { } video && (place > 0 ? places.GetValueOrDefault(video) != place : places.ContainsKey(video)))
         {

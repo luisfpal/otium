@@ -110,7 +110,7 @@ public sealed class Store
     public async Task Add(string text, string? title = null)
     {
         var links = Links.Find(text);
-        if (links.Count == 0) { Say("No YouTube link there. Copy one, then paste."); return; }
+        if (links.Count == 0) { Say("That is not a YouTube video or playlist."); return; }
         Insert([.. links.Where(link => !Links.IsList(link)).Select(link => New(link))]);
         await Task.WhenAll(links.Where(Links.IsList).Select(list => Read(list, title)));
     }
@@ -402,7 +402,12 @@ public sealed class Store
         if (name.Trim() is { Length: > 0 } clean) ChangeList(id, list => list with { Name = Names.Free(clean, wanted => Playlists.Any(old => old.Name == wanted && old.Id != id)) });
     }
 
-    public void RemovePlaylist(string id) => PutLists([.. Playlists.Where(list => list.Id != id)]);
+    public void RemovePlaylist(string id)
+    {
+        if (Playlists.FirstOrDefault(list => list.Id == id) is not { } gone) return;
+        PutLists([.. Playlists.Where(list => list.Id != id)]);
+        Say($"“{gone.Name}” is deleted. What was in it stays in your library.");
+    }
 
     private void ChangeList(string id, Func<Playlist, Playlist> edit) => PutLists([.. Playlists.Select(list => list.Id == id ? edit(list) : list)]);
 

@@ -36,7 +36,7 @@ class OtiumApp : Application() {
             store = Store(this, it)
             store.readSignedIn = { list -> youTube.read(list) }
             player = Player(this, store, it)
-            update = AppUpdate(this, it) { player.now != null || store.unfinished > 0 }.also(AppUpdate::start)
+            update = AppUpdate(this, it) { player.isOn || store.unfinished > 0 }.also(AppUpdate::start)
         }
     }
 }

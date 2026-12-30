@@ -93,6 +93,17 @@ public partial class SaveWindow : Window
         catch (COMException) { Say("Windows is busy with the clipboard. Paste again."); }
     }
 
+    /// <summary>A link he has just copied is already there when the window opens.</summary>
+    public void TakeCopied()
+    {
+        try
+        {
+            var fresh = Links.Find(Clipboard.GetText()).Where(link => store.Items.All(item => item.Link != link)).ToList();
+            if (fresh.Count > 0) _ = store.Add(string.Join(' ', fresh));
+        }
+        catch (COMException) { } // Busy: the Paste button is still there.
+    }
+
     private void Ask(Item item, UIElement at) => Look.Open(Look.Menu(
         [
             Look.Heading("Video"), .. Formats(Kind.Video, item.FormatId, format => store.Choose(format, item.Id)),

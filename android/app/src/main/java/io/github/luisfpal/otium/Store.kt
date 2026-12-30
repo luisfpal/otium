@@ -68,6 +68,8 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     /** Everything he has or that is on its way. */
     val library get() = items.filter { it.state != State.Ready }
     val ready get() = items.filter { it.state == State.Ready }
+    /** Something waits for him in the save sheet. */
+    val isChoosing get() = ready.isNotEmpty() || readings.isNotEmpty()
     val unfinished get() = items.count { it.isUnfinished }
 
     init {
@@ -104,7 +106,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     fun add(text: String, title: String? = null) {
         val links = Links.find(text)
-        if (links.isEmpty()) return say("No YouTube link there. Copy one, then paste.")
+        if (links.isEmpty()) return say("That is not a YouTube video or playlist.")
         val (lists, videos) = links.partition(Links::isList)
         insert(videos.map { Item(it, format.id) })
         lists.forEach { read(it, title) }
@@ -161,6 +163,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     private fun insert(new: List<Item>) {
         val open = items.filter { it.state == State.Ready || it.isUnfinished }.map { it.link to it.formatId }.toSet()
         val fresh = new.filter { it.link to it.formatId !in open }
+        if (fresh.isEmpty() && new.any { one -> items.any { it.link == one.link && it.isUnfinished } }) say("Already on its way.")
         put(fresh + items)
         fresh.filter { it.title == null }.forEach { item ->
             scope.launch {
@@ -378,7 +381,10 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         changeList(id) { list -> list.copy(name = Names.free(clean) { wanted -> playlists.any { it.name == wanted && it.id != id } }) }
     }
 
-    fun removePlaylist(id: String) = put(lists = playlists.filter { it.id != id })
+    fun removePlaylist(id: String) = playlists.firstOrNull { it.id == id }?.let { gone ->
+        put(lists = playlists - gone)
+        say("“${gone.name}” is deleted. What was in it stays in your library.")
+    }
 
     private fun changeList(id: String, edit: (Playlist) -> Playlist) = put(lists = playlists.map { if (it.id == id) edit(it) else it })
 

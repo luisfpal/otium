@@ -1,6 +1,7 @@
 package io.github.luisfpal.otium
 
 import android.content.ContentValues
+import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
@@ -150,6 +151,42 @@ class PlayerTest {
         assertEquals(listOf(items[2].id, items[1].id), store.playlists[0].items)
     }
 
+    /** He closes Otium in the middle of a song, and opens it again. */
+    @Test fun whatPlayedIsThereAgainAtTheSameSecond() {
+        val items = songs(2, minute())
+        onMain { player.play(items[0], items) }
+        assertTrue(until(8) { player.isPlaying && player.length > 50_000 })
+        onMain { player.seek(30_000) }
+        assertTrue(until(5) { player.time > 30_300 })
+        onMain { player.pause(); player.letGo(); app.start() }
+        assertEquals(items[0].id, get { player.now?.id })
+        assertTrue(get { !player.isOn && player.time in 30_000..33_000 && player.hasNext })
+        onMain { player.show() }
+        assertTrue(until(8) { player.isPlaying && player.time in 30_300..36_000 })
+        // Skipped, it is done with, and the next one starts at its start.
+        onMain { player.next() }
+        assertTrue(until(8) { player.now?.id == items[1].id && player.isPlaying && player.time < 5_000 })
+        assertEquals(0L, get { store.item(items[0].id)!!.position })
+        // Closed by himself, it does not come back.
+        onMain { player.stop(); app.start() }
+        assertNull(get { player.now })
+    }
+
+    /** What the share button of a browser does. */
+    @Test fun aSharedLinkNeverAsksForALink() {
+        val link = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+        fun share(text: CharSequence, then: () -> Boolean) {
+            context.startActivity(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            assertTrue("$text: ${get { "${app.isAdding} ${store.notice} ${store.items}" }}", until(5, then))
+        }
+        share(android.text.SpannableString("https://m.youtube.com/watch?v=aaaaaaaaaaa&pp=ygUE")) { app.isAdding && store.ready.singleOrNull()?.link == link }
+        File(context.filesDir, "items.json").writeText(Shared.json.encodeToString(listOf(Item(link, "video-1080", state = Item.State.Saving))))
+        onMain { app.isAdding = false; app.start() }
+        share(link) { !app.isAdding && store.notice == "Already on its way." }
+        share("https://m.youtube.com/") { !app.isAdding && store.notice?.contains("not a YouTube video") == true }
+        onMain { store.remove(store.items.map { it.id }.toSet()) }
+    }
+
     @Test fun theLockScreenHasTheButtons() {
         val items = songs(2)
         onMain { player.play(items[0], items) }
@@ -175,11 +212,19 @@ class PlayerTest {
         assertTrue(until(10) { player.choices.any { it.kind == Choice.Kind.Words && it.isOn } && player.isPlaying })
     }
 
-    private fun songs(count: Int): List<Item> {
+    /** One minute of silence as a WAV file: 8000 samples a second, one byte each. */
+    private fun minute(): ByteArray {
+        val size = 480_000
+        return java.nio.ByteBuffer.allocate(44 + size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(8000).putInt(8000).putShort(1).putShort(8)
+            .put("data".toByteArray()).putInt(size).put(ByteArray(size) { -128 }).array()
+    }
+
+    private fun songs(count: Int, sound: ByteArray? = null): List<Item> {
         val shelf = Shelf(context)
         val list = (1..count).map { number ->
-            val file = File(context.cacheDir, "song.mp3").also { it.outputStream().use(media.open("a.mp3")::copyTo) }
-            Item(null, "", "Song $number", null, 6, Item.State.Saved(shelf.add(file, "Song $number", Format.Kind.Audio).toString(), 0), kind = Format.Kind.Audio)
+            val file = File(context.cacheDir, "song.mp3").also { file -> if (sound != null) file.writeBytes(sound) else file.outputStream().use(media.open("a.mp3")::copyTo) }
+            Item(null, "", "Song $number", null, if (sound == null) 6 else 60, Item.State.Saved(shelf.add(file, "Song $number", Format.Kind.Audio).toString(), 0), kind = Format.Kind.Audio)
         }
         File(context.filesDir, "items.json").writeText(Shared.json.encodeToString(list))
         onMain(app::start)

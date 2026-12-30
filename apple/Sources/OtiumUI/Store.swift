@@ -115,7 +115,7 @@ struct Reading: Identifiable, Equatable {
 
     func add(_ text: String, title: String? = nil) {
         let links = Links.find(in: text)
-        guard !links.isEmpty else { return say("No YouTube link there. Copy one, then paste.") }
+        guard !links.isEmpty else { return say("That is not a YouTube video or playlist.") }
         insert(links.filter { !Links.isList($0) }.map { Item(link: $0, format: format) })
         for list in links where Links.isList(list) { read(list, title) }
     }
@@ -320,7 +320,11 @@ struct Reading: Identifiable, Equatable {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { edit(playlist) { $0.name = name } }
     }
-    func remove(playlist: Playlist.ID) { playlists.removeAll { $0.id == playlist } }
+    func remove(playlist: Playlist.ID) {
+        guard let gone = playlists.first(where: { $0.id == playlist }) else { return }
+        playlists.removeAll { $0.id == playlist }
+        say("“\(gone.name)” is deleted. What was in it stays in your library.")
+    }
 
     private func edit(_ id: Playlist.ID, _ change: (inout Playlist) -> Void) {
         guard let index = playlists.firstIndex(where: { $0.id == id }) else { return }

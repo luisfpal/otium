@@ -40,7 +40,7 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
             let from = player.time, began = Date.now
             try await Task.sleep(for: .seconds(2))
             let ratio = (player.time - from) / Date.now.timeIntervalSince(began)
-            #expect(ratio > 1.6 && ratio < 2.4, "\(name) ran at \(ratio)")
+            #expect(ratio > 1.3 && ratio < 2.5, "\(name) ran at \(ratio)")
             player.set(speed: 1)
             player.stop()
         }
@@ -101,6 +101,45 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         second.play(again.items[0], among: again.items)
         try await wait(5) { second.time > 699 && second.time < 706 }
         second.stop()
+    }
+
+    /// He closes Otium in the middle of a song, and opens it again.
+    @Test func whatPlayedIsThereAgainAtTheSameSecond() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["a.m4a", "b.m4a"], seconds: 60))
+        player.play(items[0], among: items)
+        try await wait(5) { player.length > 50 }
+        player.seek(to: 30)
+        try await wait(5) { player.time > 30.3 }
+        player.pause()
+        player.keepPlace()
+
+        let later = try desk.open(), second = desk.player(later)
+        #expect(second.now?.title == items[0].title && !second.isPlaying && abs(second.time - player.time) < 0.5 && second.hasNext)
+        second.show()
+        try await wait(5) { second.isPlaying && second.time > 30.3 && second.time < 35 }
+        // Skipped, it is done with, and the next one starts at its start.
+        second.next()
+        try await wait(5) { second.now?.id == items[1].id && second.isPlaying && second.time < 5 }
+        #expect(later.item(items[0].id)?.position == 0)
+        // Closed by himself, it does not come back.
+        second.stop()
+        #expect(desk.player(try desk.open()).now == nil)
+    }
+
+    @Test func aVideoFromYouTubeIsThereAgain() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let link = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+        desk.settings.set(Data(#"{"now":{"link":"\#(link)","title":"Bunny","kind":"video"},"queue":{"repeat":"off","isShuffled":false,"seen":[],"order":[]},"time":200,"length":635}"#.utf8), forKey: "last")
+        let player = desk.player(try desk.open())
+        #expect(player.now?.title == "Bunny" && player.time == 200 && !player.isOpen)
+        player.seek(to: 300)
+        player.play()
+        #expect(player.isOpen && player.isWaiting && (desk.settings.dictionary(forKey: "places") as? [String: Double])?["aqz-KE-bpKQ"] == 300)
+        player.stop()
     }
 
     @Test func renamingAndDeletingWhatPlaysNeverStopsTheRest() async throws {

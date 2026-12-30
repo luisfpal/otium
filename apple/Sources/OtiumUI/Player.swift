@@ -4,7 +4,7 @@ import OtiumCore
 import SwiftUI
 
 /// What is playing, whether from the list or straight from YouTube.
-struct Now: Equatable {
+struct Now: Codable, Equatable {
     var id: Item.ID?
     var link: URL?
     var file: URL?
@@ -13,14 +13,23 @@ struct Now: Equatable {
     var kind: Format.Kind
 }
 
+/// What was on when the app closed, so it is there again when he comes back.
+private struct Last: Codable {
+    var now: Now
+    var queue: Queue
+    var time: Double
+    var length: Double
+}
+
 enum Sleep: Equatable {
     case at(Date)
     case endOfThis
 }
 
 @MainActor @Observable public final class Player {
-    /// Things longer than this are watched in parts: they reopen where he left them.
+    /// Longer than this is no song: it goes on where he left it even when it only comes next.
     private static let long = 600.0
+    private static let edge = 5.0
     static let speeds = 0.5...2.5
     static let farthestSleep = 180.0
 
@@ -61,7 +70,9 @@ enum Sleep: Equatable {
     @ObservationIgnored private var stopped = Date.distantPast
     @ObservationIgnored private var sleeping: Task<Void, Never>?
     @ObservationIgnored private var kept = Date.distantPast
-    @ObservationIgnored private var address: URL?
+    private var address: URL?
+    /// The address of the video is not here yet, or never came.
+    var isWithoutAddress: Bool { address == nil }
     @ObservationIgnored private var places: [String: Double]
 
     public init(store: Store, settings: UserDefaults = .standard) {
@@ -77,6 +88,17 @@ enum Sleep: Equatable {
         listen(to: system)
         obeyTheSystem()
         store.onRemoved = { [weak self] in self?.forgetRemoved() }
+        bringBack()
+    }
+
+    private func bringBack() {
+        guard let kept = settings.data(forKey: "last"), let last = try? JSONDecoder().decode(Last.self, from: kept) else { return }
+        if let id = last.now.id, store.item(id)?.file == nil { return }
+        now = last.now
+        queue = last.queue
+        queue.keep { store.item($0) != nil }
+        time = last.time
+        length = last.length
     }
 
     public private(set) var isLive = false
@@ -99,13 +121,14 @@ enum Sleep: Equatable {
         play(first, among: playable)
     }
 
-    func play(queued id: Item.ID) {
+    func play(queued id: Item.ID, fromStart: Bool = false) {
         guard let item = store.item(id) else { return }
         queue.move(to: id)
-        start(item)
+        start(item, fromStart: fromStart)
     }
 
-    private func start(_ item: Item) {
+    /// What he picks goes on where he left it. A song that only comes next in the row starts at its start.
+    private func start(_ item: Item, fromStart: Bool = false) {
         guard let file = item.file, FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
             store.say("“\(item.title ?? "That file")” is no longer where it was.")
             return
@@ -123,7 +146,7 @@ enum Sleep: Equatable {
             await showWanted(kept: words)
         }
         if item.kind == .video { isOpen = true }
-        open(file, at: Double(item.seconds ?? 0) > Self.long || item.seconds == nil ? item.position : 0)
+        open(file, at: fromStart && length > 0 && length <= Self.long ? 0 : item.position)
     }
 
     /// Watches a YouTube video without saving it. The saved file is used when there is one.
@@ -132,11 +155,13 @@ enum Sleep: Equatable {
             isOpen = true
             return play(saved, among: [saved])
         }
-        guard link != now?.link || failure != nil || now?.id != nil else { isOpen = true; return }
+        guard link != now?.link || failure != nil || now?.id != nil || !isLoaded else { isOpen = true; return }
         queue.clear()
         begin(Now(id: nil, link: link, file: nil, title: title ?? "", channel: nil, kind: .video))
         isOpen = true
         isWaiting = true
+        // His place from the start, so it is not lost when YouTube refuses or there is no connection.
+        time = Links.videoID(link).flatMap { places[$0] } ?? 0
         asking = Task {
             async let name = Titles.fetch(link)
             do {
@@ -153,7 +178,7 @@ enum Sleep: Equatable {
                 qualities = stream.qualities
                 captions = stream.captions
                 Task { await showWanted() }
-                open(stream.address, at: stream.isLive ? 0 : Links.videoID(link).flatMap { places[$0] } ?? 0)
+                open(stream.address, at: stream.isLive ? 0 : time)
             } catch {
                 guard !Task.isCancelled else { return }
                 if let name = await name { now?.title = name.title; now?.channel = name.author_name }
@@ -174,6 +199,7 @@ enum Sleep: Equatable {
         keepPlace()
         asking?.cancel()
         backend.close()
+        address = nil
         now = new
         time = 0
         length = 0
@@ -186,6 +212,15 @@ enum Sleep: Equatable {
         words = nil
         qualities = []
         height = nil
+    }
+
+    /// Not so for what was on when the app closed, until he plays it.
+    private var isLoaded: Bool { address != nil || isWaiting || failure != nil }
+
+    /// Shows the player. What was left from last time goes on at once.
+    func show() {
+        isOpen = true
+        if !isLoaded { play() }
     }
 
     private func open(_ url: URL, at seconds: Double) {
@@ -298,7 +333,7 @@ enum Sleep: Equatable {
 
     private func listen(to engine: any Backend) {
         engine.report = { [weak self, weak engine] report in
-            guard let self, engine === self.backend, self.now != nil else { return }
+            guard let self, engine === self.backend, self.now != nil, self.isLoaded else { return }
             self.heard(report)
         }
     }
@@ -365,7 +400,7 @@ enum Sleep: Equatable {
             return backend.play()
         }
         guard let next = queue.next(auto: true) else { return rest() }
-        play(queued: next)
+        play(queued: next, fromStart: true)
     }
 
     /// At the end: quiet, at the start, ready to play again.
@@ -381,6 +416,11 @@ enum Sleep: Equatable {
     func toggle() { isPlaying ? pause() : play() }
 
     func play() {
+        if !isLoaded, let was = now {
+            keepPlace()
+            if let id = was.id { return store.item(id).map { start($0) } ?? stop() }
+            if let link = was.link { return watch(link, title: was.title) }
+        }
         if failure != nil, let link = now?.link, now?.id == nil { failure = nil; let title = now?.title; now = nil; return watch(link, title: title) }
         if length > Self.long, time > 3 { seek(to: time - 2) }
         stopped = .distantPast
@@ -395,6 +435,7 @@ enum Sleep: Equatable {
 
     func seek(to seconds: Double) {
         time = min(max(0, seconds), length > 0 ? length : .infinity)
+        guard isLoaded else { return }
         backend.seek(to: time)
         tellTheSystem()
     }
@@ -405,12 +446,18 @@ enum Sleep: Equatable {
     var hasNext: Bool { queue.next(auto: false).map { $0 != queue.now } ?? false }
     var hasPrevious: Bool { queue.previous() != nil }
 
-    func next() { queue.next(auto: false).map(play(queued:)) }
+    func next() { queue.next(auto: false).map(skip(to:)) }
+
+    /// A song he skips is done with; it does not wait in its middle.
+    private func skip(to id: Item.ID) {
+        if length <= Self.long { time = 0 }
+        play(queued: id, fromStart: true)
+    }
 
     /// As on every player: back to the start first, then to the one before.
     func previous() {
         if time > 3 || !hasPrevious { return seek(to: 0) }
-        queue.previous().map(play(queued:))
+        queue.previous().map(skip(to:))
     }
 
     func set(speed new: Double) {
@@ -447,6 +494,7 @@ enum Sleep: Equatable {
         isPlaying = false
         queue.clear()
         set(sleep: nil)
+        settings.removeObject(forKey: "last")
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -489,11 +537,12 @@ enum Sleep: Equatable {
 
     // MARK: Places
 
-    /// Remembers where he is, for things too long for one sitting.
+    /// Remembers what is on and where he is in it. The first and the last seconds count as the start.
     public func keepPlace() {
         kept = .now
         guard let now else { return }
-        let place = length > Self.long && time > 10 && time < length - 10 ? time : 0
+        let place = !isLive && (length <= 0 || time > Self.edge && time < length - Self.edge) ? time : 0
+        if now.id != nil || now.link != nil, let last = try? JSONEncoder().encode(Last(now: now, queue: queue, time: place, length: length)) { settings.set(last, forKey: "last") }
         if let id = now.id {
             store.keep(place: place, of: id)
         } else if let id = now.link.flatMap(Links.videoID) {

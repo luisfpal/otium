@@ -114,7 +114,12 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Look.gap)) {
             if (list == null && search == null && store.playlists.isNotEmpty()) item(key = "playlists") {
                 LazyRow(contentPadding = PaddingValues(start = Look.edge, end = Look.edge, bottom = Look.gap), horizontalArrangement = Arrangement.spacedBy(Look.gap)) {
-                    items(store.playlists, key = { it.id }) { Tile(it, store) { openList(it.id) } }
+                    items(store.playlists, key = { it.id }) { one ->
+                        Tile(one, store, { openList(one.id) }) { close ->
+                            MenuRow("Rename playlist") { close(); renamingList = one }
+                            MenuRow("Delete playlist", colors.error) { close(); store.removePlaylist(one.id) }
+                        }
+                    }
                 }
             }
             if (shown.count { it.uri != null } > 1) item(key = "play") {
@@ -126,7 +131,7 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
             items(shown, key = { it.id }) { item ->
                 ItemRow(item, store, player, Modifier.animateItem(), act = {
                     when (item.state) {
-                        is State.Saved -> if (player.now?.id == item.id) player.isOpen = true else player.play(item, shown)
+                        is State.Saved -> if (player.now?.id == item.id) player.show() else player.play(item, shown)
                         is State.Failed -> store.download(item.id)
                         else -> Unit
                     }
@@ -170,11 +175,19 @@ private fun PlayAll(icon: Int, text: String, action: () -> Unit) = Capsule(color
     Text(text, style = Look.action, color = colors.onSurface)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Tile(list: Playlist, store: Store, open: () -> Unit) = Column(Modifier.width(144.dp).clip(Look.thumbnailShape).clickable(role = Role.Button, onClick = open), Arrangement.spacedBy(6.dp)) {
+private fun Tile(list: Playlist, store: Store, open: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) = Box {
+    var isAsked by remember { mutableStateOf(false) }
     val first = store.items(list).firstOrNull()
-    Cover(first?.thumbnail, first?.uri, first?.kind ?: Format.Kind.Audio, Modifier.size(144.dp, 81.dp).clip(Look.thumbnailShape))
-    Text(list.name, style = Look.title, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(
+        Modifier.width(144.dp).clip(Look.thumbnailShape).combinedClickable(role = Role.Button, onLongClickLabel = "Rename or delete", onLongClick = { isAsked = true }, onClick = open),
+        Arrangement.spacedBy(6.dp),
+    ) {
+        Cover(first?.thumbnail, first?.uri, first?.kind ?: Format.Kind.Audio, Modifier.size(144.dp, 81.dp).clip(Look.thumbnailShape))
+        Text(list.name, style = Look.title, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Menu(isAsked, { isAsked = false }) { menu { isAsked = false } }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -205,7 +218,10 @@ fun ItemRow(item: Item, store: Store, player: Player, modifier: Modifier, act: (
         Box {
             when (state) {
                 State.Waiting, State.Saving -> StopButton(store.progress[item.id], state == State.Waiting) { store.stop(item.id) }
-                is State.Failed -> RoundButton(R.drawable.ic_retry, "Try again", colors.primary) { store.download(item.id) }
+                is State.Failed -> Row {
+                    RoundButton(R.drawable.ic_retry, "Try again", colors.primary) { store.download(item.id) }
+                    if (menu != null) RoundButton(R.drawable.ic_more, "More", colors.onSurfaceVariant) { open = true }
+                }
                 else -> if (menu != null) RoundButton(R.drawable.ic_more, "More", colors.onSurfaceVariant) { open = true }
             }
             if (menu != null) Menu(open, { open = false }) { menu { open = false } }

@@ -130,6 +130,10 @@ struct LibraryView: View {
                             PlaylistTile(list: list, store: store)
                         }
                         .buttonStyle(Press())
+                        .contextMenu {
+                            Button("Rename Playlist", systemImage: "pencil") { newName = list.name; renamingList = list }
+                            Button("Delete Playlist", systemImage: "trash", role: .destructive) { store.remove(playlist: list.id) }
+                        }
                     }
                 }
                 .padding(.horizontal, Look.edge)
@@ -144,7 +148,7 @@ struct LibraryView: View {
 
     private func act(on item: Item) {
         switch item.state {
-        case .saved: player.now?.id == item.id ? player.isOpen = true : player.play(item, among: shown)
+        case .saved: player.now?.id == item.id ? player.show() : player.play(item, among: shown)
         case .failed: store.download(item.id)
         default: break
         }

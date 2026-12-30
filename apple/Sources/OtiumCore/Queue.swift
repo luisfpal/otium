@@ -3,7 +3,7 @@ import Foundation
 public enum Repeat: String, Codable, Sendable, CaseIterable { case off, all, one }
 
 /// What plays, and what plays next. Holds no player.
-public struct Queue: Equatable, Sendable {
+public struct Queue: Codable, Equatable, Sendable {
     public private(set) var now: Item.ID?
     public var `repeat`: Repeat = .off
     public private(set) var isShuffled = false

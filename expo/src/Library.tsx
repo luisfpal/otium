@@ -3,7 +3,7 @@ import { Alert, FlatList, ScrollView, Share, Text, TextInput, View } from 'react
 import * as Sharing from 'expo-sharing';
 import { formats, format } from './engine';
 import { Capsule, Cover, Icon, IconButton, Tap, ask, clock, space, type, useEdges, useLook } from './look';
-import { forget, play, setOpen, usePlayer } from './player';
+import { forget, play, show as showPlayer, usePlayer } from './player';
 import { type Item, type Playlist, addFiles, addPlaylist, again, choose, coverOf, fileOf, put, remove, removePlaylist, rename, renamePlaylist, takeOut, useStore } from './store';
 
 const shows = ['All', 'Songs', 'Videos'] as const, orders = ['Newest', 'Title', 'Channel'] as const;
@@ -32,15 +32,16 @@ export function Library({ list, openList, openAdd, isWide, below }: { list: Play
     list ? { name: 'Take out of this playlist', do: () => takeOut(one.id, list.id), isLoss: true } : { name: one.state === 'saved' ? 'Delete' : 'Stop', do: () => drop([one.id]), isLoss: true },
   ], one.title);
 
+  const changes = (one: Playlist) => [
+    { name: 'Rename playlist', do: () => Alert.prompt('Rename playlist', undefined, name => renamePlaylist(one.id, name), 'plain-text', one.name) },
+    { name: 'Delete playlist', do: () => { openList(null); removePlaylist(one.id); }, isLoss: true },
+  ];
   const more = () => ask([
     ...shows.filter(one => one !== show).map(one => ({ name: one === 'All' ? 'Show songs and videos' : `Show only ${one.toLowerCase()}`, do: () => setShow(one) })),
-    ...(list ? [
-      { name: 'Rename playlist', do: () => Alert.prompt('Rename playlist', undefined, name => renamePlaylist(list.id, name), 'plain-text', list.name) },
-      { name: 'Delete playlist', do: () => { openList(null); removePlaylist(list.id); }, isLoss: true },
-    ] : orders.filter(one => one !== order).map(one => ({ name: `Sort by ${one.toLowerCase()}`, do: () => setOrder(one) }))),
+    ...(list ? changes(list) : orders.filter(one => one !== order).map(one => ({ name: `Sort by ${one.toLowerCase()}`, do: () => setOrder(one) }))),
   ]);
 
-  const act = (one: Item) => { if (one.state === 'failed') again(one.id); else if (one.state === 'saved') { if (now?.id === one.id) setOpen(true); else play(one, shown); } };
+  const act = (one: Item) => { if (one.state === 'failed') again(one.id); else if (one.state === 'saved') { if (now?.id === one.id) showPlayer(); else play(one, shown); } };
 
   return (
     <View style={{ flex: 1 }}>
@@ -65,7 +66,7 @@ export function Library({ list, openList, openAdd, isWide, below }: { list: Play
             {!list && !isWide && store.playlists.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.edge, marginTop: 14 }} contentContainerStyle={{ paddingHorizontal: space.edge, gap: space.gap }}>
                 {store.playlists.map(one => (
-                  <Tap key={one.id} label={`Playlist ${one.name}`} onPress={() => openList(one.id)} style={{ width: 150 }}>
+                  <Tap key={one.id} label={`Playlist ${one.name}`} onPress={() => openList(one.id)} onLongPress={() => ask(changes(one), one.name)} style={{ width: 150 }}>
                     <Cover kind="audio" link={coverOf(store.items.find(some => some.id === one.items[0])?.link)} />
                     <Text numberOfLines={1} style={[type.title, { color: look.ink, marginTop: 6 }]}>{one.name}</Text>
                     <Text style={[type.detail, { color: look.muted }]}>{one.items.length === 1 ? '1 item' : `${one.items.length} items`}</Text>

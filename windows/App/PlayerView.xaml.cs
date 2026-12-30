@@ -379,7 +379,7 @@ public partial class PlayerView : UserControl
             rows.Show(items, player.Store, player, covers, item => _ => player.PlayQueued(item.Id), buttons: false);
         }
         shuffle.Click += (_, _) => { player.Shuffle(!player.Queue.IsShuffled); Fill(); };
-        rows.Chosen += player.PlayQueued;
+        rows.Chosen += id => player.PlayQueued(id);
         player.Changed += Fill;
         popup.Closed += (_, _) => { player.Changed -= Fill; isReading = false; Touch(); };
         Fill();

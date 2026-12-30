@@ -79,7 +79,7 @@ public partial class LibraryView : UserControl
         if (store.Item(id) is not { } item) return;
         if (item.State == State.Failed) store.Download(id);
         else if (item.State != State.Saved) return;
-        else if (player.Now?.Id == id) player.IsOpen = true;
+        else if (player.Now?.Id == id) player.Show();
         else player.Play(item, shown);
     }
 
@@ -152,10 +152,15 @@ public partial class LibraryView : UserControl
 
     private void AskList(object sender, RoutedEventArgs e)
     {
-        if (List is not { } list) return;
+        if (List is { } list) AskList(list, MoreButton);
+    }
+
+    /// <summary>What can be done with a playlist, here and on its name at the side.</summary>
+    public void AskList(Playlist list, UIElement at)
+    {
         var delete = Look.Do("Delete playlist", () => store.RemovePlaylist(list.Id));
         delete.SetResourceReference(ForegroundProperty, "Bad");
-        Look.Open(Look.Menu(Look.Do("Rename playlist", () => { if (NameWindow.Ask(Window.GetWindow(this)!, "Rename playlist", list.Name, "Rename") is { } name) store.RenamePlaylist(list.Id, name); }), delete), MoreButton);
+        Look.Open(Look.Menu(Look.Do("Rename playlist", () => { if (NameWindow.Ask(Window.GetWindow(this)!, "Rename playlist", list.Name, "Rename") is { } name) store.RenamePlaylist(list.Id, name); }), delete), at);
     }
 
     public void Search()

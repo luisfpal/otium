@@ -12,8 +12,8 @@ public sealed record Queue
     public string? Now { get; init; }
     public Repeat Repeat { get; init; }
     public bool IsShuffled { get; init; }
-    private ImmutableList<string> Seen { get; init; } = [];
-    public ImmutableList<string> Items { get; private init; } = [];
+    [JsonInclude] private ImmutableList<string> Seen { get; init; } = [];
+    [JsonInclude] public ImmutableList<string> Items { get; private init; } = [];
 
     public Queue Play(string id, IEnumerable<string> among) => (this with { Now = id, Seen = [.. among] }).Arranged();
 

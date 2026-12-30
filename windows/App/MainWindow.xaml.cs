@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         player.PageAsked += link => { TurnToYouTube(); _ = youTube.Watch(link); };
         player.TimeChanged += () => BarLine.ScaleX = player.Length > 0 ? Math.Min(1, player.Time / player.Length) : 0;
 
-        library.LinksAsked += OpenSaving;
+        library.LinksAsked += () => { OpenSaving(); saving!.TakeCopied(); };
         youTube.SaveAsked += OpenSaving;
         youTube.VideoChosen += (link, title) => _ = player.Watch(link, title);
         youTube.Kept += store.Turn;
@@ -192,6 +192,7 @@ public partial class MainWindow : Window
             var place = new RadioButton { Style = Look.Style("Place"), GroupName = "Places", Content = Look.Labelled("playlist", one.Name), IsChecked = one.Id == list };
             System.Windows.Automation.AutomationProperties.SetName(place, one.Name);
             place.Click += (_, _) => Go(one.Id);
+            place.MouseRightButtonUp += (_, _) => library.AskList(one, place);
             Lists.Children.Add(place);
         }
     }
@@ -239,7 +240,7 @@ public partial class MainWindow : Window
         if (coverOf == which && file is not null) BarCover.ImageSource = Row.Load(file, 160);
     }
 
-    private void OpenPlayer(object sender, RoutedEventArgs e) => player.IsOpen = true;
+    private void OpenPlayer(object sender, RoutedEventArgs e) => player.Show();
     private void Toggle(object sender, RoutedEventArgs e) => player.Toggle();
     private void Next(object sender, RoutedEventArgs e) => player.Next();
     private void CloseWhatPlays(object sender, RoutedEventArgs e) => player.Stop();

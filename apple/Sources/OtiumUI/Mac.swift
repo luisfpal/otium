@@ -27,7 +27,7 @@ public struct PlaybackCommands: Commands {
             Button("Previous") { player.previous() }.keyboardShortcut(.leftArrow)
             Divider()
             Button("Repeat") { player.turnRepeat() }.keyboardShortcut("r")
-            Button(player.isOpen ? "Hide the Player" : "Show the Player") { player.isOpen.toggle() }.keyboardShortcut("0").disabled(player.now == nil)
+            Button(player.isOpen ? "Hide the Player" : "Show the Player") { if player.isOpen { player.isOpen = false } else { player.show() } }.keyboardShortcut("0").disabled(player.now == nil)
         }
     }
 }

@@ -9,7 +9,7 @@ import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnima
 import { formats } from './engine';
 import { Cover, Glass, Icon, IconButton, Sheet, SheetTitle, Tap, ask, clock, film, space, type, useEdges, useLook } from './look';
 import { follow, lookAt, mark, rate, useAbout } from './marks';
-import { type Sleep, close, hasNext, next, play, player, previous, seek, setOpen, setSleep, setSpeed, skip, toggle, tryAgain, turnRepeat, upNext, usePlayer, video } from './player';
+import { type Sleep, close, hasNext, next, play, player, previous, seek, setOpen, setSleep, setSpeed, show, skip, toggle, tryAgain, turnRepeat, upNext, usePlayer, video } from './player';
 import { coverOf, saveNow, useStore } from './store';
 
 const isPad = Platform.OS === 'ios' && Platform.isPad;
@@ -189,7 +189,7 @@ export function MiniPlayer() {
   return (
     <Glass style={{ height: 60, borderRadius: 30, overflow: 'hidden' }}>
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6 }}>
-        <Tap label={`Open the player. ${now.title ?? ''}`} onPress={() => setOpen(true)} style={{ flex: 1, height: 60, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Tap label={`Open the player. ${now.title ?? ''}`} onPress={show} style={{ flex: 1, height: 60, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Cover link={coverOf(now.link)} kind={now.kind} style={{ width: 64, borderRadius: 10 }} />
           <View style={{ flex: 1 }}><Text numberOfLines={1} style={[type.title, { color: look.ink }]}>{now.title ?? 'YouTube'}</Text><Text numberOfLines={1} style={[type.detail, { color: look.muted }]}>{why ?? now.channel ?? clock(time)}</Text></View>
         </Tap>

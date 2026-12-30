@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 enum class Repeat { @SerialName("off") Off, @SerialName("all") All, @SerialName("one") One }
 
 /** What plays, and what plays next. Holds no player. */
+@Serializable
 data class Queue(
     val now: String? = null,
     val repeat: Repeat = Repeat.Off,

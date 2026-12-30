@@ -14,11 +14,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
 
 /** What is playing, whether from the list or straight from YouTube. */
+@Serializable
 data class Now(val id: String?, val link: String?, val uri: String?, val title: String, val channel: String?, val kind: Format.Kind) {
     val thumbnail get() = link?.let(Links::videoId)?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 }
+
+/** What was on when the app closed, so it is there again when he comes back. */
+@Serializable
+data class Last(val now: Now, val queue: Queue, val time: Long, val length: Long)
 
 sealed interface Sleep {
     data class At(val time: Long) : Sleep
@@ -100,13 +107,14 @@ class Player(private val context: Context, val store: Store, private val scope: 
         play(first, playable)
     }
 
-    fun playQueued(id: String) {
+    fun playQueued(id: String, fromStart: Boolean = false) {
         val item = store.item(id) ?: return
         queue = queue.move(id)
-        start(item)
+        start(item, fromStart)
     }
 
-    private fun start(item: Item) {
+    /** What he picks goes on where he left it. A song that only comes next in the row starts at its start. */
+    private fun start(item: Item, fromStart: Boolean = false) {
         val uri = item.uri ?: return
         if (!store.has(uri)) return store.say("“${item.title ?: "That file"}” is no longer where it was.")
         begin(Now(item.id, item.link, uri, item.title.orEmpty(), item.channel, item.kind))
@@ -123,7 +131,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
             showWanted()
         }
         if (item.kind == Format.Kind.Video) isOpen = true
-        open(Uri.parse(uri), if (length > LONG || length == 0L) item.position else 0)
+        open(Uri.parse(uri), if (fromStart && length in 1..LONG) 0 else item.position)
     }
 
     /** A file another app handed over for this moment. */
@@ -141,10 +149,12 @@ class Player(private val context: Context, val store: Store, private val scope: 
     fun watch(link: String, title: String?) {
         store.items.firstOrNull { it.link == link && it.kind == Format.Kind.Video && it.uri != null }?.let { isOpen = true; return play(it, listOf(it)) }
         isOpen = true
-        if (link == now?.link && failure == null && now?.id == null) return
+        if (link == now?.link && failure == null && now?.id == null && isLoaded) return
         queue = queue.clear()
         begin(Now(null, link, null, title.orEmpty(), null, Format.Kind.Video))
         isWaiting = true
+        // His place from the start, so it is not lost when YouTube refuses or there is no connection.
+        time = settings.getLong(place(link), 0)
         scope.launch { store.shared.ads.find(link)?.let { if (now?.link == link) ads = it } }
         scope.launch {
             val name = Titles.fetch(link) ?: return@launch
@@ -160,7 +170,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
                 qualities = stream.qualities
                 captions = stream.captions
                 scope.launch { showWanted() }
-                open(Uri.parse(stream.address), if (stream.isLive) 0 else settings.getLong(place(link), 0))
+                open(Uri.parse(stream.address), if (stream.isLive) 0 else time)
             } catch (wrong: DownloadFailure) {
                 refuse(wrong.message)
             }
@@ -199,7 +209,18 @@ class Player(private val context: Context, val store: Store, private val scope: 
         onChange()
     }
 
-    private var opened: Uri? = null
+    private var opened by mutableStateOf<Uri?>(null)
+    /** The address of the video is being asked for. */
+    val isAsking get() = opened == null && isWaiting
+
+    /** Not so for what was on when the app closed, until he plays it. */
+    private val isLoaded get() = opened != null || isWaiting || failure != null
+
+    /** Shows the player. What was left from last time goes on at once. */
+    fun show() {
+        isOpen = true
+        if (!isLoaded) play()
+    }
 
     private fun listen(engine: Backend) {
         engine.report = { if (engine === backend && now != null) heard(it) }
@@ -256,7 +277,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
             backend?.play()
             return
         }
-        queue.next(auto = true)?.let(::playQueued) ?: rest()
+        queue.next(auto = true)?.let { playQueued(it, fromStart = true) } ?: rest()
     }
 
     /** At the end: quiet, at the start, ready to play again. */
@@ -275,8 +296,12 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     fun play() {
         val was = now ?: return
+        if (!isLoaded && was.id != null) {
+            keepPlace()
+            return store.item(was.id)?.let { start(it) } ?: stop()
+        }
         if (opened == null || (failure != null && was.uri == null)) {
-            if (was.link != null && was.id == null) { now = null; watch(was.link, was.title) }
+            if (was.link != null && was.id == null) { keepPlace(); now = null; watch(was.link, was.title) }
             return
         }
         if (failure != null) return
@@ -301,12 +326,18 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     fun skip(by: Long) = seek(time + by)
 
-    fun next() { queue.next(auto = false)?.let(::playQueued) }
+    fun next() { queue.next(auto = false)?.let(::skipTo) }
+
+    /** A song he skips is done with; it does not wait in its middle. */
+    private fun skipTo(id: String) {
+        if (length in 1..LONG) time = 0
+        playQueued(id, fromStart = true)
+    }
 
     /** As on every player: back to the start first, then to the one before. */
     fun previous() {
         val before = queue.previous()
-        if (time > 3_000 || before == null) seek(0) else playQueued(before)
+        if (time > 3_000 || before == null) seek(0) else skipTo(before)
     }
 
     fun playAt(new: Float) {
@@ -399,7 +430,30 @@ class Player(private val context: Context, val store: Store, private val scope: 
         isWaiting = false
         queue = queue.clear()
         sleepAt(null)
+        settings.edit { remove("last") }
         onChange()
+    }
+
+    /** The app is swiped away while nothing plays: quiet, and ready to go on. */
+    fun letGo() {
+        if (now?.id == null && now?.link == null) return stop()
+        keepPlace()
+        asking?.cancel()
+        backend?.close()
+        opened = null
+        failure = null
+        isOpen = false
+        isPlaying = false
+        isWaiting = false
+    }
+
+    private fun bringBack() {
+        val last = settings.getString("last", null)?.let { try { Shared.json.decodeFromString<Last>(it) } catch (_: SerializationException) { null } } ?: return
+        if (last.now.id != null && store.item(last.now.id)?.uri == null) return
+        now = last.now
+        queue = last.queue.keep { store.item(it) != null }
+        time = last.time
+        length = last.length
     }
 
     private fun followStore() {
@@ -436,18 +490,23 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     private fun place(link: String) = "place " + Links.videoId(link)
 
-    /** Remembers where he is, for things too long for one sitting. */
+    /** Remembers what is on and where he is in it. The first and the last seconds count as the start. */
     fun keepPlace() {
         kept = System.currentTimeMillis()
         val now = now ?: return
-        val place = if (length > LONG && time > 10_000 && time < length - 10_000) time else 0
+        val place = if (!isLive && (length <= 0 || time > EDGE && time < length - EDGE)) time else 0
+        // A file that another app lent is gone with that app.
+        if (now.id != null || now.link != null) settings.edit { putString("last", Shared.json.encodeToString(Last(now, queue, place, length))) }
         if (now.id != null) store.keep(place, now.id)
         else if (now.link != null) settings.edit { if (place > 0) putLong(place(now.link), place) else remove(place(now.link)) }
     }
 
+    init { bringBack() }
+
     companion object {
-        /** Things longer than this are watched in parts: they reopen where he left them. */
+        /** Longer than this is no song: it goes on where he left it even when it only comes next. */
         private const val LONG = 600_000L
+        private const val EDGE = 5_000L
         private const val FADE = 10_000L
         val SPEEDS = 0.5f..2.5f
         const val FARTHEST_SLEEP = 180

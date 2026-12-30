@@ -160,7 +160,7 @@ struct PlayerView: View {
     private var picture: some View {
         ZStack {
             player.backend.view
-            if player.time == 0, player.isWaiting || player.failure != nil, let now = player.now {
+            if player.time == 0 || player.isWithoutAddress, player.isWaiting || player.failure != nil, let now = player.now {
                 Cover(now, player.store.covers).aspectRatio(16 / 9, contentMode: .fit).overlay { Color.black.opacity(0.4) }
             }
             if let said = player.said { Said(text: said, isLifted: showsControls) }

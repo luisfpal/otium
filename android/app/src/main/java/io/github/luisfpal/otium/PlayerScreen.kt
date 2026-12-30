@@ -127,7 +127,7 @@ fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit, youTube: 
             val frame = if (wide || floating) Modifier.fillMaxSize() else Modifier.align(BiasAlignment(0f, -0.32f)).fillMaxWidth().aspectRatio(16f / 9)
             if (isVideo) Picture(player, frame)
             // The still that YouTube shows, until the first picture arrives.
-            if (isVideo && player.isWaiting && player.time == 0L && now.thumbnail != null) AsyncImage(now.thumbnail, null, frame, contentScale = ContentScale.Crop, alpha = 0.5f)
+            if (isVideo && player.isWaiting && (player.time == 0L || player.isAsking) && now.thumbnail != null) AsyncImage(now.thumbnail, null, frame, contentScale = ContentScale.Crop, alpha = 0.5f)
             if (isVideo) player.said?.let { Said(it, frame, lifted = wide && shows && !floating) }
             if (floating) return@Box
             if (!isVideo) Cover(now.thumbnail, now.uri, now.kind, Modifier.align(BiasAlignment(0f, if (wide) -0.7f else -0.36f)).padding(horizontal = 24.dp).then(if (wide) Modifier.height((screen.screenHeightDp * 0.38f).dp) else Modifier.fillMaxWidth().widthIn(max = 560.dp)).aspectRatio(16f / 9).clip(Look.bigShape))

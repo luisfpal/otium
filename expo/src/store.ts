@@ -12,7 +12,11 @@ export type Item = {
 export type Playlist = { id: string; name: string; items: string[] };
 /** A playlist or channel being read for the save sheet. No result: still reading. */
 export type Reading = { link: string; title?: string; result?: { found: number } | { failed: string } | 'had' };
-type Kept = { items: Item[]; playlists: Playlist[]; format: string; channels: Channel[]; skipsSignIn?: boolean };
+/** What is on, so that it is there again when he comes back. */
+export type Last = { now: Entry & { id?: string; kind: Kind; isLive?: boolean }; order: string[]; time: number; length: number };
+/** How he left the player. `places` holds where he is in the videos he watches without saving. */
+export type Habits = { last?: Last; places: Record<string, number>; speed: number; repeat: 'off' | 'all' | 'one' };
+type Kept = { items: Item[]; playlists: Playlist[]; format: string; channels: Channel[]; skipsSignIn?: boolean; habits: Habits };
 export type Channel = { link: string; title: string; picture: string };
 type State = Kept & { progress: Record<string, number>; readings: Reading[]; notice: string | null; isIn: boolean };
 
@@ -21,7 +25,7 @@ const atOnce = 2;
 const newID = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 function open(): Kept {
-  const empty: Kept = { items: [], playlists: [], format: 'video-1080', channels: [] };
+  const empty: Kept = { items: [], playlists: [], format: 'video-1080', channels: [], habits: { places: {}, speed: 1, repeat: 'off' } };
   if (!shelf.exists) return empty;
   try {
     const kept: Kept = { ...empty, ...JSON.parse(shelf.textSync()) };
@@ -39,7 +43,7 @@ const listeners = new Set<() => void>(), stopped = new Set<string>();
 let gathered: { name: string; ids: string[] }[] = [], late: ReturnType<typeof setTimeout> | undefined, quiet: ReturnType<typeof setTimeout> | undefined;
 
 function set(change: Partial<State>) {
-  const isKept = 'items' in change || 'playlists' in change || 'format' in change || 'channels' in change || 'skipsSignIn' in change;
+  const isKept = 'items' in change || 'playlists' in change || 'format' in change || 'channels' in change || 'skipsSignIn' in change || 'habits' in change;
   state = { ...state, ...change };
   listeners.forEach(tell => tell());
   if (isKept) { clearTimeout(late); late = setTimeout(write, 300); }
@@ -47,9 +51,9 @@ function set(change: Partial<State>) {
 /** Written whole beside the old one and then moved over it, so a crash leaves one of the two. */
 export function write() {
   clearTimeout(late);
-  const { items, playlists, format, channels, skipsSignIn } = state, fresh = new File(Paths.document, 'library.new');
+  const { items, playlists, format, channels, skipsSignIn, habits } = state, fresh = new File(Paths.document, 'library.new');
   fresh.create({ overwrite: true });
-  fresh.write(JSON.stringify({ items, playlists, format, channels, skipsSignIn }));
+  fresh.write(JSON.stringify({ items, playlists, format, channels, skipsSignIn, habits }));
   fresh.move(shelf, { overwrite: true });
 }
 
@@ -61,6 +65,7 @@ export const fileOf = (one: Item) => new File(Paths.document, one.file!);
 export const coverOf = (link?: string) => { const id = link && videoID(link); return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : undefined; };
 /** Out: his channels go too. */
 export const setSignedIn = (isIn: boolean) => set(isIn ? { isIn } : { isIn, channels: [] });
+export const remember = (to: Partial<Habits>) => set({ habits: { ...state.habits, ...to } });
 export const skipSignIn = () => set({ skipsSignIn: true });
 export const keepChannels = (channels: Channel[]) => set({ channels });
 
@@ -76,9 +81,10 @@ const isUnfinished = (one: Item) => one.state === 'waiting' || one.state === 'ru
 
 export function add(text: string, title?: string) {
   const links = find(text);
-  if (!links.length) return say('No YouTube link there. Copy one, then paste.');
+  if (!links.length) return say('That is not a YouTube video or playlist.');
   const open = new Set(state.items.filter(one => one.state === 'ready' || isUnfinished(one)).map(one => one.link));
   const videos = links.filter(link => !isList(link) && !open.has(link)).map(link => fresh({ link }));
+  if (!videos.length && !links.some(isList) && state.items.some(one => isUnfinished(one) && links.includes(one.link!))) say('Already on its way.');
   set({ items: [...videos, ...state.items] });
   videos.forEach(name);
   links.filter(isList).forEach(link => void readList(link, title));
@@ -227,4 +233,8 @@ const changeList = (id: string, to: (list: Playlist) => Partial<Playlist>) => se
 export const put = (ids: string[], list: string) => changeList(list, one => ({ items: [...new Set([...one.items, ...ids])] }));
 export const takeOut = (id: string, list: string) => changeList(list, one => ({ items: one.items.filter(other => other !== id) }));
 export const renamePlaylist = (id: string, name: string) => { if (name.trim()) changeList(id, () => ({ name: name.trim() })); };
-export const removePlaylist = (id: string) => set({ playlists: state.playlists.filter(one => one.id !== id) });
+export function removePlaylist(id: string) {
+  const gone = state.playlists.find(one => one.id === id); if (!gone) return;
+  set({ playlists: state.playlists.filter(one => one !== gone) });
+  say(`“${gone.name}” is deleted. What was in it stays in your library.`);
+}

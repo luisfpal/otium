@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         // The strip under the three system buttons takes the colour of the app.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         if (savedInstanceState == null) receive(intent)
-        setContent { Look.Theme { Root(app, floating, ::float, ::paste, ::save) } }
+        setContent { Look.Theme { Root(app, floating, ::float, ::openLinks, ::paste, ::save) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -38,14 +38,24 @@ class MainActivity : ComponentActivity() {
 
     private fun receive(intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_SEND -> { app.store.add(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()); app.isAdding = true }
+            // Opened again from the list of recent apps, Android hands over the same old link.
+            Intent.ACTION_SEND -> if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+                app.store.add(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
+                app.isAdding = app.store.isChoosing
+            }
             Intent.ACTION_VIEW -> intent.data?.let(app.player::playLent)
         }
     }
 
-    private fun paste() {
-        val clip = getSystemService(ClipboardManager::class.java).primaryClip
-        app.store.add(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty())
+    private val copied get() = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+
+    private fun paste() = app.store.add(copied)
+
+    /** A link he has just copied is already there when the sheet opens. */
+    private fun openLinks() {
+        val new = Links.find(copied).filter { link -> app.store.items.none { it.link == link } }
+        if (new.isNotEmpty()) app.store.add(new.joinToString(" "))
+        app.isAdding = true
     }
 
     private fun save() {

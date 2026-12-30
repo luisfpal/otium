@@ -36,7 +36,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controller: MediaSession.ControllerInfo) = session
 
     /** Swiping the app away stops it unless it is playing. */
-    override fun onTaskRemoved(rootIntent: Intent?) { if (!player.isPlaying) player.stop() }
+    override fun onTaskRemoved(rootIntent: Intent?) { if (!player.isPlaying) { player.letGo(); stopSelf() } }
 
     override fun onDestroy() {
         player.onChange = {}
