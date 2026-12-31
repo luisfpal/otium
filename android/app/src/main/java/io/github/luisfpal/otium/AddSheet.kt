@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -77,7 +78,7 @@ fun AddSheet(store: Store, close: () -> Unit, onPaste: () -> Unit, onSave: () ->
                 Capsule(colors.surfaceContainer, onPaste, Modifier.size(Look.button).semantics { contentDescription = tr("Paste more links") }) {
                     Icon(painterResource(R.drawable.ic_paste), null, Modifier.size(20.dp), tint = colors.onSurface)
                 }
-                Capsule(colors.primary, { onSave(); close() }, Modifier.weight(1f)) {
+                Capsule(colors.primary, { if (!store.isReading) { onSave(); close() } }, Modifier.weight(1f).alpha(if (store.isReading) 0.4f else 1f)) {
                     Text(if (ready.size < 2) tr("Save") else tr("Save {}", ready.size), style = Look.action, color = colors.onPrimary)
                 }
             }

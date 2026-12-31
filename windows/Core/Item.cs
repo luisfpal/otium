@@ -27,6 +27,8 @@ public sealed record Item
     public bool IsRenamed { get; init; }
     /// <summary>The ads inside it, kept so they are skipped without a connection too.</summary>
     public List<Ad>? Ads { get; init; }
+    /// <summary>He chose this video himself. One that came with a whole playlist waits only while the save window is open.</summary>
+    public bool IsPicked { get; init; }
 
     [JsonIgnore] public bool IsUnfinished => State is State.Waiting or State.Saving;
     [JsonIgnore] public string? Thumbnail => Link is not null && Links.VideoId(Link) is { } id ? $"https://i.ytimg.com/vi/{id}/mqdefault.jpg" : null;

@@ -125,7 +125,7 @@ struct AddView: View {
             } label: {
                 Text(store.ready.count == 1 ? tr("Save") : tr("Save {}", store.ready.count)).monospacedDigit().fontWeight(.semibold).foregroundStyle(Look.onAccent)
             }
-            .buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+            .buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(store.readings.contains(where: \.isRunning))
         }
         .padding(Look.edge)
     }

@@ -9,6 +9,8 @@ import { speakIn, tr } from './tongue';
 export type Item = {
   id: string; link?: string; title?: string; channel?: string; seconds?: number; kind: Kind; format: string;
   state: 'ready' | 'waiting' | 'running' | 'saved' | 'failed'; why?: string; file?: string; position?: number; ads?: Ad[];
+  /** He chose this video himself. One that came with a whole playlist waits only while the save sheet is open. */
+  isPicked?: boolean;
 };
 export type Playlist = { id: string; name: string; items: string[] };
 /** A playlist or channel being read for the save sheet. No result: still reading. */
@@ -36,7 +38,7 @@ function open(): Kept {
   try {
     const kept: Kept = { ...empty, ...JSON.parse(shelf.textSync()) };
     // What was on its way when the app was closed starts again.
-    return { ...kept, items: kept.items.map(one => (one.state === 'running' ? { ...one, state: 'waiting' as const } : one)) };
+    return { ...kept, items: kept.items.filter(one => one.state !== 'ready' || one.isPicked).map(one => (one.state === 'running' ? { ...one, state: 'waiting' as const } : one)) };
   } catch {
     // Kept aside and not written over: it is his library.
     shelf.copy(new File(Paths.document, `library-unread-${Date.now()}.json`));
@@ -93,7 +95,7 @@ export function add(text: string, title?: string) {
   const links = find(text);
   if (!links.length) return say(tr('That is not a YouTube video or playlist.'));
   const open = new Set(state.items.filter(one => one.state === 'ready' || isUnfinished(one)).map(one => one.link));
-  const videos = links.filter(link => !isList(link) && !open.has(link)).map(link => fresh({ link }));
+  const videos = links.filter(link => !isList(link) && !open.has(link)).map(link => ({ ...fresh({ link }), isPicked: true }));
   if (!videos.length && !links.some(isList) && state.items.some(one => isUnfinished(one) && links.includes(one.link!))) say(tr('Already on its way.'));
   set({ items: [...videos, ...state.items] });
   videos.forEach(name);
@@ -120,10 +122,21 @@ export async function readList(link: string, title = state.readings.find(one => 
   if (state.readings.some(one => one.link === link && !one.result)) return;
   set({ readings: [...state.readings.filter(one => one.link !== link), { link, title }] });
   let result: Reading['result'];
-  try { const list = await readAll(link); result = take(list.entries, list.title ?? title); } catch (error) { result = { failed: explain(error) }; }
+  try {
+    const list = await readAll(link);
+    // He closed the sheet meanwhile, so nothing of it may stay chosen.
+    if (!state.readings.some(one => one.link === link)) return;
+    result = take(list.entries, list.title ?? title);
+  } catch (error) { result = { failed: explain(error) }; }
   set({ readings: state.readings.map(one => (one.link === link ? { ...one, result } : one)) });
 }
-export const forgetReadings = () => set({ readings: state.readings.filter(one => !one.result) });
+/** The sheet closed: only what he picked himself stays chosen. */
+export function endChoosing() {
+  gathered = [];
+  set({ readings: [] });
+  const left = state.items.filter(one => one.state === 'ready' && !one.isPicked).map(one => one.id);
+  if (left.length) remove(left);
+}
 
 /** Only what he does not have yet waits to be saved, so a playlist that grew can be taken again. */
 function take(found: Entry[], name?: string): Reading['result'] {
@@ -154,7 +167,7 @@ function keepGathered() {
 export function turn(link: string, title?: string) {
   const same = state.items.find(one => one.link === link && one.state === 'ready');
   if (same) return remove([same.id]);
-  set({ items: [fresh({ link, title }), ...state.items] });
+  set({ items: [{ ...fresh({ link, title }), isPicked: true }, ...state.items] });
 }
 
 export function choose(as: string, id?: string) {

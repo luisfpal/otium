@@ -64,7 +64,7 @@ struct Reading: Identifiable, Equatable {
         kind = settings.string(forKey: "kind").flatMap(Format.Kind.init) ?? .video
         formatIDs = [.video: settings.string(forKey: "video") ?? "video-1080", .audio: settings.string(forKey: "audio") ?? "audio-m4a"]
         playlists = try playlistsFile.load()
-        items = try itemsFile.load().map { item in
+        items = try itemsFile.load().filter { $0.state != .ready || $0.isPicked }.map { item in
             var item = item
             if item.state == .saving { item.state = .waiting }
             if case .saved(let file, let bytes) = item.state { item.state = .saved(file: shelf.locate(file), bytes: bytes) }
@@ -82,6 +82,8 @@ struct Reading: Identifiable, Equatable {
     /// What he has or is getting; links still being chosen are not in it.
     var library: [Item] { items.filter { $0.state != .ready } }
     var ready: [Item] { items.filter { $0.state == .ready } }
+    /// What he ticked himself: the only videos with a tick in YouTube's pages.
+    var picked: [Item] { ready.filter(\.isPicked) }
     func item(_ id: Item.ID) -> Item? { items.first { $0.id == id } }
     func items(in playlist: Playlist) -> [Item] { playlist.items.compactMap(item) }
 
@@ -144,19 +146,24 @@ struct Reading: Identifiable, Equatable {
         readings.removeAll { $0.link == list }
         readings.append(Reading(link: list, title: title))
         Task {
-            var result: Reading.Result?
-            do {
-                result = take(try await engine.entries(of: list), title)
-            } catch {
-                if let found = await readSignedIn(list) { result = take(found, title) } else { result = .failed((error as? DownloadFailure)?.message ?? error.localizedDescription) }
+            var found: VideoList?, why = ""
+            do { found = try await engine.entries(of: list) } catch {
+                why = (error as? DownloadFailure)?.message ?? error.localizedDescription
+                found = await readSignedIn(list)
             }
+            // He closed the sheet meanwhile, so nothing of it may stay chosen.
             guard let place = readings.firstIndex(where: { $0.link == list }) else { return }
-            readings[place].result = result
+            readings[place].result = found.map { take($0, title) } ?? .failed(why)
         }
     }
 
-    /// The sheet closed. What is still being read goes on.
-    func forgetReadings() { readings.removeAll { !$0.isRunning } }
+    /// The sheet closed: only what he picked himself stays chosen.
+    func endChoosing() {
+        readings = []
+        gathered = []
+        let left = Set(ready.filter { !$0.isPicked }.map(\.id))
+        if !left.isEmpty { remove(left) }
+    }
 
     /// Only what he does not have yet waits to be saved, so a playlist that grew can be taken again.
     private func take(_ list: VideoList, _ title: String?) -> Reading.Result {
@@ -194,7 +201,11 @@ struct Reading: Identifiable, Equatable {
     private func insert(_ new: [Item]) {
         func key(_ item: Item) -> [String] { [item.link?.absoluteString ?? "", item.formatID] }
         let open = Set(items.filter { $0.state == .ready || $0.isUnfinished }.map(key))
-        let fresh = new.filter { !open.contains(key($0)) }
+        let fresh = new.filter { !open.contains(key($0)) }.map { item in
+            var item = item
+            item.isPicked = true
+            return item
+        }
         items.insert(contentsOf: fresh, at: 0)
         for item in fresh where item.title == nil {
             Task {

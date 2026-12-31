@@ -81,13 +81,13 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
         Column(Modifier.fillMaxSize().then(if (player.isOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
             Box(Modifier.weight(1f)) {
                 if (onYouTube) {
-                    val kept = store.ready.mapNotNull { it.link?.let(Links::videoId) }
+                    val kept = store.picked.mapNotNull { it.link?.let(Links::videoId) }
                     LaunchedEffect(kept) { app.youTube.kept = kept }
                     val had = store.library.filter { it.state !is Item.State.Failed }.mapNotNull { it.link?.let(Links::videoId) }
                     LaunchedEffect(had) { app.youTube.had = had }
                     val beingRead = store.readings.filter { it.result == null }.mapNotNull { Uri.parse(it.link).getQueryParameter("list") }
                     LaunchedEffect(beingRead) { app.youTube.beingRead = beingRead }
-                    YouTubeScreen(app.youTube, store.ready.size, { scope.launch { menu.open() } }, { store.add(it, app.youTube.pageName); app.isAdding = true }) { app.isAdding = true }
+                    YouTubeScreen(app.youTube, store.picked.size, { scope.launch { menu.open() } }, { store.add(it, app.youTube.pageName); app.isAdding = true }) { app.isAdding = true }
                 }
                 else Library(store, player, list, { list = it }, app.update, { showsSettings = true }, onLinks)
             }
@@ -105,7 +105,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
     } } }
     MarkSheet(app.youTube)
     if (showsSettings) Settings(player, app.update, app.youTube::speak) { showsSettings = false }
-    if (app.isAdding) AddSheet(store, { app.isAdding = false; store.forgetReadings() }, onPaste, onSave)
+    if (app.isAdding) AddSheet(store, { app.isAdding = false; store.endChoosing() }, onPaste, onSave)
 }
 
 @Composable

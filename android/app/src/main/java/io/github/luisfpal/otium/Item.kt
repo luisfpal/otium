@@ -26,6 +26,8 @@ data class Item(
     val isRenamed: Boolean = false,
     /** The ads inside it, kept so they are skipped without a connection too. */
     val ads: List<Ad>? = null,
+    /** He chose this video himself. One that came with a whole playlist waits only while the save sheet is open. */
+    val isPicked: Boolean = false,
 ) {
     @Serializable
     sealed interface State {

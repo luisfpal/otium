@@ -75,7 +75,7 @@ public partial class YouTubeView : UserControl
         AccountChanged?.Invoke();
     }
 
-    private string? List => page?.Source is { } address && Links.Find(address.ToString()).FirstOrDefault() is { } link && Links.IsList(link) ? link : null;
+    private string? List => page?.Source is { } address && Links.Find(address.ToString()).FirstOrDefault() is { } link && link.Contains("/playlist?") ? link : null;
 
     /// <summary>Opens the first page the first time it is needed.</summary>
     public async Task Start()

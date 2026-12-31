@@ -190,7 +190,7 @@ public static class Day
         (() => { const real = window.fetch, held = new Set(), names = [['WL', 'Watch later'], ['PLx', 'Music'], ['PLfull', 'Full']]; window.fetch = async (url, o) => {
           const path = String(url).match(/v1\/([^?]+)/)?.[1]; if (!path || !o?.body) return real(url, o);
           const b = JSON.parse(o.body), ok = x => new Response(JSON.stringify(x));
-          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' } }, b: { subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', channelName: { simpleText: 'Blender' }, subscribed: held.has('sub') } } });
+          if (path === 'next') return ok({ a: { likeButtonRenderer: { target: { videoId: b.videoId }, likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' } }, b: { subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', channelName: { simpleText: 'Blender' }, subscribed: held.has('sub') } } });
           if (path.startsWith('like/')) { held.delete('LL'); held.delete('no'); if (path === 'like/like') held.add('LL'); if (path === 'like/dislike') held.add('no'); return ok({}); }
           if (path.startsWith('subscription/')) { path === 'subscription/subscribe' ? held.add('sub') : held.delete('sub'); return ok({}); }
           if (path === 'browse/edit_playlist') { if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); b.actions[0].addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }

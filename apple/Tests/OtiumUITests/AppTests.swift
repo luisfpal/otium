@@ -274,7 +274,7 @@ private extension Item {
         let answers = """
         (() => { const held = new Set(), names = [['WL', 'Watch later'], ['PLx', 'Music'], ['PLfull', 'Full']]; window.fetch = async (url, o) => {
           const path = url.match(/v1\\/([^?]+)/)[1], b = JSON.parse(o.body), ok = x => new Response(JSON.stringify(x));
-          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' }, subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', subscribed: held.has('sub') } } });
+          if (path === 'next') return ok({ a: { likeButtonRenderer: { target: { videoId: b.videoId }, likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' }, subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', subscribed: held.has('sub') } } });
           if (path.startsWith('like/')) { held.delete('LL'); held.delete('no'); if (path === 'like/like') held.add('LL'); if (path === 'like/dislike') held.add('no'); return ok({}); }
           if (path.startsWith('subscription/')) { path === 'subscription/subscribe' ? held.add('sub') : held.delete('sub'); return ok({}); }
           if (path === 'playlist/create') { names.push(['PLnew', b.title]); held.add('PLnew'); return ok({ playlistId: 'PLnew' }); }
@@ -500,8 +500,18 @@ private extension Item {
         await engine.answer(.success(VideoList(title: nil, entries: videos)))
         try await ends()
         #expect(store.readings.first?.result == .found(2) && store.ready.count == 2)
-        store.forgetReadings()
-        #expect(store.readings.isEmpty)
+        // Only what he ticks himself is chosen. A playlist he looks at and closes leaves nothing behind.
+        #expect(store.picked.isEmpty)
+        store.turn(URL(string: "https://www.youtube.com/watch?v=NxYEzbbpk-4")!, title: "His")
+        #expect(store.picked.map(\.title) == ["His"])
+        store.endChoosing()
+        #expect(store.readings.isEmpty && store.ready.map(\.title) == ["His"])
+        // Closed while it was still being read.
+        store.read(list)
+        store.endChoosing()
+        await engine.answer(.success(VideoList(title: nil, entries: videos)))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(store.ready.map(\.title) == ["His"])
     }
 
     @Test(.enabled(if: live)) func aPlaylistBecomesItsVideos() async throws {

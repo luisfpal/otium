@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
     /** A link he has just copied is already there when the sheet opens. */
     private fun openLinks() {
         val new = Links.find(copied).filter { link -> app.store.items.none { it.link == link } }
-        if (new.isNotEmpty()) app.store.add(new.joinToString(" "))
+        if (new.isNotEmpty()) app.store.add(new.joinToString(" "), isHis = false)
         app.isAdding = true
     }
 

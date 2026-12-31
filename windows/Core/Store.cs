@@ -59,7 +59,7 @@ public sealed class Store
         itemsFile = new(Path.Combine(folder, "items.json"), () => []);
         listsFile = new(Path.Combine(folder, "playlists.json"), () => []);
         settingsFile = new(Path.Combine(folder, "settings.json"), () => new());
-        Items = [.. itemsFile.Load().Select(item => item.State == State.Saving ? item with { State = State.Waiting } : item)];
+        Items = [.. itemsFile.Load().Where(item => item.State != State.Ready || item.IsPicked).Select(item => item.State == State.Saving ? item with { State = State.Waiting } : item)];
         Playlists = listsFile.Load();
         Settings = settingsFile.Load();
     }
@@ -88,6 +88,8 @@ public sealed class Store
     public IEnumerable<Item> Library => Items.Where(item => item.State != State.Ready);
     /// <summary>Chosen and not saved yet.</summary>
     public IEnumerable<Item> Ready => Items.Where(item => item.State == State.Ready);
+    /// <summary>What he ticked himself: the only videos with a tick in YouTube's pages.</summary>
+    public IEnumerable<Item> Picked => Ready.Where(item => item.IsPicked);
     public int Unfinished => Items.Count(item => item.IsUnfinished);
     public Format Format => Shared.Format(Settings.Kind == Kind.Video ? Settings.Video : Settings.Audio);
     public Item? Item(string? id) => Items.FirstOrDefault(item => item.Id == id);
@@ -125,11 +127,12 @@ public sealed class Store
 
     // Adding
 
-    public async Task Add(string text, string? title = null)
+    /// <param name="isHis">He asked for these videos. The app also offers a link he has just copied, which is not a choice of his.</param>
+    public async Task Add(string text, string? title = null, bool isHis = true)
     {
         var links = Links.Find(text);
         if (links.Count == 0) { Say(tr("That is not a YouTube video or playlist.")); return; }
-        Insert([.. links.Where(link => !Links.IsList(link)).Select(link => New(link))]);
+        Insert([.. links.Where(link => !Links.IsList(link)).Select(link => New(link) with { IsPicked = isHis })]);
         await Task.WhenAll(links.Where(Links.IsList).Select(list => Read(list, title)));
     }
 
@@ -142,10 +145,12 @@ public sealed class Store
         Readings = [.. Readings.Where(one => one.Link != list), new(list, title)];
         Changed?.Invoke();
         var ended = new Reading(list, title, Outcome.Failed, "This did not work.");
-        try { ended = Take(await Engine.Entries(list), ended); }
+        // Closing the window meanwhile takes the reading away, and then nothing of it may stay chosen.
+        Reading End(VideoList found) => Readings.Any(one => one.Link == list) ? Take(found, ended) : ended;
+        try { ended = End(await Engine.Entries(list)); }
         catch (DownloadFailure failure)
         {
-            ended = await ReadSignedIn(list) is { } found ? Take(found, ended) : ended with { Why = failure.Message };
+            ended = await ReadSignedIn(list) is { } found ? End(found) : ended with { Why = failure.Message };
         }
         finally
         {
@@ -154,8 +159,13 @@ public sealed class Store
         }
     }
 
-    /// <summary>The window closed. What is still being read goes on.</summary>
-    public void ForgetReadings() => Readings = [.. Readings.Where(one => one.IsRunning)];
+    /// <summary>The window closed: only what he picked himself stays chosen.</summary>
+    public void EndChoosing()
+    {
+        (Readings, gathered) = ([], []);
+        var left = Ready.Where(item => !item.IsPicked).Select(item => item.Id).ToList();
+        if (left.Count > 0) Remove(left); else Changed?.Invoke();
+    }
 
     /// <summary>Only what he does not have yet waits to be saved, so a playlist that grew can be taken again.</summary>
     private Reading Take(VideoList list, Reading reading)
@@ -190,7 +200,7 @@ public sealed class Store
     /// <summary>The button on a video in YouTube's page: in, or out again.</summary>
     public void Turn(string link, string? title)
     {
-        if (Ready.FirstOrDefault(item => item.Link == link) is { } waiting) Remove([waiting.Id]); else Insert([New(link, title)]);
+        if (Ready.FirstOrDefault(item => item.Link == link) is { } waiting) Remove([waiting.Id]); else Insert([New(link, title) with { IsPicked = true }]);
     }
 
     /// <summary>The same thing is not added twice, but one video can be saved both as picture and as sound.</summary>

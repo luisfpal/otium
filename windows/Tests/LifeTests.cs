@@ -126,8 +126,27 @@ public class LifeTests
         await store.Read(list);
         Assert.Equal(Outcome.Found, store.Readings.Single().Outcome);
         Assert.Equal("A", store.Ready.Single().Title);
-        store.ForgetReadings();
+
+        // Only what he ticks himself is chosen. A playlist he looks at and closes leaves nothing behind, not even after a restart.
+        Assert.Empty(store.Picked);
+        Assert.Empty(desk.Store().Ready);
+        store.Turn(Links.Find(Two)[0], "B");
+        store.EndChoosing();
         Assert.Empty(store.Readings);
+        Assert.Equal("B", store.Ready.Single().Title);
+        Assert.Equal("B", desk.Store().Picked.Single().Title);
+
+        // Closed while the playlist was still being read.
+        var late = new TaskCompletionSource<VideoList?>();
+        store.ReadSignedIn = _ => late.Task;
+        reading = store.Read(list);
+        store.EndChoosing();
+        late.SetResult(new("Data", [new(Links.Find(One)[0], "A", null, 60)]));
+        await reading;
+        Assert.Equal("B", store.Ready.Single().Title);
+        store.DownloadReady();
+        Assert.Empty(store.Playlists);
+        store.Remove([.. store.Items.Select(item => item.Id)]);
     });
 
     [Fact] public void ANewVersionComesOnlyWholeAndSigned() => Loop.Run(async () =>

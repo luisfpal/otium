@@ -284,8 +284,8 @@ import WebKit
         return name.isEmpty || name == "YouTube" ? nil : name
     }
 
-    /// The playlist or channel on the screen, which can be saved whole.
-    var list: URL? { address.flatMap { Links.find(in: $0.absoluteString).first }.flatMap { Links.isList($0) ? $0 : nil } }
+    /// The playlist on the screen, which can be saved whole.
+    var list: URL? { address.flatMap { Links.find(in: $0.absoluteString).first }.flatMap { $0.path == "/playlist" ? $0 : nil } }
 
     fileprivate func heard(_ body: Any) {
         guard let body = body as? [String: Any] else { return }
@@ -407,14 +407,14 @@ struct YouTubeView: View {
                         Button(tr("Save All")) { store.add(list.absoluteString, title: youTube.pageName); isAdding = true }.help(tr("Save everything on this page"))
                     }
                 }
-                if !store.ready.isEmpty {
+                if !store.picked.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        Button { isAdding = true } label: { Text(tr("Save {}", store.ready.count)).monospacedDigit().foregroundStyle(Look.onAccent) }
+                        Button { isAdding = true } label: { Text(tr("Save {}", store.picked.count)).monospacedDigit().foregroundStyle(Look.onAccent) }
                             .buttonStyle(.glassProminent).help(tr("Choose video or sound, then save"))
                     }
                 }
             }
-            .sheet(isPresented: $isAdding, onDismiss: store.forgetReadings) { AddView(store: store) }
+            .sheet(isPresented: $isAdding, onDismiss: store.endChoosing) { AddView(store: store) }
             .onAppear {
                 youTube.onVideo = { player.watch($0, title: $1, after: $2) }
                 youTube.onKeep = { store.turn($0, title: $1) }
@@ -422,7 +422,7 @@ struct YouTubeView: View {
                 youTube.start()
             }
             .onChange(of: store.readings.filter(\.isRunning).map(\.link), initial: true) { youTube.beingRead = $1 }
-            .onChange(of: store.ready.compactMap(\.link), initial: true) { youTube.kept = store.ready.compactMap(\.link).compactMap(Links.videoID) }
+            .onChange(of: store.picked.compactMap(\.link), initial: true) { youTube.kept = $1.compactMap(Links.videoID) }
             .onChange(of: store.library.filter { $0.file != nil || $0.isUnfinished }.compactMap(\.link), initial: true) { youTube.had = $1.compactMap(Links.videoID) }
     }
 }

@@ -4,12 +4,12 @@ import { format } from './engine';
 import { askFormat, formatName } from './Library';
 import { Capsule, Cover, Icon, IconButton, Sheet, SheetTitle, Tap, space, type, useEdges, useLook } from './look';
 import { Notice } from './Notice';
-import { add, coverOf, forgetReadings, readList, remove, saveReady, useStore } from './store';
+import { add, coverOf, endChoosing, readList, remove, saveReady, useStore } from './store';
 import { tr } from './tongue';
 
 /** Many links at once: paste, choose picture or sound, get them all. */
 export function AddSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const close = () => { forgetReadings(); onClose(); };
+  const close = () => { endChoosing(); onClose(); };
   return <Sheet isOpen={isOpen} onClose={close}><Inside close={close} /></Sheet>;
 }
 
@@ -18,6 +18,7 @@ function Inside({ close }: { close: () => void }) {
   const ready = store.items.filter(one => one.state === 'ready');
   // A playlist that was read well speaks through its videos.
   const readings = store.readings.filter(one => !(typeof one.result === 'object' && 'found' in one.result));
+  const isReading = readings.some(one => !one.result);
   // The system's own button: it needs no permission.
   const paste = (isSmall: boolean) => (
     <ClipboardPasteButton onPress={data => { if (data.type === 'text') add(data.text); }} acceptedContentTypes={['plain-text', 'url']} displayMode={isSmall ? 'iconOnly' : 'iconAndLabel'} cornerStyle="capsule"
@@ -68,7 +69,7 @@ function Inside({ close }: { close: () => void }) {
       {ready.length > 0 && (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space.edge, paddingBottom: Math.max(edges.bottom, space.edge) }}>
           <Capsule onPress={() => askFormat()} label={tr('Save all as')}>{`${format(store.format).kind === 'audio' ? tr('Sound') : tr('Video')} ${formatName(store.format)}`}</Capsule>
-          <Capsule isMain onPress={() => { saveReady(); close(); }}>{ready.length === 1 ? tr('Save') : tr('Save {}', ready.length)}</Capsule>
+          {!isReading && <Capsule isMain onPress={() => { saveReady(); close(); }}>{ready.length === 1 ? tr('Save') : tr('Save {}', ready.length)}</Capsule>}
         </View>
       )}
       <Notice top={56} />

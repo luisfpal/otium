@@ -63,7 +63,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
     private var address by mutableStateOf<String?>(null)
 
     /** The playlist or channel on the screen, which can be saved whole. */
-    val list get() = address?.let(Links::find)?.firstOrNull()?.takeIf(Links::isList)
+    val list get() = address?.let(Links::find)?.firstOrNull()?.takeIf { "/playlist?" in it }
 
     @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val about: About? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false, val menu: Boolean = false, val after: List<Tap>? = null, val say: String? = null)
 

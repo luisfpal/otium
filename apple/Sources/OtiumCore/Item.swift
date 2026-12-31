@@ -26,6 +26,8 @@ public struct Item: Codable, Identifiable, Equatable, Sendable {
     public var isRenamed = false
     /// The ads inside it, kept so they are skipped without a connection too.
     public var ads: [Ad]?
+    /// He chose this video himself. One that came with a whole playlist waits only while the save sheet is open.
+    public var isPicked = false
 
     public init(link: URL, title: String? = nil, channel: String? = nil, seconds: Int? = nil, format: Format) {
         id = UUID()
@@ -63,6 +65,7 @@ public struct Item: Codable, Identifiable, Equatable, Sendable {
         position = try box.decodeIfPresent(Double.self, forKey: .position) ?? 0
         isRenamed = try box.decodeIfPresent(Bool.self, forKey: .isRenamed) ?? false
         ads = try box.decodeIfPresent([Ad].self, forKey: .ads)
+        isPicked = try box.decodeIfPresent(Bool.self, forKey: .isPicked) ?? false
     }
 
     public var thumbnail: URL? { link.flatMap(Links.videoID).flatMap { URL(string: "https://i.ytimg.com/vi/\($0)/mqdefault.jpg") } }

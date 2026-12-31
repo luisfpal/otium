@@ -26,7 +26,7 @@ public partial class SaveWindow : Window
         rows.Asked += (id, at) => { if (store.Item(id) is { } item) Ask(item, at); };
         SourceInitialized += (_, _) => Look.Dress(this);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) Paste(); };
-        Closed += (_, _) => store.ForgetReadings();
+        Closed += (_, _) => store.EndChoosing();
         ShowReady();
     }
 
@@ -45,7 +45,7 @@ public partial class SaveWindow : Window
             ReadingRoom.Children.Clear();
             foreach (var one in readings) ReadingRoom.Children.Add(Line(one));
         }
-        (SaveButton.Content, SaveButton.IsEnabled) = (ready.Count > 1 ? tr("Save {}", ready.Count) : tr("Save"), ready.Count > 0);
+        (SaveButton.Content, SaveButton.IsEnabled) = (ready.Count > 1 ? tr("Save {}", ready.Count) : tr("Save"), ready.Count > 0 && !readings.Any(one => one.IsRunning));
         (VideoHalf.IsChecked, SoundHalf.IsChecked) = (store.Format.Kind == Kind.Video, store.Format.Kind == Kind.Audio);
         QualityButton.Content = Look.WithArrow(store.Format.Label);
         System.Windows.Automation.AutomationProperties.SetName(QualityButton, $"{tr("Quality")}, {store.Format.Label}");
@@ -91,7 +91,7 @@ public partial class SaveWindow : Window
         try
         {
             var fresh = Links.Find(Clipboard.GetText()).Where(link => store.Items.All(item => item.Link != link)).ToList();
-            if (fresh.Count > 0) _ = store.Add(string.Join(' ', fresh));
+            if (fresh.Count > 0) _ = store.Add(string.Join(' ', fresh), isHis: false);
         }
         catch (COMException) { } // Busy: the Paste button is still there.
     }

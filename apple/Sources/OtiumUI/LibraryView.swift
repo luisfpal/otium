@@ -52,7 +52,7 @@ struct LibraryView: View {
         content.onPaper()
             .navigationTitle(list?.name ?? tr("Library"))
             .toolbar { bar }
-            .sheet(isPresented: $isAdding, onDismiss: store.forgetReadings) { AddView(store: store) }
+            .sheet(isPresented: $isAdding, onDismiss: store.endChoosing) { AddView(store: store) }
             .fileImporter(isPresented: $isPicking, allowedContentTypes: [.movie, .audio, .folder, .data], allowsMultipleSelection: true) { result in
                 if case .success(let files) = result { place(store.add(files: files)) }
             }

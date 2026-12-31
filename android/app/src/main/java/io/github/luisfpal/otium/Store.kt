@@ -39,7 +39,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val jobs = mutableMapOf<String, Job>()
 
-    var items by mutableStateOf(file.load().map { if (it.state == State.Saving) it.copy(state = State.Waiting) else it })
+    var items by mutableStateOf(file.load().filter { it.state != State.Ready || it.isPicked }.map { if (it.state == State.Saving) it.copy(state = State.Waiting) else it })
         private set
     var playlists by mutableStateOf(listFile.load())
         private set
@@ -72,6 +72,10 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     /** Everything he has or that is on its way. */
     val library get() = items.filter { it.state != State.Ready }
     val ready get() = items.filter { it.state == State.Ready }
+    /** What he ticked himself: the only videos with a tick in YouTube's pages. */
+    val picked get() = ready.filter { it.isPicked }
+    /** A playlist is being read, so what it holds is not known yet. */
+    val isReading get() = readings.any { it.result == null }
     /** Something waits for him in the save sheet. */
     val isChoosing get() = ready.isNotEmpty() || readings.isNotEmpty()
     val unfinished get() = items.count { it.isUnfinished }
@@ -108,11 +112,12 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     // Adding
 
-    fun add(text: String, title: String? = null) {
+    /** [isHis]: he asked for these videos. The app also offers a link he has just copied, which is not a choice of his. */
+    fun add(text: String, title: String? = null, isHis: Boolean = true) {
         val links = Links.find(text)
         if (links.isEmpty()) return say(tr("That is not a YouTube video or playlist."))
         val (lists, videos) = links.partition(Links::isList)
-        insert(videos.map { Item(it, format.id) })
+        insert(videos.map { Item(it, format.id, isPicked = isHis) })
         lists.forEach { read(it, title) }
     }
 
@@ -121,17 +126,22 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         if (readings.any { it.link == list && it.result == null }) return
         readings = readings.filter { it.link != list } + Reading(list, name)
         scope.launch {
-            val result = try {
-                take(engine.entries(list), name)
-            } catch (failure: DownloadFailure) {
-                readSignedIn(list)?.let { take(it, name) } ?: Reading.Result.Failed(failure.message)
-            }
+            var why: String? = null
+            val found = try { engine.entries(list) } catch (failure: DownloadFailure) { why = failure.message; readSignedIn(list) }
+            // He closed the sheet meanwhile, so nothing of it may stay chosen.
+            if (readings.none { it.link == list }) return@launch
+            val result = found?.let { take(it, name) } ?: Reading.Result.Failed(why.orEmpty())
             readings = readings.map { if (it.link == list) it.copy(result = result) else it }
         }
     }
 
-    /** The sheet closed. What is still being read goes on. */
-    fun forgetReadings() { readings = readings.filter { it.result == null } }
+    /** The sheet closed: only what he picked himself stays chosen. */
+    fun endChoosing() {
+        readings = emptyList()
+        gathered = emptyList()
+        val left = ready.filter { !it.isPicked }.map { it.id }.toSet()
+        if (left.isNotEmpty()) remove(left)
+    }
 
     /** Only what he does not have yet waits to be saved, so a playlist that grew can be taken again. */
     private fun take(list: Engine.VideoList, title: String?): Reading.Result {
@@ -160,7 +170,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     /** The button on a video in YouTube's page: in, or out again. */
     fun turn(link: String, title: String?) {
         ready.firstOrNull { it.link == link }?.let { return remove(setOf(it.id)) }
-        insert(listOf(Item(link, format.id, title)))
+        insert(listOf(Item(link, format.id, title, isPicked = true)))
     }
 
     /** The same thing is not added twice, but one video can be saved both as picture and as sound. */

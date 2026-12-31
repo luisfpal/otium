@@ -189,6 +189,21 @@ class PlayerTest {
         assertNull(get { player.now })
     }
 
+    /** Only what he ticks himself is chosen: what a playlist left behind is gone, also from lists written by an older version. */
+    @Test fun nothingIsChosenButWhatHeTicked() {
+        fun one(id: String, isPicked: Boolean) = Item("https://www.youtube.com/watch?v=$id", "video-1080", id, isPicked = isPicked)
+        File(context.filesDir, "items.json").writeText(Shared.json.encodeToString(List(152) { one("list%07d".format(it), false) } + one("hishishishi", true)))
+        onMain { app.start() }
+        assertEquals(listOf("hishishishi"), get { store.ready.map { it.title } })
+        onMain { store.turn("https://www.youtube.com/watch?v=bbbbbbbbbbb", "b"); store.add("https://youtu.be/ccccccccccc", isHis = false) }
+        assertEquals(3, get { store.ready.size })
+        assertEquals(2, get { store.picked.size })
+        onMain { store.endChoosing() }
+        assertEquals(listOf("b", "hishishishi"), get { store.ready.map { it.title } })
+        onMain { store.turn("https://www.youtube.com/watch?v=bbbbbbbbbbb", "b"); store.turn("https://www.youtube.com/watch?v=hishishishi", null) }
+        assertTrue(get { store.items.isEmpty() })
+    }
+
     /** What the share button of a browser does. */
     @Test fun aSharedLinkNeverAsksForALink() {
         val link = "https://www.youtube.com/watch?v=aaaaaaaaaaa"

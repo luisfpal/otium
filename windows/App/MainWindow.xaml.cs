@@ -212,7 +212,7 @@ public partial class MainWindow : Window
         library.Show();
         saving?.ShowReady();
         screen.ShowSaving();
-        youTube.ShowWaiting(store.Ready.Count(), store.Ready.Select(item => item.Link!), store.Readings.Where(one => one.IsRunning).Select(one => one.Link),
+        youTube.ShowWaiting(store.Picked.Count(), store.Picked.Select(item => item.Link!), store.Readings.Where(one => one.IsRunning).Select(one => one.Link),
             store.Library.Where(item => item.Link is not null && (item.File is not null || item.IsUnfinished)).Select(item => item.Link!));
         if (list is not null && store.Playlists.All(one => one.Id != list)) { LibraryPlace.IsChecked = true; Go(null); }
         var now = string.Join('\n', store.Playlists.Select(one => one.Id + one.Name));

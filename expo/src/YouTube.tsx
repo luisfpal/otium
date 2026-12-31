@@ -29,7 +29,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
   const go = (to: string) => { setFailure(null); run(`location.href=${JSON.stringify(at(to))}`); };
   useImperativeHandle(ref, () => ({ show: link => { setSent(true); go(link); }, home: () => go(home) }));
 
-  const kept = JSON.stringify(store.items.filter(one => one.state === 'ready' && one.link).map(one => videoID(one.link!)));
+  const kept = JSON.stringify(store.items.filter(one => one.state === 'ready' && one.isPicked && one.link).map(one => videoID(one.link!)));
   const busy = JSON.stringify(store.readings.filter(one => !one.result).map(one => one.link.match(/[?&]list=([\w-]+)/)?.[1]).filter(Boolean));
   const had = JSON.stringify(store.items.filter(one => one.link && ['waiting', 'running', 'saved'].includes(one.state)).map(one => videoID(one.link!)));
   const mark = () => run(`window.otiumPage?.keep(${kept},${had});window.otiumPage?.busy(${busy})`);
@@ -93,7 +93,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
   const arrived = ({ url }: WebViewNavigation | { url: string }) => {
     if (/^https:\/\/(www|m)\.youtube\.com\//.test(url)) { isThere.current = true; talk(); mark(); void introduce(); }
   };
-  const list = find(address)[0], ready = store.items.filter(one => one.state === 'ready').length;
+  const list = find(address)[0], ready = store.items.filter(one => one.state === 'ready' && one.isPicked).length;
 
   return (
     <View style={{ flex: 1, paddingTop: edges.top, backgroundColor: look.paper }}>
@@ -103,7 +103,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
         {isWide && <IconButton name={tr('Home')} icon="house" onPress={() => go(home)} />}
         <View style={{ flex: 1 }} />
         <View style={{ flexDirection: 'row', gap: 8, paddingRight: 8 }}>
-          {list && isList(list) && <Capsule label={tr('Save everything on this page')} onPress={() => { add(list, pageTitle); openAdd(); }}>{tr('Save all')}</Capsule>}
+          {list?.includes('/playlist?') && <Capsule label={tr('Save everything on this page')} onPress={() => { add(list, pageTitle); openAdd(); }}>{tr('Save all')}</Capsule>}
           {ready > 0 && <Capsule isMain onPress={openAdd}>{tr('Save {}', ready)}</Capsule>}
         </View>
       </View>
