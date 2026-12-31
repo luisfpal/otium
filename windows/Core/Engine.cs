@@ -38,7 +38,11 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
         return result.Status == 0 ? ParseEntries(string.Join('\n', result.Output)) : throw shared.Explain(result.Errors);
     }
 
-    public async Task<Stream> Watch(string link, CancellationToken stop = default)
+    private Asked? asked;
+    /// <summary>How a video can be watched now, without saving it.</summary>
+    public Asked Asked => asked ??= new(Ask);
+
+    private async Task<Stream> Ask(string link, CancellationToken stop)
     {
         var log = "";
         foreach (var way in shared.Stream)
@@ -93,8 +97,9 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
         var whole = (video.Formats ?? []).Where(part => part.Manifest?.Contains("hls") == true).ToList();
         var address = whole.FirstOrDefault()?.Manifest ?? (video.Formats ?? []).LastOrDefault(part => part.Vcodec != "none" && part.Acodec != "none")?.Url;
         if (address is null) return null;
+        var pictures = whole.Count == 0 ? [] : video.Formats!.Where(part => part.Vcodec != "none");
         return new(address, video.Title ?? "YouTube", video.Channel, (int?)video.Duration, video.IsLive ?? false,
-            [.. whole.Select(part => part.Height).OfType<int>().Distinct().OrderDescending()], CaptionsOf(video), video.ChannelUrl);
+            [.. pictures.Select(part => part.Height).OfType<int>().Distinct().OrderDescending()], CaptionsOf(video), video.ChannelUrl);
     }
 
     /// <summary>What people wrote, and what YouTube heard in the language that is spoken. Its translations of that are left out.</summary>

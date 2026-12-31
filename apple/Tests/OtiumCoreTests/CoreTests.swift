@@ -181,11 +181,41 @@ func skipsAnAdOnlyWhenPlayingRunsIntoIt(_ moment: AdsFile.Moment) throws {
     #expect(cues.said(at: 1) == "This is" && cues.said(at: 3) == "a three" && cues.said(at: 6) == nil)
 }
 
+@MainActor @Test func anAnswerIsUsedAgainAndTheNextOneIsThereBeforeHeWantsIt() async throws {
+    final class Notes: @unchecked Sendable { var asked: [String] = []; var now = ContinuousClock.now }
+    let notes = Notes()
+    func link(_ name: String) -> URL { URL(string: "https://a/\(name)")! }
+    let asked = Asked(clock: { notes.now }) { url in
+        let name = url.lastPathComponent
+        await MainActor.run { notes.asked.append(name) }
+        if name == "gone" { throw DownloadFailure(message: "Gone.", engineMayBeOld: false, log: "") }
+        return Stream(address: url.appending(path: "\(notes.asked.count)"), title: name, channel: nil, seconds: nil, isLive: name == "live", qualities: [], captions: [])
+    }
+    #expect(try await asked.of(link("a")).address == link("a/1"))
+    #expect(try await asked.of(link("a")).address == link("a/1"))
+    asked.ahead(link("b"))
+    #expect(try await asked.of(link("b")).address == link("b/2"))
+    asked.ahead(link("b"))
+    #expect(notes.asked == ["a", "b"])
+    // What went wrong ahead of time is asked again, and said.
+    asked.ahead(link("gone"))
+    await #expect(throws: DownloadFailure.self) { try await asked.of(link("gone")) }
+    #expect(notes.asked.count == 4)
+    // An answer that is refused at once is not asked again forever; an old one is.
+    #expect(!asked.forget(link("b")))
+    notes.now += .seconds(120)
+    #expect(asked.forget(link("a")))
+    #expect(!asked.forget(link("a")))
+    #expect(try await asked.of(link("a")).address == link("a/5"))
+    notes.now += .seconds(4 * 3600)
+    #expect(try await asked.of(link("a")).address == link("a/6"))
+}
+
 @Test func theSpokenLanguageComesFirst() throws {
     func form(_ name: String) -> String { #"[{"ext":"vtt","url":"https://a/v","name":"\#(name)"},{"ext":"json3","url":"https://a/\#(name)","name":"\#(name)"}]"# }
     let json = """
     {"title":"T","language":"en-US","subtitles":{"ar":\(form("Arabic")),"en":\(form("English")),"live_chat":[]},"automatic_captions":{"en-orig":\(form("Heard")),"fr":\(form("Translated"))},
-     "formats":[{"manifest_url":"https://a/hls/x","height":720},{"manifest_url":"https://a/hls/x","height":1080},{"manifest_url":"https://a/hls/x","height":720}]}
+     "formats":[{"vcodec":"none","height":90},{"manifest_url":"https://a/hls/x"},{"url":"https://a/1","vcodec":"avc1","height":720},{"url":"https://a/2","vcodec":"av01","height":1080},{"url":"https://a/3","vcodec":"vp9","height":720}]}
     """
     let stream = try #require(try EngineAnswer.stream(Data(json.utf8)))
     #expect(stream.qualities == [1080, 720])

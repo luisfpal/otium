@@ -2,7 +2,8 @@ import { createVideoPlayer } from 'expo-video';
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { type Ad, findAds, landing } from './ads';
-import { type Entry, stream } from './engine';
+import { ahead, answer, forget as isOld } from './asked';
+import { type Entry } from './engine';
 import { explain } from './failures';
 import { videoID } from './links';
 import { suggested } from './marks';
@@ -48,6 +49,8 @@ video.addListener('playingChange', ({ isPlaying }) => { if (!isLoaded) return; s
 video.addListener('statusChange', ({ status, error }) => {
   if (!isLoaded) return;
   set({ isWaiting: status === 'loading' && !state.why });
+  // The answer was from before, perhaps from another connection.
+  if (status === 'error' && state.now && !state.now.id && isOld(state.now.link)) return tryAgain();
   if (status === 'error' && state.now) set({ why: state.now.id ? 'This file does not play here.' : explain(error?.message), isWaiting: false });
 });
 video.addListener('sourceLoad', ({ duration }) => { if (isLoaded) set({ length: Number.isFinite(duration) ? duration : 0 }); });
@@ -98,6 +101,10 @@ async function start(now: Now, at: number, uri: () => Promise<{ uri: string; mor
     if (noted) video.currentTime = noted;
     set({ time: noted });
     video.playbackRate = state.speed; video.play();
+    if (!now.id) setTimeout(() => {
+      const next = mine === load && !shelf().habits.stopsAfterOne ? nextFilm()?.link : undefined;
+      if (next && !shelf().items.some(one => one.link === next && one.state === 'saved')) ahead(next);
+    }, 10_000);
     const found = await from.ads; if (mine === load && found) ads = found;
   } catch (error) { if (mine === load) set({ why: explain(error), isWaiting: false }); }
 }
@@ -137,7 +144,7 @@ function view({ link, title }: Film, opens: boolean) {
   set({ queue: { ...queue, now: null, order: own ? [own.id, ...rest.filter(id => id !== own.id)] : rest }, isOpen: opens || state.isOpen });
   if (own) return void go(own.id);
   void start({ link, title, kind: 'video' }, shelf().habits.places[videoID(link)!] ?? 0, async () => {
-    const found = await stream(link);
+    const found = await answer(link);
     return { uri: found.address, more: { title: found.title, channel: found.channel, channelID: found.channelID, seconds: found.seconds, isLive: found.isLive }, ads: findAds(videoID(link)!) };
   });
 }

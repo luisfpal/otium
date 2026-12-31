@@ -245,7 +245,7 @@ enum Sleep: Equatable {
         asking = Task {
             async let name = Titles.fetch(link)
             do {
-                let stream = try await store.engine.stream(link)
+                let stream = try await store.asked.of(link)
                 guard !Task.isCancelled else { return }
                 // The title of a live one comes with today's date in it.
                 if var known = now {
@@ -259,6 +259,9 @@ enum Sleep: Equatable {
                 captions = stream.captions
                 Task { await showWanted() }
                 open(stream.address, at: stream.isLive ? 0 : time)
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled, goesOn, let next = self.film?.link, !store.items.contains(where: { $0.link == next && $0.file != nil }) else { return }
+                store.asked.ahead(next)
             } catch {
                 guard !Task.isCancelled else { return }
                 if let name = await name { now?.title = name.title; now?.channel = name.author_name }
@@ -450,7 +453,12 @@ enum Sleep: Equatable {
         case .picture(let height): self.height = height
         case .ended: finished()
         case .refused(let reason):
-            if backend === system, let address {
+            if let now, now.file == nil, let link = now.link, store.asked.forget(link) {
+                // The answer was from before, perhaps from another connection.
+                keepPlace()
+                self.now = nil
+                view(Film(link: link, title: now.title), opens: isOpen)
+            } else if backend === system, let address {
                 use(vlcBackend())
                 backend.open(address, at: time, speed: speed)
             } else {

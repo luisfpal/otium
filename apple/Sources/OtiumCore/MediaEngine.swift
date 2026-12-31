@@ -59,8 +59,9 @@ public enum EngineAnswer {
         let whole = node.formats?.filter { $0.manifest_url?.path().contains("hls") == true } ?? []
         guard let address = whole.first?.manifest_url
                 ?? node.formats?.last(where: { $0.vcodec != "none" && $0.acodec != "none" })?.url else { return nil }
+        let pictures = whole.isEmpty ? [] : node.formats?.filter { $0.vcodec != "none" } ?? []
         return Stream(address: address, title: node.title ?? "YouTube", channel: node.channel, seconds: node.duration.map { Int($0) }, isLive: node.is_live ?? false,
-            qualities: Set(whole.compactMap(\.height)).sorted(by: >), captions: captions(node))
+            qualities: Set(pictures.compactMap(\.height)).sorted(by: >), captions: captions(node))
     }
 
     /// What people wrote, and what YouTube heard in the language that is spoken. Its translations of that are left out.

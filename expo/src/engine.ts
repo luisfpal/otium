@@ -19,7 +19,8 @@ export class Stopped extends Error {}
 
 const step = 8_000_000;
 let youTube: Promise<Innertube> | undefined;
-const connect = () => (youTube ??= Innertube.create({ retrieve_player: false }).catch(error => { youTube = undefined; throw error; }));
+/** Says hello to YouTube, which the first video would otherwise wait for. */
+export const connect = () => (youTube ??= Innertube.create({ retrieve_player: false }).catch(error => { youTube = undefined; throw error; }));
 
 async function ask(link: string) {
   const info = await (await connect()).getBasicInfo(videoID(link)!, { client: 'VISIONOS' });

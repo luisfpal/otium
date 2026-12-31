@@ -17,7 +17,8 @@ public struct Shared: Sendable {
         let file = try decoder.decode(FormatsFile.self, from: Data(contentsOf: folder.appending(path: "formats.json")))
         common = file.common
         list = file.list
-        stream = file.stream
+        let plugins = folder.appending(path: "plugins").path(percentEncoded: false)
+        stream = file.stream.map { $0.map { $0.replacing("{plugins}", with: plugins) } }
         formats = file.formats
         iphone = file.iphone
         ads = try Ads(folder: folder)

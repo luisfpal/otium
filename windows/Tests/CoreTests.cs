@@ -85,12 +85,44 @@ public class CoreTests
         Assert.Equal("C", Cue.Said(cues, 600));
     }
 
+    [Fact] public async Task AnAnswerIsUsedAgainAndTheNextOneIsThereBeforeHeWantsIt()
+    {
+        List<string> questions = [];
+        var now = DateTime.UtcNow;
+        var asked = new Asked(async (link, _) =>
+        {
+            questions.Add(link);
+            var count = questions.Count;
+            await Task.Yield();
+            return link == "gone" ? throw new DownloadFailure("Gone.", false) : new Stream($"{link} {count}", link, null, null, link == "live", [], []);
+        }, () => now);
+        async Task<string> Of(string link) => (await asked.Of(link, default)).Address;
+        Assert.Equal("a 1", await Of("a"));
+        Assert.Equal("a 1", await Of("a"));
+        asked.Ahead("b");
+        Assert.Equal("b 2", await Of("b"));
+        asked.Ahead("b");
+        Assert.Equal(["a", "b"], questions);
+        // What went wrong ahead of time is asked again, and said.
+        asked.Ahead("gone");
+        await Assert.ThrowsAsync<DownloadFailure>(() => Of("gone"));
+        Assert.Equal(4, questions.Count);
+        // An answer that is refused at once is not asked again forever; an old one is.
+        Assert.False(asked.Forget("b"));
+        now += TimeSpan.FromMinutes(2);
+        Assert.True(asked.Forget("a"));
+        Assert.False(asked.Forget("a"));
+        Assert.Equal("a 5", await Of("a"));
+        now += TimeSpan.FromHours(4);
+        Assert.Equal("a 6", await Of("a"));
+    }
+
     [Fact] public void TheSpokenLanguageComesFirst()
     {
         static string Form(string name) => $$"""[{"ext":"vtt","url":"https://a/v","name":"{{name}}"},{"ext":"json3","url":"https://a/{{name}}","name":"{{name}}"}]""";
         var stream = Engine.ParseStream($$"""
             {"title":"T","language":"en-US","subtitles":{"ar":{{Form("Arabic")}},"en":{{Form("English")}},"live_chat":[]},"automatic_captions":{"en-orig":{{Form("Heard")}},"fr":{{Form("Translated")}}},
-            "formats":[{"manifest_url":"https://a/hls/x","height":720},{"manifest_url":"https://a/hls/x","height":1080},{"manifest_url":"https://a/hls/x","height":720}]}
+            "formats":[{"vcodec":"none","height":90},{"manifest_url":"https://a/hls/x"},{"url":"https://a/1","vcodec":"avc1","height":720},{"url":"https://a/2","vcodec":"av01","height":1080},{"url":"https://a/3","vcodec":"vp9","height":720}]}
             """)!;
         Assert.Equal([1080, 720], stream.Qualities);
         Assert.Equal(["youtube en", "youtube en automatic", "youtube ar"], stream.Captions.Select(caption => caption.Id));

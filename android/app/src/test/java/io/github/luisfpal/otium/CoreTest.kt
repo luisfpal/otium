@@ -9,7 +9,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class CoreTest {
@@ -74,10 +76,41 @@ class CoreTest {
     @Test fun `the spoken language comes first`() {
         fun form(name: String) = """[{"ext":"vtt","url":"https://a/v","name":"$name"},{"ext":"json3","url":"https://a/$name","name":"$name"}]"""
         val json = """{"title":"T","language":"en-US","subtitles":{"ar":${form("Arabic")},"en":${form("English")},"live_chat":[]},"automatic_captions":{"en-orig":${form("Heard")},"fr":${form("Translated")}},
-            "formats":[{"manifest_url":"https://a/hls/x","height":720},{"manifest_url":"https://a/hls/x","height":1080},{"manifest_url":"https://a/hls/x","height":720}]}"""
+            "formats":[{"vcodec":"none","height":90},{"manifest_url":"https://a/hls/x"},{"url":"https://a/1","vcodec":"avc1","height":720},{"url":"https://a/2","vcodec":"av01","height":1080},{"url":"https://a/3","vcodec":"vp9","height":720}]}"""
         val stream = Engine.parseStream(json)!!
         assertEquals(listOf(1080, 720), stream.qualities)
         assertEquals(listOf("youtube en", "youtube en automatic", "youtube ar"), stream.captions.map { it.id })
+    }
+
+    @Test fun `an answer is used again, and the next one is there before he wants it`() = runBlocking {
+        val questions = mutableListOf<String>()
+        var now = 0L
+        val asked = Asked(this, { now }) { link ->
+            questions += link
+            if (link == "gone") throw DownloadFailure("Gone.", false)
+            Engine.Stream("$link ${questions.size}", link, null, null, isLive = link == "live")
+        }
+        assertEquals("a 1", asked.of("a").address)
+        assertEquals("a 1", asked.of("a").address)
+        asked.ahead("b")
+        assertEquals("b 2", asked.of("b").address)
+        asked.ahead("b")
+        assertEquals(listOf("a", "b"), questions)
+        // What went wrong ahead of time is asked again, and said.
+        asked.ahead("gone")
+        assertEquals("Gone.", runCatching { asked.of("gone") }.exceptionOrNull()?.message)
+        assertEquals(4, questions.size)
+        // An answer that is refused at once is not asked again forever; an old one is.
+        assertFalse(asked.forget("b"))
+        now = 120_000
+        assertTrue(asked.forget("a"))
+        assertFalse(asked.forget("a"))
+        assertEquals("a 5", asked.of("a").address)
+        now += 4 * 3_600_000L
+        assertEquals("a 6", asked.of("a").address)
+        // What is on air moves on.
+        asked.of("live"); asked.of("live")
+        assertEquals(8, questions.size)
     }
 
     @Serializable private class NameCase(val title: String, val file: String)

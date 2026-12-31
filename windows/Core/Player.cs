@@ -242,16 +242,24 @@ public sealed class Player
         _ = LearnStreamAds(link, ask);
         try
         {
-            var stream = await Store.Engine.Watch(link, ask);
+            var stream = await Store.Engine.Asked.Of(link, ask);
             if (ask.IsCancellationRequested) return;
             Now = Now! with { Title = Now.Title.Length == 0 ? stream.Title : Now.Title, Channel = stream.Channel, Maker = stream.Maker };
             (IsLive, Length, Qualities, captions) = (stream.IsLive, stream.Seconds ?? 0, stream.Qualities, stream.Captions);
             Open(stream.Address, stream.IsLive ? 0 : Time);
+            _ = LookAhead(ask);
             if (Store.Settings.ShowsCaptions) await Show(captions.FirstOrDefault(one => one.Language == Store.Settings.CaptionLanguage) ?? captions.FirstOrDefault(), ask);
             LearnChoices();
         }
         catch (OperationCanceledException) { }
         catch (DownloadFailure failure) { if (!ask.IsCancellationRequested) StopWaiting(failure.Message); }
+    }
+
+    /// <summary>Asks for the next video while this one plays, so that it starts at once.</summary>
+    private async Task LookAhead(CancellationToken ask)
+    {
+        try { await Task.Delay(TimeSpan.FromSeconds(10), ask); } catch (OperationCanceledException) { return; }
+        if (Store.Settings.GoesOn && NextFilm?.Link is { } next && !Store.Items.Any(item => item.Link == next && item.File is not null)) Store.Engine.Asked.Ahead(next);
     }
 
     private async Task LearnStreamAds(string link, CancellationToken ask)
@@ -315,6 +323,13 @@ public sealed class Player
             case Report.Picture { Height: var height }: Height = height; break;
             case Report.Choices: LearnChoices(); break;
             case Report.Ended: Finished(); break;
+            // The answer was from before, perhaps from another connection.
+            case Report.Refused when Now is { File: null, Link: { } link } && Store.Engine.Asked.Forget(link):
+                var was = new Film(link, Now.Title);
+                KeepPlace();
+                Now = null;
+                _ = View(was, isOpen);
+                return;
             case Report.Refused: StopWaiting(Now.Id is null ? "This video does not play now." : "This file does not play."); break;
         }
         Changed?.Invoke();

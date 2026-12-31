@@ -32,6 +32,7 @@ struct Reading: Identifiable, Equatable {
 
     public let shared: Shared
     public let engine: any MediaEngine
+    let asked: Asked
     let covers: Covers
     /// Told how many are left and how far they are, so the system lets them finish.
     @ObservationIgnored public var onBusy: (Int, Double) -> Void = { _, _ in }
@@ -53,6 +54,7 @@ struct Reading: Identifiable, Equatable {
     public init(shared: Shared, engine: any MediaEngine, support: URL, shelf: Shelf = .standard, settings: UserDefaults = .standard) throws {
         self.shared = shared
         self.engine = engine
+        asked = Asked { try await engine.stream($0) }
         self.support = support
         self.shelf = shelf
         self.settings = settings
@@ -260,7 +262,7 @@ struct Reading: Identifiable, Equatable {
         guard item.kind == .video, let link = item.link else { return nil }
         let place = wordsFile(item.id)
         if let data = try? Data(contentsOf: place) { return try? JSONDecoder().decode(Words?.self, from: data) }
-        guard let stream = try? await engine.stream(link) else { return nil }
+        guard let stream = try? await asked.of(link) else { return nil }
         var words: Words?
         if let caption = stream.captions.first {
             let cues = await caption.cues()

@@ -25,7 +25,7 @@
     <ProjectReference Include="../Core/Otium.Core.csproj" />
     <!-- One set of icons for every device. -->
     <EmbeddedResource Include="../../android/app/src/main/res/drawable/ic_*.xml" LinkBase="Icons" LogicalName="%(Filename)" />
-    <Content Include="../../shared/*.*" LinkBase="shared" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../shared/**/*.*" LinkBase="shared" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../vendor/windows/**" Exclude="../../vendor/windows/*.zip" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><Using Include="Otium.Tongue" Static="true" /></ItemGroup>

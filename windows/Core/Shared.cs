@@ -32,6 +32,7 @@ public sealed class Shared
         T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(folder, name)), Json)!;
         file = Read<FormatsFile>("formats.json");
         failures = Read<Failures>("failures.json");
+        Stream = [.. file.Stream.Select(way => way.Select(word => word.Replace("{plugins}", Path.Combine(folder, "plugins"))).ToArray())];
         Ads = new Ads(Read<AdsFile>("ads.json").Categories);
         Page = File.ReadAllText(Path.Combine(folder, "youtube.js"));
     }
@@ -42,7 +43,7 @@ public sealed class Shared
     public string[] Common => file.Common;
     public string[] List => file.List;
     /// <summary>Ways to ask for a video to watch now, the fastest first.</summary>
-    public string[][] Stream => file.Stream;
+    public string[][] Stream { get; }
     public Format[] Formats => file.Formats;
     public string NothingSaved => failures.NothingSaved;
 

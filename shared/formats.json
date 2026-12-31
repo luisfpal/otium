@@ -10,7 +10,7 @@
   ],
   "list": ["--ignore-config", "--flat-playlist", "--dump-single-json", "--socket-timeout", "20"],
   "stream": [
-    ["--ignore-config", "--no-playlist", "--dump-single-json", "--socket-timeout", "15", "--extractor-args", "youtube:player_client=visionos"],
+    ["--ignore-config", "--no-playlist", "--dump-single-json", "--socket-timeout", "15", "--plugin-dirs", "{plugins}", "--extractor-args", "youtube:player_client=visionos"],
     ["--ignore-config", "--no-playlist", "--dump-single-json", "--socket-timeout", "15"]
   ],
   "iphone": {

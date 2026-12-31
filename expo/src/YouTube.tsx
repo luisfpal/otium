@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Platform, Text, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { access, prepare, signIn } from './account';
+import { connect } from './engine';
 import { find, isList, onPhone, videoID } from './links';
 import { Capsule, IconButton, space, type, useEdges, useLook } from './look';
 import { type About, type Mark, heardAbout, arrived as marksArrived, heard, mark as markVideo, page as marksPage } from './marks';
@@ -35,6 +36,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
   useEffect(mark, [kept, had, busy]);
   const talk = () => run(`window.otiumPage?.speak(${JSON.stringify(language())},${JSON.stringify(allWords())})`);
   useEffect(talk, [store.habits.language]);
+  useEffect(() => { connect().catch(() => {}); }, []);
 
   /** The page is given his pass whenever it is new, and draws his own things with it. */
   const introduce = async (isStale = false) => {

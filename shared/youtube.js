@@ -226,10 +226,15 @@
     }
   };
   const done = answer => { if (answer.status && answer.status !== 'STATUS_SUCCEEDED') throw new Error('YouTube did not take that.'); return answer; };
+  // What he thinks of this one video. The answer also speaks of others, and one he liked among those is not a like for this one.
+  const liked = (page, id) => {
+    const his = part => part?.likeStatus && (part.target?.videoId === id || (() => { try { return atob(decodeURIComponent(part.key).replace(/-/g, '+').replace(/_/g, '/')).includes(id); } catch { return false; } })());
+    return [...all(page, 'likeButtonRenderer'), ...all(page, 'likeStatusEntity')].find(his)?.likeStatus ?? 'INDIFFERENT';
+  };
   // The lists he can put a video in, the liked ones first, and which of them hold it.
   const lists = async id => {
     const [about, mine] = await Promise.all([call('next', { videoId: id }), call('playlist/get_add_to_playlist', { videoIds: [id] })]);
-    return [{ id: 'LL', title: tr('Liked videos'), on: [...all(about, 'likeStatus')][0] === 'LIKE' }, ...[...all(mine, 'playlistAddToOptionRenderer')].map(one => ({ id: one.playlistId, title: words(one.title), on: one.containsSelectedVideos === 'ALL' }))];
+    return [{ id: 'LL', title: tr('Liked videos'), on: liked(about, id) === 'LIKE' }, ...[...all(mine, 'playlistAddToOptionRenderer')].map(one => ({ id: one.playlistId, title: words(one.title), on: one.containsSelectedVideos === 'ALL' }))];
   };
   // What went wrong comes with how things are, if YouTube still answers that.
   const failed = async (id, error) => send({ marks: { id, lists: pass && await lists(id).catch(() => null) || undefined, problem: error.message } });
@@ -237,11 +242,11 @@
 
   // What he thinks of a video, and whether he follows who made it.
   const about = async id => {
-    const page = await call('next', { videoId: id }), owner = [...all(page, 'videoOwnerRenderer')][0], button = [...all(page, 'subscribeButtonRenderer')][0];
-    const who = button?.channelId ?? owner?.navigationEndpoint?.browseEndpoint?.browseId;
+    const page = await call('next', { videoId: id }), owner = [...all(page, 'videoOwnerRenderer')][0], buttons = [...all(page, 'subscribeButtonRenderer')], maker = owner?.navigationEndpoint?.browseEndpoint?.browseId;
+    const button = buttons.find(one => one.channelId === maker) ?? buttons[0], who = button?.channelId ?? maker;
     // What YouTube itself would play after it, for when his own list has ended.
     const next = [...all([...all(page, 'autoplayVideoRenderer')][0], 'watchEndpoint')][0]?.videoId, title = words(owner?.title) || words(button?.channelName) || '';
-    return { id, next: next && next !== id ? `https://www.youtube.com/watch?v=${next}` : undefined, like: [...all(page, 'likeStatus')][0] ?? 'INDIFFERENT', channel: who ? { id: who, title, on: !!button?.subscribed && !left.has(who) } : undefined };
+    return { id, next: next && next !== id ? `https://www.youtube.com/watch?v=${next}` : undefined, like: liked(page, id), channel: who ? { id: who, title, on: !!button?.subscribed && !left.has(who) } : undefined };
   };
 
   const undone = async (id, error) => send({ about: { id, ...pass && await about(id).catch(() => null), problem: error.message } });

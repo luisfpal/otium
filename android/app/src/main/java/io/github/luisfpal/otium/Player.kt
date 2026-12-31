@@ -238,6 +238,8 @@ class Player(private val context: Context, val store: Store, private val scope: 
                 captions = stream.captions
                 scope.launch { showWanted() }
                 open(Uri.parse(stream.address), if (stream.isLive) 0 else time)
+                delay(10_000)
+                this@Player.film?.let { next -> if (goesOn && store.items.none { it.link == next.link && it.uri != null }) store.engine.ahead(next.link) }
             } catch (wrong: DownloadFailure) {
                 refuse(wrong.message)
             }
@@ -318,7 +320,10 @@ class Player(private val context: Context, val store: Store, private val scope: 
             is Report.Refused -> {
                 Log.w("Otium", "${now?.title}: ${report.why}")
                 val uri = opened
+                val link = now?.link
                 if (backend === phone && uri != null && now?.uri != null) open(uri, time, vlc)
+                // The answer was from before, perhaps from another connection.
+                else if (now?.uri == null && link != null && store.engine.forget(link)) { val was = Film(link, now?.title.orEmpty()); keepPlace(); now = null; watch(was, isOpen) }
                 else refuse(if (now?.uri != null) tr("This file does not play.") else tr("The video stopped. Check the connection."))
             }
         }

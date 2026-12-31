@@ -1,15 +1,19 @@
 package io.github.luisfpal.otium
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
@@ -40,17 +44,39 @@ class Engine(private val context: Context, private val shared: Shared) {
     /** The videos of a playlist or channel, without downloading them. */
     suspend fun entries(list: String): VideoList = parseEntries(run(list, shared.list) {}.joinToString("\n"))
 
+    /** The answers YouTube gave lately, and the one being asked for ahead. */
+    private val asked = Asked(CoroutineScope(SupervisorJob() + Dispatchers.Default), SystemClock::elapsedRealtime, ::ask)
+
     /** A video as it can be watched now, without saving it. */
-    suspend fun stream(link: String): Stream {
+    suspend fun stream(link: String): Stream = asked.of(link)
+
+    /** He will probably want this one next. */
+    fun ahead(link: String) = asked.ahead(link)
+
+    /** An answer did not play. True when it was an old one, so that asking again can help. */
+    fun forget(link: String) = asked.forget(link)
+
+    private suspend fun ask(link: String): Stream {
         var last = shared.explain("")
-        for (arguments in shared.stream) {
+        for ((at, arguments) in shared.stream.withIndex()) {
             try {
-                parseStream(run(link, arguments) {}.joinToString("\n"))?.let { return it }
+                val answer = if (at == 0) places.withPermit { opener.ask(link, arguments) } else run(link, arguments) {}.joinToString("\n")
+                parseStream(answer)?.let { return it }
             } catch (failure: DownloadFailure) {
                 last = failure
+            } catch (failure: IOException) {
+                Log.w("Otium", "The opener did not start", failure)
             }
         }
         throw last
+    }
+
+    private val opener by lazy { Opener(context, shared) { ready } }
+
+    /** Gets the engine out of bed, so that the first video he taps does not wait for it. */
+    suspend fun wake() = withContext(Dispatchers.IO) {
+        try { opener.wait(shared.stream.first()) } catch (failure: Exception) { Log.w("Otium", "The engine did not wake", failure) }
+        Unit
     }
 
     /** Returns true when a newer engine was installed. Waits for whatever is running to end. */
@@ -60,7 +86,7 @@ class Engine(private val context: Context, private val shared: Shared) {
             repeat(PLACES) { places.acquire(); taken++ }
             return withContext(Dispatchers.IO) {
                 ready
-                YoutubeDL.updateYoutubeDL(context) == YoutubeDL.UpdateStatus.DONE
+                (YoutubeDL.updateYoutubeDL(context) == YoutubeDL.UpdateStatus.DONE).also { if (it) opener.renew() }
             }
         } finally {
             repeat(taken) { places.release() }
@@ -122,8 +148,9 @@ class Engine(private val context: Context, private val shared: Shared) {
             val whole = video.formats.filter { "hls" in it.manifest.orEmpty() }
             val address = whole.firstOrNull()?.manifest
                 ?: video.formats.lastOrNull { it.vcodec != "none" && it.acodec != "none" }?.url ?: return null
+            val pictures = if (whole.isEmpty()) emptyList() else video.formats.filter { it.vcodec != "none" }
             return Stream(address, video.title ?: "YouTube", video.channel, video.duration?.toInt(), video.isLive ?: false,
-                whole.mapNotNull { it.height }.distinct().sortedDescending(), captions(video))
+                pictures.mapNotNull { it.height }.distinct().sortedDescending(), captions(video))
         }
 
         /** What people wrote, and what YouTube heard in the language that is spoken. Its translations of that are left out. */

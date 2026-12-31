@@ -392,7 +392,7 @@ public sealed class Store
         var file = WordsFile(item.Id);
         if (File.Exists(file)) return JsonSerializer.Deserialize<Words?>(await File.ReadAllTextAsync(file), Shared.Json);
         Stream stream;
-        try { stream = await Engine.Watch(item.Link); } catch (DownloadFailure) { return null; }
+        try { stream = await Engine.Asked.Of(item.Link, default); } catch (DownloadFailure) { return null; }
         Words? words = null;
         if (stream.Captions.FirstOrDefault() is { } caption)
         {
