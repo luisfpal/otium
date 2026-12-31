@@ -201,6 +201,25 @@ private extension Item {
         #expect(store.items.map(\.formatID) == ["video-1080", "audio-m4a"])
     }
 
+    /// He ticked it in the page, then opened it and saved it from there.
+    @Test func whatHeTickedCanAlsoBeSavedFromThePlayer() throws {
+        let store = try Desk().open()
+        let link = URL(string: "https://www.youtube.com/watch?v=NxYEzbbpk-4")!
+        store.turn(link, title: "A")
+        store.save(link, title: "A", channel: nil, as: store.format)
+        #expect(store.ready.isEmpty && store.items.count == 1)
+        store.remove(Set(store.items.map(\.id)))
+    }
+
+    /// A list that cannot be read is put aside, and the app opens.
+    @Test func aBrokenListIsPutAside() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "otium-\(UUID().uuidString).json")
+        try Data(#"[{"link":"https"#.utf8).write(to: file)
+        #expect(try ListFile<Item>(file).load().isEmpty)
+        #expect(FileManager.default.fileExists(atPath: file.appendingPathExtension("unreadable").path()))
+        try FileManager.default.removeItem(at: file.appendingPathExtension("unreadable"))
+    }
+
     @Test func aPasteWithoutLinksSaysSo() throws {
         let store = try Desk().open()
         store.add("hola")
@@ -319,6 +338,22 @@ private extension Item {
         try await until(40) { page.about?.like == "DISLIKE" && page.about?.maker?.isOn == true }
         page.rate("DISLIKE")
         #expect(page.about?.like == "INDIFFERENT")
+        try await Task.sleep(for: .milliseconds(500))
+        // A click before YouTube has answered counts, and the answer does not take it back.
+        page.look(at: nil)
+        page.look(at: URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!)
+        page.rate("LIKE")
+        #expect(page.like == "LIKE" && page.about?.like == nil)
+        try await until(40) { page.about?.like == "LIKE" }
+        page.look(at: nil)
+        try await Task.sleep(for: .milliseconds(500))
+        page.look(at: URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!)
+        try await until(40) { page.about?.like == "LIKE" }
+        // "Liked videos" in the sheet and the thumb are one thing.
+        page.mark(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: nil)
+        try await until(40) { isIn("LL") == true }
+        page.put(try #require(page.marking?.lists?.first { $0.id == "LL" }))
+        #expect(page.like == "INDIFFERENT")
 
         let store = try desk.open()
         for dark in [true, false] { try await desk.look(store, nil, "marks", dark: dark, place: .youTube, youTube: page) }

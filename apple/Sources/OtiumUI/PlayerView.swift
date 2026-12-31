@@ -313,7 +313,7 @@ struct PlayerView: View {
 
     /// What he can do with a video of YouTube's, as under the video there.
     private func thoughts(_ link: URL, wide: Bool) -> some View {
-        let like = youTube.about?.like
+        let like = youTube.like
         func rate(_ how: String) { touch(); if youTube.isSignedIn { youTube.rate(how) } else { youTube.mark(link, title: player.now?.title) } }
         return HStack(spacing: wide ? 4 : 0) {
             if wide { follow(link); Spacer() }

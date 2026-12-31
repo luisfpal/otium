@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace Otium;
@@ -242,7 +243,13 @@ public sealed class Store
     /// <summary>Saves one video now, in one format.</summary>
     public void Save(string link, string? title, string? channel, Format format)
     {
-        if (Items.Any(item => item.Link == link && item.FormatId == format.Id && item.State != State.Failed)) { Say(tr("You already have it.")); return; }
+        if (Items.FirstOrDefault(item => item.Link == link && item.FormatId == format.Id && item.State != State.Ready) is { } same)
+        {
+            if (same.State == State.Failed) Download(same.Id); else Say(same.IsUnfinished ? tr("Already on its way.") : tr("You already have it."));
+            return;
+        }
+        // It no longer waits among those he ticked.
+        if (Ready.Where(item => item.Link == link).Select(item => item.Id).ToList() is { Count: > 0 } ticked) Remove(ticked);
         Put([new() { Link = link, Title = title, Channel = channel, FormatId = format.Id, Kind = format.Kind, State = State.Waiting }, .. Items]);
         Fill();
     }
@@ -334,8 +341,10 @@ public sealed class Store
             Change(item.Id, now => now with { State = State.Failed, Problem = failure.Message });
             if (failure.EngineMayBeOld) _ = RetryWithNewerEngine(item.Id);
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        // Whatever it was, he sees it on the item and can try again.
+        catch (Exception failure)
         {
+            Trace.WriteLine(failure);
             Change(item.Id, now => now with { State = State.Failed, Problem = failure.Message });
         }
         finally
@@ -400,7 +409,8 @@ public sealed class Store
     {
         if (item.Link is null || item.Kind != Kind.Video) return null;
         var file = WordsFile(item.Id);
-        if (File.Exists(file)) return JsonSerializer.Deserialize<Words?>(await File.ReadAllTextAsync(file), Shared.Json);
+        // One that was cut short as it was written is asked for again.
+        if (File.Exists(file)) try { return JsonSerializer.Deserialize<Words?>(await File.ReadAllTextAsync(file), Shared.Json); } catch (JsonException) { }
         Stream stream;
         try { stream = await Engine.Asked.Of(item.Link, default); } catch (DownloadFailure) { return null; }
         Words? words = null;

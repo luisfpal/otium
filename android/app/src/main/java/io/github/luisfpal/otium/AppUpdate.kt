@@ -179,6 +179,7 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
     fun came() {
         isInFront = true
         look()
+        NotificationManagerCompat.from(context).cancel(UpdateDone.NOTIFICATION)
         if (SystemClock.elapsedRealtime() - lookedAt > 30.minutes.inWholeMilliseconds) lookNow()
     }
 

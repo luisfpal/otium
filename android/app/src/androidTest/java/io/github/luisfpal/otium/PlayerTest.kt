@@ -204,6 +204,46 @@ class PlayerTest {
         assertTrue(get { store.items.isEmpty() })
     }
 
+    /** He ticked it in the page, then opened it and saved it from there. */
+    @Test fun whatHeTickedCanAlsoBeSavedFromThePlayer() {
+        val link = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+        onMain { store.turn(link, "a"); store.save(link, "a", null, store.format) }
+        assertTrue(get { "${store.notice} ${store.items}" }, get { store.ready.isEmpty() && store.items.size == 1 && store.notice != "You already have it." })
+        onMain { store.remove(store.items.map { it.id }.toSet()) }
+        File(context.filesDir, "items.json").writeText(Shared.json.encodeToString(listOf(Item(link, store.format.id, state = Item.State.Failed("No connection.")))))
+        onMain { app.start(); store.save(link, "a", null, store.format) }
+        assertEquals("A second try is the same one again", 1, get { store.items.size })
+        onMain { store.remove(store.items.map { it.id }.toSet()) }
+    }
+
+    /** The phone can cut anything short. What it broke is put aside, and the app opens and plays. */
+    @Test fun brokenFilesAreNoTrouble() {
+        val item = Item("https://www.youtube.com/watch?v=aaaaaaaaaaa", "video-1080", "a", kind = Format.Kind.Video)
+        val words = File(context.filesDir, "captions/${item.id}.json").apply { parentFile?.mkdirs(); writeText("""{"caption":{"langu""") }
+        assertNull(runBlocking(Dispatchers.Main) { withTimeoutOrNull(20_000) { store.words(item) } })
+        words.delete()
+        listOf("items.json", "playlists.json").forEach { File(context.filesDir, it).writeText("""[{"link":"https""") }
+        onMain { app.start() }
+        assertTrue(get { store.items.isEmpty() && store.playlists.isEmpty() })
+    }
+
+    /** The thumb he taps before YouTube has answered counts, and the answer does not take it back. */
+    @Test fun aLikeTappedEarlyStays() {
+        val page = app.youTube
+        onMain { page.signedInForTests(); page.lookAt("https://www.youtube.com/watch?v=aaaaaaaaaaa"); page.rate("LIKE") }
+        assertEquals("LIKE", get { page.like })
+        onMain { page.hearForTests("""{"about":{"id":"aaaaaaaaaaa","like":"INDIFFERENT"}}""") }
+        assertEquals("LIKE", get { page.like })
+        onMain { page.hearForTests("""{"about":{"id":"aaaaaaaaaaa","like":"INDIFFERENT"}}""") }
+        assertEquals("The answer comes twice", "LIKE", get { page.like })
+        onMain { page.rate("LIKE") }
+        assertEquals("INDIFFERENT", get { page.like })
+        // The first of his playlists is the one of the liked videos.
+        onMain { page.mark("https://www.youtube.com/watch?v=aaaaaaaaaaa", "a"); page.hearForTests("""{"marks":{"id":"aaaaaaaaaaa","lists":[{"id":"LL","title":"Liked videos","on":false}]}}"""); page.put(page.marking!!.lists!![0]) }
+        assertEquals("LIKE", get { page.like })
+        onMain { page.closeMarks(); page.lookAt(null) }
+    }
+
     /** What the share button of a browser does. */
     @Test fun aSharedLinkNeverAsksForALink() {
         val link = "https://www.youtube.com/watch?v=aaaaaaaaaaa"

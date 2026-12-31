@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -63,7 +64,7 @@ class CoreTest {
 
     @Test fun `playlists inside channels are flattened`() {
         val json = """{"title":"C","entries":[{"title":"Videos","entries":[{"url":"https://www.youtube.com/watch?v=aqz-KE-bpKQ","title":"A","duration":61.0}]},{"url":"https://www.youtube.com/shorts/NxYEzbbpk-4","title":"B"}]}"""
-        assertEquals(listOf("A", "B"), Engine.parseEntries(json).entries.map { it.title })
+        assertEquals(listOf("A", "B"), Engine.parseEntries(json)!!.entries.map { it.title })
     }
 
     @Test fun `automatic captions become one line at a time`() {
@@ -166,5 +167,14 @@ class CoreTest {
         assertEquals(3, ads.size)
         file.moments.forEach { assertEquals(it.why, it.lands, ads.landing(it.from, it.to, file.length)) }
         assertEquals(file.hash, Ads.hash(file.video))
+    }
+
+    /** The Wi-Fi of a hotel answers every question with its own page. */
+    @Test fun aPageInsteadOfAnAnswerIsNoTrouble() {
+        val page = "<html><body>Welcome! Please sign in to our Wi-Fi</body></html>"
+        assertNull(Titles.read(page))
+        assertNull(Engine.parseStream(page))
+        assertNull(Engine.parseEntries(page))
+        assertNull(Engine.parseEntries(""))
     }
 }

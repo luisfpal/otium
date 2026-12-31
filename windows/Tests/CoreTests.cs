@@ -65,10 +65,18 @@ public class CoreTests
 
     [Fact] public void PlaylistsInsideChannelsAreFlattened()
     {
-        var list = Engine.ParseEntries("""{"title":"C","entries":[{"title":"Videos","entries":[{"url":"https://www.youtube.com/watch?v=aqz-KE-bpKQ","title":"A","duration":61.0}]},{"url":"https://www.youtube.com/shorts/NxYEzbbpk-4","title":"B"}]}""");
+        var list = Engine.ParseEntries("""{"title":"C","entries":[{"title":"Videos","entries":[{"url":"https://www.youtube.com/watch?v=aqz-KE-bpKQ","title":"A","duration":61.0}]},{"url":"https://www.youtube.com/shorts/NxYEzbbpk-4","title":"B"}]}""")!;
         Assert.Equal("C", list.Title);
         Assert.Equal(["A", "B"], list.Entries.Select(entry => entry.Title));
         Assert.Equal(61, list.Entries[0].Seconds);
+    }
+
+    /// <summary>The Wi-Fi of a hotel answers every question with its own page.</summary>
+    [Fact] public void APageInsteadOfAnAnswerIsNoTrouble()
+    {
+        Assert.Null(Engine.ParseStream("<html>Welcome!</html>"));
+        Assert.Null(Engine.ParseEntries("<html>Welcome!</html>"));
+        Assert.Null(Engine.ParseEntries(""));
     }
 
     [Fact] public void AutomaticCaptionsBecomeOneLineAtATime()

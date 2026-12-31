@@ -1,6 +1,8 @@
 package io.github.luisfpal.otium
 
 import android.util.AtomicFile
+import android.util.Log
+import kotlinx.serialization.SerializationException
 import java.io.File
 import java.util.UUID
 import kotlinx.serialization.KSerializer
@@ -52,7 +54,14 @@ class ListFile<T>(file: File, private val of: KSerializer<T>) {
 
     fun load(): List<T> {
         if (!file.baseFile.exists()) return emptyList()
-        return Shared.json.decodeFromString(ListSerializer(of), file.readFully().decodeToString())
+        return try {
+            Shared.json.decodeFromString(ListSerializer(of), file.readFully().decodeToString())
+        } catch (error: SerializationException) {
+            // What cannot be read is put aside, never written over.
+            Log.w("Otium", "${file.baseFile} cannot be read", error)
+            file.baseFile.renameTo(File("${file.baseFile}.unreadable"))
+            emptyList()
+        }
     }
 
     fun save(list: List<T>) {

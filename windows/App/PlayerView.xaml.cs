@@ -328,8 +328,8 @@ public partial class PlayerView : UserControl
             button.ToolTip = says;
             AutomationProperties.SetName(button, says);
         }
-        Lit(LikeButton, LikeIcon, about?.Like == "LIKE", tr("Like"), tr("Take the like back"));
-        Lit(DislikeButton, DislikeIcon, about?.Like == "DISLIKE", tr("Dislike"), tr("Take the dislike back"));
+        Lit(LikeButton, LikeIcon, YouTube?.Liking == "LIKE", tr("Like"), tr("Take the like back"));
+        Lit(DislikeButton, DislikeIcon, YouTube?.Liking == "DISLIKE", tr("Dislike"), tr("Take the dislike back"));
         FollowButton.Content = about?.Channel?.On == true ? tr("Subscribed") : tr("Subscribe");
         FollowButton.Visibility = YouTube?.IsSignedIn == true && about?.Channel is null ? Visibility.Collapsed : Visibility.Visible;
     }

@@ -1,5 +1,6 @@
 package io.github.luisfpal.otium
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -19,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 
 /** His YouTube, through a browser where he is already signed in: he picks the account there and allows it, as on a television. No password comes near the app. */
 class Account(app: Context) {
@@ -47,8 +49,9 @@ class Account(app: Context) {
     private suspend fun post(path: String, vararg form: Pair<String, String>) = withContext(Dispatchers.IO) {
         val line = (URL("https://oauth2.googleapis.com/$path").openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 15_000; doOutput = true }
         line.outputStream.use { it.write(form.joinToString("&") { (name, value) -> "$name=${Uri.encode(value)}" }.toByteArray()) }
-        val text = (if (line.responseCode < 400) line.inputStream else line.errorStream).bufferedReader().use { it.readText() }
-        Shared.json.decodeFromString<Answer>(text.ifBlank { "{}" })
+        val text = (if (line.responseCode < 400) line.inputStream else line.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        // The Wi-Fi of a hotel answers with its own page.
+        try { Shared.json.decodeFromString<Answer>(text.ifBlank { "{}" }) } catch (error: SerializationException) { throw IOException(error) }
     }
 
     /** The name that YouTube's page for televisions gives itself to Google, read from that page so that it is never an old one. */
@@ -86,7 +89,9 @@ class Account(app: Context) {
                 if (got.error != "authorization_pending" && got.error != "slow_down") break
             }
             return tr("Google did not finish the sign-in.")
-        } catch (_: IOException) { return tr("The sign-in could not start.") } finally { isAsking = false; waiting = null }
+        } catch (_: IOException) { return tr("The sign-in could not start.")
+        } catch (_: ActivityNotFoundException) { return tr("The sign-in could not start.") // No browser.
+        } finally { isAsking = false; waiting = null }
     }
 
     /** His usual browser. It opens over the app, not beside it. */

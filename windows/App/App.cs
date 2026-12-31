@@ -49,6 +49,12 @@ public sealed class App : Application
         Open(Path.Combine(here, "shared"));
         var tools = new Tools(Path.Combine(here, "tools", "qjs.exe"), Path.Combine(here, "tools", "ffmpeg.exe"));
         var shared = new Shared(Path.Combine(here, "shared"));
+        // One thing that went wrong never takes the music with it. What it was is written down beside his list.
+        DispatcherUnhandledException += (_, wrong) =>
+        {
+            wrong.Handled = true;
+            try { Directory.CreateDirectory(state); File.AppendAllText(Path.Combine(state, "problems.txt"), $"{DateTime.Now:s} {wrong.Exception}\n\n"); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        };
         var update = new EngineUpdate(Path.Combine(here, "tools", "yt-dlp", "yt-dlp.exe"), File.ReadAllText(Path.Combine(here, "tools", "yt-dlp", "VERSION")).Trim(), Path.Combine(state, "engines"));
         var store = new Store(state, shared, new(tools, shared, update), update, new(Mine(Environment.SpecialFolder.MyVideos), Mine(Environment.SpecialFolder.MyMusic)));
         Choose(store.Settings.Language);

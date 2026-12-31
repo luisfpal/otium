@@ -185,7 +185,8 @@ export function saveReady() {
 export function saveNow(entry: Entry, as: string) {
   const same = state.items.find(one => one.link === entry.link && one.format === as && one.state !== 'ready');
   if (same) return same.state === 'failed' ? again(same.id) : say(isUnfinished(same) ? tr('Already on its way.') : tr('You already have it.'));
-  set({ items: [{ ...fresh(entry, as), state: 'waiting' }, ...state.items] });
+  // It no longer waits among those he ticked.
+  set({ items: [{ ...fresh(entry, as), state: 'waiting' }, ...state.items.filter(one => one.link !== entry.link || one.state !== 'ready')] });
   say(tr('Saving to your library.')); fill();
 }
 export function again(id: string) { change(id, { state: 'waiting', why: undefined }); fill(); }

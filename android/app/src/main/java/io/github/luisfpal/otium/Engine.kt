@@ -21,13 +21,19 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 
 /** Runs yt-dlp. Knows nothing about the interface. */
 class Engine(private val context: Context, private val shared: Shared) {
     /** Unpacks the engine the first time, which takes a few seconds. */
     private val ready by lazy {
-        YoutubeDL.init(context)
-        FFmpeg.getInstance().init(context)
+        try {
+            YoutubeDL.init(context)
+            FFmpeg.getInstance().init(context)
+        } catch (failure: YoutubeDLException) {
+            Log.w("Otium", "The engine was not unpacked", failure)
+            throw shared.explain("${failure.message} ${failure.cause?.message}")
+        }
     }
 
     /** A run takes one place and an update takes them all, so the engine is never replaced under a running program. */
@@ -42,7 +48,7 @@ class Engine(private val context: Context, private val shared: Shared) {
     }
 
     /** The videos of a playlist or channel, without downloading them. */
-    suspend fun entries(list: String): VideoList = parseEntries(run(list, shared.list) {}.joinToString("\n"))
+    suspend fun entries(list: String): VideoList = parseEntries(run(list, shared.list) {}.joinToString("\n")) ?: throw shared.explain("")
 
     /** The answers YouTube gave lately, and the one being asked for ahead. */
     private val asked = Asked(CoroutineScope(SupervisorJob() + Dispatchers.Default), SystemClock::elapsedRealtime, ::ask)
@@ -142,9 +148,12 @@ class Engine(private val context: Context, private val shared: Shared) {
     companion object {
         private const val PLACES = 8
 
+        /** Null when that is no answer of the engine's. */
+        private inline fun <reified T> read(json: String): T? = try { Shared.json.decodeFromString<T>(json) } catch (_: SerializationException) { null }
+
         /** The address that carries every quality at once, so the player follows the connection. */
         fun parseStream(json: String): Stream? {
-            val video = Shared.json.decodeFromString<Video>(json)
+            val video = read<Video>(json) ?: return null
             val whole = video.formats.filter { "hls" in it.manifest.orEmpty() }
             val address = whole.firstOrNull()?.manifest
                 ?: video.formats.lastOrNull { it.vcodec != "none" && it.acodec != "none" }?.url ?: return null
@@ -162,13 +171,13 @@ class Engine(private val context: Context, private val shared: Shared) {
             return Caption.sort(read(video.subtitles.orEmpty() - "live_chat", false), heard, video.language ?: heard.firstOrNull()?.language)
         }
 
-        fun parseEntries(json: String): VideoList {
+        fun parseEntries(json: String): VideoList? {
             fun flatten(node: Node): List<Entry> {
                 node.entries?.let { return it.flatMap(::flatten) }
                 val link = node.url?.let(Links::find)?.firstOrNull()?.takeUnless(Links::isList) ?: return emptyList()
                 return listOf(Entry(link, node.title, node.channel, node.duration?.toInt()))
             }
-            val node = Shared.json.decodeFromString<Node>(json)
+            val node = read<Node>(json) ?: return null
             return VideoList(node.title, flatten(node))
         }
     }

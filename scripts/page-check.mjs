@@ -56,6 +56,11 @@ equal('and from the menu', await run(`__said.filter(x => x.channels).at(-1).chan
 await call('Page.reload'); await wait(1800); await run(`otiumPage.pass('good')`); await wait(3000); equal('still gone on a new page', await run(his), 'Video 3');
 await run(`otiumPage.follow('', 'UCYO_jab_esuFRV4b17AJtAw', true, 'Blue Brown')`); await call('Page.reload'); await wait(1800); await run(`otiumPage.pass('good')`); await wait(3000); equal('back again', await run(his), 'Video 1,Video 2,Video 3'); await shoot('his');
 await run(`document.querySelector('#otium-mine small.who').click()`); await wait(2500); equal('the name opens the channel', await run('location.pathname'), '/channel/UCYO_jab_esuFRV4b17AJtAw/videos');
+// No connection for a moment: he is told, and the page fills itself afterwards.
+await call('Page.navigate', { url: `https://${host}.youtube.com/` }); await wait(1800);
+await run(`(() => { const real = window.fetch; let isOff = true; window.fetch = (...all) => isOff ? Promise.reject(new TypeError('Failed to fetch')) : real(...all); window.__back = () => { isOff = false; dispatchEvent(new Event('online')); }; otiumPage.pass('good'); })()`); await wait(1200);
+equal('says there is no connection', await run(`document.querySelector('#otium-mine > p')?.textContent`), 'No connection.');
+await run(`__back()`); await wait(1500); equal('and fills itself when it is back', await run(`(document.querySelectorAll('#otium-mine a').length > 0) + ' ' + !!document.querySelector('#otium-mine > p')`), 'true false');
 // From one channel to another without a new page, then a pass that ran out.
 await run(`otiumPage.pass('old')`); await wait(1200); console.log('old pass says stale:', await run(`__said.some(x => x.stale)`));
 await run(`otiumPage.pass(null)`); await wait(300); console.log('signed out:', await run(`document.documentElement.hasAttribute('otium-in') + ' ' + localStorage.getItem('otium-in') + ' ' + !!document.getElementById('otium-mine')`));

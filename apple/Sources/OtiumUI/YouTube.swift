@@ -154,6 +154,7 @@ import WebKit
         guard let now = marking, let at = now.lists?.firstIndex(where: { $0.id == one.id }) else { return }
         marking?.problem = nil
         marking?.lists?[at].isOn.toggle()
+        agree()
         page.evaluateJavaScript("void window.otiumPage?.put(\(quoted(now.id)),\(quoted(one.id)),\(!one.isOn))")
     }
 
@@ -177,6 +178,7 @@ import WebKit
             }
         } else { marking?.lists = nil }
         marking?.problem = marks["problem"] as? String
+        agree()
     }
 
     // MARK: The video that plays
@@ -187,8 +189,18 @@ import WebKit
 
     func look(at link: URL?) {
         let id = link.flatMap(Links.videoID)
-        if id != about?.id { about = id.map { About(id: $0) } }
+        if id != about?.id { about = id.map { About(id: $0) }; wish = nil }
         if isSignedIn, about != nil, about?.like == nil { askAbout() }
+    }
+
+    /// What he clicked before YouTube said how things are. It is told as soon as YouTube has.
+    private var wish: String?
+    var like: String? { wish ?? about?.like }
+
+    /// "Liked videos" in the sheet and the thumb are one thing.
+    private func agree() {
+        guard let like = about?.like, about?.id == marking?.id, let liked = marking?.lists?.first(where: { $0.id == "LL" }), liked.isOn != (like == "LIKE") else { return }
+        about?.like = liked.isOn ? "LIKE" : "INDIFFERENT"
     }
 
     private func askAbout() {
@@ -199,7 +211,8 @@ import WebKit
     /// LIKE or DISLIKE. The same again takes it back.
     func rate(_ how: String) {
         guard let now = about else { return }
-        let next = now.like == how ? "INDIFFERENT" : how
+        let next = like == how ? "INDIFFERENT" : how
+        guard now.like != nil else { wish = next; return askAbout() }
         about?.like = next
         page.evaluateJavaScript("void window.otiumPage?.rate(\(quoted(now.id)),\(quoted(next)))")
     }
@@ -226,10 +239,13 @@ import WebKit
     }
 
     private func heard(about said: [String: Any]) {
-        guard let id = said["id"] as? String, id == about?.id else { return }
+        // Asked twice, the second answer may be older than what he clicked since the first.
+        guard let id = said["id"] as? String, id == about?.id, about?.like == nil || said["problem"] != nil else { return }
         let maker = (said["channel"] as? [String: Any]).flatMap { one in (one["id"] as? String).map { Maker(id: $0, title: one["title"] as? String ?? "", isOn: one["on"] as? Bool ?? false) } }
         about = About(id: id, like: said["like"] as? String, maker: maker, next: (said["next"] as? String).flatMap { Links.find(in: $0).first })
-        if let problem = said["problem"] as? String { onSay(tr(problem)) }
+        let wanted = wish
+        wish = nil
+        if let problem = said["problem"] as? String { onSay(tr(problem)) } else if let wanted, let like = about?.like, wanted != like { rate(wanted == "INDIFFERENT" ? like : wanted) }
     }
 
     private func askPage(for what: String) { page.evaluateJavaScript("void window.otiumPage.\(what)()") }

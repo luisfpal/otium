@@ -94,7 +94,14 @@ public struct ListFile<Element: Codable & Sendable>: Sendable {
 
     public func load() throws -> [Element] {
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return [] }
-        return try JSONDecoder().decode([Element].self, from: Data(contentsOf: url))
+        let data = try Data(contentsOf: url)
+        do { return try JSONDecoder().decode([Element].self, from: data) } catch is DecodingError {
+            // What cannot be read is put aside, never written over.
+            let aside = url.appendingPathExtension("unreadable")
+            try? FileManager.default.removeItem(at: aside)
+            try FileManager.default.moveItem(at: url, to: aside)
+            return []
+        }
     }
 
     public func save(_ list: [Element]) throws {

@@ -180,7 +180,7 @@ public partial class YouTubeView : UserControl
         if (Clean(tap.List) is { } list) ListChosen?.Invoke(list, title);
         if (Clean(tap.Mark) is { } marked) { var menu = MarkMenu(marked, title); menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true; }
         if (tap.Marks is { } marks) HearMarks(marks);
-        if (tap.About is { } said && said.Id == What?.Id) { What = said; WhatChanged?.Invoke(); if (said.Problem is not null) Said?.Invoke(tr(said.Problem)); }
+        if (tap.About is { } said) HearAbout(said);
         // Nothing found means that YouTube changed its page sooner than that he left every channel.
         if (tap.Channels?.Select(one => Clean(one.Link) is { } whole ? one with { Link = whole } : null).OfType<Channel>().ToArray() is { Length: > 0 } found) Keep(found);
         if (tap.Items is null) return;
@@ -200,7 +200,7 @@ public partial class YouTubeView : UserControl
     {
         var id = link is null ? null : Links.VideoId(link);
         if (id == What?.Id && (id is null || What?.Like is not null || isAskedFor == (id, IsSignedIn))) return;
-        if (id != What?.Id) { What = id is null ? null : new(id, null, null, null, null); WhatChanged?.Invoke(); }
+        if (id != What?.Id) { wish = null; What = id is null ? null : new(id, null, null, null, null); WhatChanged?.Invoke(); }
         isAskedFor = (id, IsSignedIn);
         if (id is not null && IsSignedIn) AskAbout();
     }
@@ -216,9 +216,40 @@ public partial class YouTubeView : UserControl
     public void Rate(string how)
     {
         if (What is not { } now) return;
-        What = now with { Like = now.Like == how ? "INDIFFERENT" : how };
+        var next = Liking == how ? "INDIFFERENT" : how;
+        if (now.Like is null) { wish = next; WhatChanged?.Invoke(); AskAbout(); return; }
+        TellRate(now, next);
+    }
+
+    private void TellRate(About now, string how)
+    {
+        What = now with { Like = how };
         WhatChanged?.Invoke();
-        Tell($"window.otiumPage?.rate({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(What.Like)})");
+        Tell($"window.otiumPage?.rate({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(how)})");
+    }
+
+    /// <summary>What he tapped before YouTube said how things are. It is told as soon as YouTube has.</summary>
+    private string? wish;
+    public string? Liking => wish ?? What?.Like;
+
+    private void HearAbout(About said)
+    {
+        // Asked twice, the second answer may be older than what he clicked since the first.
+        if (said.Id != What?.Id || (What.Like is not null && said.Problem is null)) return;
+        var wanted = wish;
+        wish = null;
+        What = said;
+        WhatChanged?.Invoke();
+        if (said.Problem is not null) Said?.Invoke(tr(said.Problem));
+        else if (wanted is not null && said.Like is not null && wanted != said.Like) TellRate(said, wanted);
+    }
+
+    /// <summary>"Liked videos" in the menu and the thumb are one thing.</summary>
+    private void Agree()
+    {
+        if (What is not { Like: { } like } now || now.Id != marking?.Id || marking.Lists?.FirstOrDefault(one => one.Id == "LL") is not { } liked || liked.On == (like == "LIKE")) return;
+        What = now with { Like = liked.On ? "LIKE" : "INDIFFERENT" };
+        WhatChanged?.Invoke();
     }
 
     public void Follow()
@@ -293,6 +324,7 @@ public partial class YouTubeView : UserControl
         if (marking is not { Lists: { } lists } now) return;
         now.Problem = null;
         now.Lists = [.. lists.Select(other => other.Id == one.Id ? other with { On = !one.On } : other)];
+        Agree();
         Tell($"window.otiumPage?.put({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(one.Id)},{(one.On ? "false" : "true")})");
         ShowMarks();
     }
@@ -311,6 +343,7 @@ public partial class YouTubeView : UserControl
         if (now.Made is { } made) { Said?.Invoke(marks.Problem is { } why ? tr(why) : tr("Added to {}", made)); now.Made = null; }
         else if (marks.Problem is { } problem && !now.Menu.IsOpen) Said?.Invoke(tr(problem));
         (now.Lists, now.Problem) = (marks.Lists, marks.Problem);
+        Agree();
         ShowMarks();
     }
 

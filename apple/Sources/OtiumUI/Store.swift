@@ -133,6 +133,8 @@ struct Reading: Identifiable, Equatable {
             if case .failed = same.state { return download(same.id) }
             return say(same.isUnfinished ? tr("Already on its way.") : tr("You already have it."))
         }
+        // It no longer waits among those he ticked.
+        remove(Set(ready.filter { $0.link == link }.map(\.id)))
         var item = Item(link: link, title: title, channel: channel, format: format)
         item.state = .waiting
         items.insert(item, at: 0)
@@ -272,7 +274,7 @@ struct Reading: Identifiable, Equatable {
     @discardableResult func words(of item: Item) async -> Words? {
         guard item.kind == .video, let link = item.link else { return nil }
         let place = wordsFile(item.id)
-        if let data = try? Data(contentsOf: place) { return try? JSONDecoder().decode(Words?.self, from: data) }
+        if let data = try? Data(contentsOf: place), let kept = try? JSONDecoder().decode(Words?.self, from: data) { return kept }
         guard let stream = try? await asked.of(link) else { return nil }
         var words: Words?
         if let caption = stream.captions.first {

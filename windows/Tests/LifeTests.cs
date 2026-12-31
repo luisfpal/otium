@@ -110,6 +110,20 @@ public class LifeTests
         return Task.CompletedTask;
     });
 
+    /// <summary>He ticked it in the page, then opened it and saved it from there.</summary>
+    [Fact] public void WhatHeTickedCanAlsoBeSavedFromThePlayer() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var link = Links.Find(One)[0];
+        store.Turn(link, "A");
+        store.Save(link, "A", null, store.Format);
+        Assert.Empty(store.Ready);
+        Assert.Single(store.Items);
+        store.Remove([.. store.Items.Select(item => item.Id)]);
+        await Task.Delay(500);
+    });
+
     [Fact] public void APlaylistSaysWhatBecameOfIt() => Loop.Run(async () =>
     {
         using var desk = new Desk();

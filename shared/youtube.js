@@ -96,7 +96,7 @@
   const all = function* (part, name) { if (part && typeof part === 'object') for (const [key, value] of Object.entries(part)) { if (key === name) yield value; yield* all(value, name); } };
   const words = text => (typeof text === 'string' ? text : null) ?? text?.simpleText ?? text?.runs?.map(run => run.text).join('') ?? '';
   const call = async (path, body, client = { clientName: 'TVHTML5', clientVersion: '7.20260311.12.00' }) => {
-    const answer = await fetch(`/youtubei/v1/${path}?prettyPrint=false`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pass}` },
+    const answer = await fetch(`/youtubei/v1/${path}?prettyPrint=false`, { method: 'POST', credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pass}` },
       body: JSON.stringify({ context: { client: { ...client, hl: tongue } }, ...body }) });
     if (answer.status === 401) { pass = undefined; send({ stale: true }); }
     if (!answer.ok) throw new Error(`YouTube answered ${answer.status}.`);
@@ -168,7 +168,12 @@
       add(got.cards, got.page); next = got.next;
       if (!got.cards.length) box.append(make('p', words([...all(got.page, 'genericPromoRenderer')][0]?.bodyText) || tr(isHis ? 'New videos from the channels you subscribe to show up here.' : 'Nothing here yet.')));
       more();
-    } catch (error) { if (here()) box.append(make('p', pass ? error.message : tr('One moment…'))); }
+    } catch (error) {
+      if (!here()) return;
+      // Without a connection it fills itself as soon as there is one.
+      const isOffline = error instanceof TypeError; if (isOffline) addEventListener('online', () => { if (here()) { shown = null; void paint(); } }, { once: true });
+      box.append(make('p', isOffline ? tr('No connection.') : pass ? error.message : tr('One moment…')));
+    }
   };
   // YouTube's own button on a channel only knows strangers. This one asks and tells YouTube with his pass.
   const follows = new Map(), channel = () => location.pathname.match(/^\/(@[^/]+|(?:channel|c|user)\/[^/]+)/)?.[0] ?? null;

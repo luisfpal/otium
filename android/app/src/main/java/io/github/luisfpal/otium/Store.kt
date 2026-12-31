@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import kotlinx.serialization.SerializationException
+import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDLException
 import io.github.luisfpal.otium.Item.State
 import java.io.File
@@ -202,8 +204,12 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     /** Saves one video now, in one format. */
     fun save(link: String, title: String?, channel: String?, format: Format) {
-        if (items.any { it.link == link && it.formatId == format.id && it.state !is State.Failed }) return say(tr("You already have it."))
-        put(listOf(Item(link, format.id, title, channel, state = State.Waiting)) + items)
+        items.firstOrNull { it.link == link && it.formatId == format.id && it.state != State.Ready }?.let {
+            return if (it.state is State.Failed) download(it.id) else say(if (it.isUnfinished) tr("Already on its way.") else tr("You already have it."))
+        }
+        // It no longer waits among those he ticked.
+        ready.filter { it.link == link }.map { it.id }.toSet().let { if (it.isNotEmpty()) remove(it) }
+        put(listOf(Item(link, format.id, title, channel, kind = format.kind, state = State.Waiting)) + items)
         fill()
     }
 
@@ -266,8 +272,10 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         } catch (failure: DownloadFailure) {
             change(item.id) { it.copy(state = State.Failed(failure.message)) }
             if (failure.engineMayBeOld) retryWithNewerEngine(item.id)
-        } catch (failure: IOException) {
-            change(item.id) { it.copy(state = State.Failed(failure.message ?: "The file could not be written.")) }
+        } catch (failure: Exception) {
+            // The phone may refuse the file in ways of its own. Whatever it was, he sees it on the item and can try again.
+            Log.w("Otium", "Not saved: ${item.link}", failure)
+            change(item.id) { it.copy(state = State.Failed(if (failure is IOException) failure.message ?: "The file could not be written." else "The file could not be written.")) }
         } finally {
             jobs.remove(item.id)
             progress.remove(item.id)
@@ -306,6 +314,8 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     private suspend fun updateEngine(): Boolean = try {
         engine.update().also { settings.edit { putLong("engineChecked", System.currentTimeMillis()) } }
+    } catch (_: DownloadFailure) {
+        false // It could not even be unpacked.
     } catch (_: YoutubeDLException) {
         false // Offline, or GitHub is down: the engine in place stays.
     }
@@ -344,13 +354,18 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     suspend fun words(item: Item): Words? {
         val link = item.link?.takeIf { item.kind == Format.Kind.Video } ?: return null
         val place = wordsFile(item.id)
-        if (place.exists()) return withContext(Dispatchers.IO) { Shared.json.decodeFromString<Words?>(place.readText()) }
+        if (place.exists()) try {
+            return withContext(Dispatchers.IO) { Shared.json.decodeFromString<Words?>(place.readText()) }
+        } catch (_: SerializationException) {
+            // It was cut short as it was written: asked for again.
+        }
         val stream = try { engine.stream(link) } catch (_: DownloadFailure) { return null }
         val words = stream.captions.firstOrNull()?.let { caption -> Words(caption, caption.cues().ifEmpty { return null }) }
         if (item(item.id) == null) return null
         withContext(Dispatchers.IO) {
             place.parentFile?.mkdirs()
-            place.writeText(Shared.json.encodeToString(words))
+            val part = File("$place.new").apply { writeText(Shared.json.encodeToString(words)) }
+            part.renameTo(place)
         }
         return words
     }

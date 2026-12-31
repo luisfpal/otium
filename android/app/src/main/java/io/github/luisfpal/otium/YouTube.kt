@@ -98,6 +98,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
         val now = marking ?: return
         now.problem = null
         now.lists = now.lists?.map { if (it.id == mark.id) it.copy(on = !mark.on) else it }
+        agree()
         page.evaluateJavascript("void window.otiumPage?.put(${quoted(now.id)},${quoted(mark.id)},${!mark.on})", null)
     }
 
@@ -115,6 +116,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
         now.isMaking = false
         now.lists = marks.lists
         now.problem = marks.problem
+        agree()
     }
 
     @Serializable data class Maker(val id: String, val title: String = "", val on: Boolean = false)
@@ -129,7 +131,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
 
     fun lookAt(link: String?) {
         val id = link?.let(Links::videoId)
-        if (id != about?.id) about = id?.let { About(it) }
+        if (id != about?.id) { about = id?.let { About(it) }; wish = null }
         if (isSignedIn && about != null && about?.like == null) askAbout()
     }
 
@@ -138,12 +140,37 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
         if (page.url == null) goHome() else page.evaluateJavascript("void window.otiumPage?.about(${quoted(id)})", null)
     }
 
+    /** What he tapped before YouTube said how things are. It is told as soon as YouTube has. */
+    private var wish by mutableStateOf<String?>(null)
+    val like get() = wish ?: about?.like
+
     /** LIKE or DISLIKE. The same again takes it back. */
     fun rate(how: String) {
         val now = about ?: return
-        val next = if (now.like == how) "INDIFFERENT" else how
+        val next = if (like == how) "INDIFFERENT" else how
+        if (now.like == null) { wish = next; return askAbout() }
         about = now.copy(like = next)
         page.evaluateJavascript("void window.otiumPage?.rate(${quoted(now.id)},${quoted(next)})", null)
+    }
+
+    private fun heard(said: About) {
+        // Asked twice, the second answer may be older than what he tapped since the first.
+        if (said.id != about?.id || (about?.like != null && said.problem == null)) return
+        val wanted = wish
+        wish = null
+        about = said
+        if (said.problem != null) onSay(said.problem)
+        else if (wanted != null && said.like != null && wanted != said.like) {
+            about = said.copy(like = wanted)
+            page.evaluateJavascript("void window.otiumPage?.rate(${quoted(said.id)},${quoted(wanted)})", null)
+        }
+    }
+
+    /** "Liked videos" in the sheet and the thumb are one thing. */
+    private fun agree() {
+        val now = about?.takeIf { it.id == marking?.id && it.like != null } ?: return
+        val isLiked = marking?.lists?.firstOrNull { it.id == "LL" }?.on ?: return
+        if (isLiked != (now.like == "LIKE")) about = now.copy(like = if (isLiked) "LIKE" else "INDIFFERENT")
     }
 
     fun follow() {
@@ -214,7 +241,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
         clean(tap.list)?.let { onList(it, title) }
         clean(tap.mark)?.let { mark(it, title) }
         tap.marks?.let(::heard)
-        tap.about?.takeIf { it.id == about?.id }?.let { about = it; if (it.problem != null) onSay(it.problem) }
+        tap.about?.let(::heard)
         tap.items?.let { items ->
             val entries = items.mapNotNull { item -> clean(item.link)?.let { Engine.Entry(it, item.title, null, null) } }
             reading?.complete(if (entries.isEmpty()) null else Engine.VideoList(title, entries))
@@ -232,6 +259,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
     }
 
     internal fun signedInForTests() { isTested = true }
+    internal fun hearForTests(message: String) = heard(Shared.json.decodeFromString<Tap>(message))
 
     private fun askPage(what: String) = page.evaluateJavascript("void window.otiumPage.$what()", null)
 

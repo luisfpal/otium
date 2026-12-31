@@ -35,7 +35,7 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
     public async Task<VideoList> Entries(string list)
     {
         var result = await Run([.. shared.List, "--", list], null, default);
-        return result.Status == 0 ? ParseEntries(string.Join('\n', result.Output)) : throw shared.Explain(result.Errors);
+        return result.Status == 0 && ParseEntries(string.Join('\n', result.Output)) is { } found ? found : throw shared.Explain(result.Errors);
     }
 
     private Asked? asked;
@@ -91,9 +91,12 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
     private sealed record Node(string? Url, string? Title, string? Channel, double? Duration, Node[]? Entries);
 
     /// <summary>The address that carries every quality at once, so the player follows the connection.</summary>
+    /// <summary>Null when that is no answer of the engine's.</summary>
+    private static T? Read<T>(string json) where T : class { try { return JsonSerializer.Deserialize<T>(json, Shared.Json); } catch (JsonException) { return null; } }
+
     public static Stream? ParseStream(string json)
     {
-        var video = JsonSerializer.Deserialize<Video>(json, Shared.Json)!;
+        if (Read<Video>(json) is not { } video) return null;
         var whole = (video.Formats ?? []).Where(part => part.Manifest?.Contains("hls") == true).ToList();
         var address = whole.FirstOrDefault()?.Manifest ?? (video.Formats ?? []).LastOrDefault(part => part.Vcodec != "none" && part.Acodec != "none")?.Url;
         if (address is null) return null;
@@ -113,14 +116,14 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
         return Caption.Sort(Read((video.Subtitles ?? []).Where(track => track.Key != "live_chat"), false), heard, video.Language ?? heard.FirstOrDefault()?.Language);
     }
 
-    public static VideoList ParseEntries(string json)
+    public static VideoList? ParseEntries(string json)
     {
         static IEnumerable<Entry> Flatten(Node node)
         {
             if (node.Entries is not null) return node.Entries.SelectMany(Flatten);
             return Links.Find(node.Url ?? "").FirstOrDefault() is { } link && !Links.IsList(link) ? [new Entry(link, node.Title, node.Channel, (int?)node.Duration)] : [];
         }
-        var node = JsonSerializer.Deserialize<Node>(json, Shared.Json)!;
+        if (Read<Node>(json) is not { } node) return null;
         return new(node.Title, [.. Flatten(node)]);
     }
 }

@@ -31,6 +31,7 @@ export const arrived = () => { if (marking && !marking.lists) askLists(); if (ab
 export function put(one: Mark) {
   if (!marking) return;
   set({ ...marking, problem: undefined, lists: marking.lists?.map(other => (other.id === one.id ? { ...other, on: !one.on } : other)) });
+  agree();
   tell('put', marking.id, one.id, !one.on);
 }
 export function make(name: string) {
@@ -39,24 +40,35 @@ export function make(name: string) {
   tell('make', marking.id, name.trim());
 }
 export function heard({ id, lists, problem }: { id: string; lists?: Mark[]; problem?: string }) {
-  if (marking?.id === id) set({ ...marking, lists, problem, isMaking: false });
+  if (marking?.id !== id) return;
+  set({ ...marking, lists, problem, isMaking: false });
+  agree();
 }
 
 /** What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so there is no `like` until then. */
 export type About = { id: string; like?: 'LIKE' | 'DISLIKE' | 'INDIFFERENT'; channel?: { id: string; title?: string; on: boolean }; next?: string; problem?: string };
 let about: About | null = null;
 const now = (next: About | null) => { about = next; listeners.forEach(one => one()); };
+/** What he tapped before YouTube said how things are. It is told as soon as YouTube has. */
+let wish: About['like'];
+export const useLike = () => useSyncExternalStore(one => { listeners.add(one); return () => { listeners.delete(one); }; }, () => wish ?? about?.like);
+/** "Liked videos" in the sheet and the thumb are one thing. */
+function agree() {
+  const liked = marking?.lists?.find(one => one.id === 'LL');
+  if (liked && about?.like && about.id === marking!.id && liked.on !== (about.like === 'LIKE')) now({ ...about, like: liked.on ? 'LIKE' : 'INDIFFERENT' });
+}
 export const useAbout = () => useSyncExternalStore(one => { listeners.add(one); return () => { listeners.delete(one); }; }, () => about);
 
 export function lookAt(link?: string) {
   const id = link ? videoID(link) : null;
-  if (id !== (about?.id ?? null)) now(id ? { id } : null);
+  if (id !== (about?.id ?? null)) { wish = undefined; now(id ? { id } : null); }
   if (store().isIn && about && !about.like) tell('about', about.id);
 }
 /** The same again takes it back. */
 export function rate(how: 'LIKE' | 'DISLIKE') {
   if (!about) return;
-  const like = about.like === how ? 'INDIFFERENT' : how;
+  const like = (wish ?? about.like) === how ? 'INDIFFERENT' : how;
+  if (!about.like) { wish = like; now({ ...about }); return tell('about', about.id); }
   now({ ...about, like });
   tell('rate', about.id, like);
 }
@@ -80,7 +92,10 @@ export function followChannel(one: Channel, on: boolean) {
 /** What YouTube would play after this one. */
 export const suggested = (link: string) => { const said: About | null = about; return said && said.id === videoID(link) ? said.next : undefined; };
 export function heardAbout(said: About) {
-  if (about?.id !== said.id) return;
+  // Asked twice, the second answer may be older than what he tapped since the first.
+  if (about?.id !== said.id || (about.like && !said.problem)) return;
+  const wanted = wish; wish = undefined;
   now(said);
   if (said.problem) say(said.problem);
+  else if (wanted && said.like && wanted !== said.like) { now({ ...said, like: wanted }); tell('rate', said.id, wanted); }
 }

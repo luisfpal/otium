@@ -314,7 +314,7 @@ private fun Follow(youTube: YouTube, store: Store, link: String, title: String?,
 /** What he can do with a video of YouTube's, as under the video there. */
 @Composable
 private fun Thoughts(youTube: YouTube, store: Store, link: String, title: String?, wide: Boolean, touch: () -> Unit) = Row(Modifier.fillMaxWidth(), if (wide) Arrangement.spacedBy(4.dp) else Arrangement.SpaceBetween, Alignment.CenterVertically) {
-    val like = youTube.about?.like
+    val like = youTube.like
     val lit = Look.night.primary
     fun rate(how: String) { touch(); if (youTube.isSignedIn) youTube.rate(how) else youTube.mark(link, title) }
     if (wide) { Follow(youTube, store, link, title, touch); Spacer(Modifier.weight(1f)) }

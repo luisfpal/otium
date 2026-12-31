@@ -10,7 +10,7 @@ import { intoPlaylist, sharing } from './Library';
 import { GoesOn } from './Settings';
 import { formats } from './engine';
 import { Cover, Glass, Icon, IconButton, Sheet, SheetTitle, Tap, ask, clock, film, space, type, useEdges, useLook } from './look';
-import { follow, mark, rate, useAbout } from './marks';
+import { follow, mark, rate, useAbout, useLike } from './marks';
 import { type Sleep, close, hasNext, next, play, player, previous, see, seek, setOpen, setSleep, setSpeed, show, skip, toggle, tryAgain, turnRepeat, upNext, usePlayer, video } from './player';
 import { coverOf, item, saveNow, useStore } from './store';
 import { tr } from './tongue';
@@ -155,7 +155,7 @@ function Follow({ touch }: { touch: () => void }) {
 
 /** What he can do with a video of YouTube's, as under the video there. */
 function Thoughts({ isWide, touch }: { isWide: boolean; touch: () => void }) {
-  const { now } = usePlayer(), { isIn } = useStore(), like = useAbout()?.like, link = now?.id ? undefined : now?.link;
+  const { now } = usePlayer(), { isIn } = useStore(), like = useLike(), link = now?.id ? undefined : now?.link;
   if (!link) return null;
   const think = (how: 'LIKE' | 'DISLIKE') => () => { touch(); if (isIn) rate(how); else mark(link, now!.title); };
   return (
