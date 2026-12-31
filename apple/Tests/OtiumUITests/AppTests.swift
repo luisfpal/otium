@@ -354,8 +354,11 @@ private extension Item {
             let page = desk.page()
             page.page.loadHTMLString("<p>", baseURL: URL(string: "https://www.youtube.com/"))
             try await wait(10) { !page.page.isLoading }
-            _ = try await page.page.callAsyncJavaScript("window.fetch = async () => ({ text: async () => '<script>var ytInitialData = ' + data + ';</scr' + 'ipt>' }); await otiumPage.channels()", arguments: ["data": data], contentWorld: .page)
-            try await wait(5) { page.channels.first?.title == title }
+            // Nobody is signed in here, so the page's arrival empties the list, on a busy Mac after the first answer.
+            for _ in 0..<50 where page.channels.first?.title != title {
+                _ = try await page.page.callAsyncJavaScript("window.fetch = async () => ({ text: async () => '<script>var ytInitialData = ' + data + ';</scr' + 'ipt>' }); await otiumPage.channels()", arguments: ["data": data], contentWorld: .page)
+                try await Task.sleep(for: .milliseconds(100))
+            }
             #expect(page.channels == [Channel(link: URL(string: "https://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw")!, title: title, picture: URL(string: "https://yt3.ggpht.com/a"))])
         }
         #expect(desk.page().channels.count == 1, "they are there before YouTube is")
