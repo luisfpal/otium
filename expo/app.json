@@ -2,7 +2,7 @@
   "expo": {
     "name": "Otium",
     "slug": "otium",
-    "version": "2.8",
+    "version": "2.9",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "icon": "../docs/icon.png",
