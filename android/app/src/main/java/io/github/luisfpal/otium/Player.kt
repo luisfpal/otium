@@ -2,6 +2,7 @@ package io.github.luisfpal.otium
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +20,7 @@ import kotlinx.serialization.Serializable
 
 /** What is playing, whether from the list or straight from YouTube. */
 @Serializable
-data class Now(val id: String?, val link: String?, val uri: String?, val title: String, val channel: String?, val kind: Format.Kind) {
+data class Now(val id: String?, val link: String?, val uri: String?, val title: String, val channel: String?, val kind: Format.Kind, val maker: String? = null) {
     /** The video of YouTube's he is watching. What he saved is his own, and nothing of YouTube's belongs beside it. */
     val watched get() = link.takeIf { id == null }
     val thumbnail get() = link?.let(Links::videoId)?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
@@ -27,7 +28,11 @@ data class Now(val id: String?, val link: String?, val uri: String?, val title: 
 
 /** What was on when the app closed, so it is there again when he comes back. */
 @Serializable
-data class Last(val now: Now, val queue: Queue, val time: Long, val length: Long)
+data class Last(val now: Now, val queue: Queue, val time: Long, val length: Long, val films: List<Film> = emptyList(), val at: Int = 0)
+
+/** A video of YouTube's in the row that plays by itself. */
+@Serializable
+data class Film(val link: String, val title: String = "")
 
 sealed interface Sleep {
     data class At(val time: Long) : Sleep
@@ -91,13 +96,51 @@ class Player(private val context: Context, val store: Store, private val scope: 
         private set
     private var ads = emptyList<Ad>()
     /** With one song on repeat, Next would only start it again. */
-    val hasNext get() = queue.next(auto = false).let { it != null && it != queue.now }
-    val hasPrevious get() = queue.previous() != null
+    val hasNext get() = queue.next(auto = false).let { it != null && it != queue.now } || film != null
+    val hasPrevious get() = queue.previous() != null || at > 0
+
+    // What follows a video of YouTube's
+
+    /** The videos that stood below the one he picked, that one first. */
+    var films by mutableStateOf<List<Film>>(emptyList())
+        private set
+    /** Which of them this is. */
+    var at by mutableStateOf(0)
+        private set
+    /** Called with each video of YouTube's as it starts, also with the screen off. */
+    var onWatch: (String) -> Unit = {}
+    /** What YouTube would play after a video. */
+    var suggest: (String) -> String? = { null }
+    private val film get() = films.getOrNull(at + 1) ?: now?.link?.takeIf { films.isNotEmpty() }?.let(suggest)?.takeIf { link -> films.none { it.link == link } }?.let { Film(it) }
+
+    /** The next video plays by itself. */
+    var goesOn by mutableStateOf(settings.getBoolean("goesOn", true))
+        private set
+    fun goOn(on: Boolean) { goesOn = on; settings.edit { putBoolean("goesOn", on) } }
+
+    /** Between two of them it asks, when nobody has touched it for long. */
+    var minds by mutableStateOf(settings.getBoolean("minds", true))
+        private set
+    fun mind(on: Boolean) { minds = on; settings.edit { putBoolean("minds", on) } }
+
+    /** Nobody touched it for hours, so it waits for a word. */
+    var asks by mutableStateOf(false)
+        private set
+    private var goOn: () -> Unit = {}
+    internal var touchedAt = SystemClock.elapsedRealtime()
+    fun touch() { touchedAt = SystemClock.elapsedRealtime() }
+
+    /** Plays one of the row. What he did not pick himself does not open the player. */
+    fun see(new: Int, opens: Boolean = false) {
+        films.getOrNull(new)?.let { at = new; watch(it, opens) }
+    }
 
     // Starting something
 
     /** Plays one item; the rest of what he is looking at follows it. */
     fun play(item: Item, among: List<Item>) {
+        films = emptyList()
+        at = 0
         queue = queue.play(item.id, among.filter { it.uri != null }.map { it.id })
         start(item)
     }
@@ -116,19 +159,19 @@ class Player(private val context: Context, val store: Store, private val scope: 
         queue = queue.next(playable.map { it.id })
         keepPlace()
         onChange()
-        store.say(if (playable.size == 1) "Plays next" else "${playable.size} play next")
+        store.say(if (playable.size == 1) tr("Plays next") else tr("{} play next", playable.size))
     }
 
-    fun playQueued(id: String, fromStart: Boolean = false) {
+    fun playQueued(id: String, fromStart: Boolean = false, opens: Boolean = true) {
         val item = store.item(id) ?: return
         queue = queue.move(id)
-        start(item, fromStart)
+        start(item, fromStart, opens)
     }
 
     /** What he picks goes on where he left it. A song that only comes next in the row starts at its start. */
-    private fun start(item: Item, fromStart: Boolean = false) {
+    private fun start(item: Item, fromStart: Boolean = false, opens: Boolean = true) {
         val uri = item.uri ?: return
-        if (!store.has(uri)) return store.say("“${item.title ?: "That file"}” is no longer where it was.")
+        if (!store.has(uri)) return store.say(tr("“{}” is no longer where it was.", item.title ?: tr("That file")))
         begin(Now(item.id, item.link, uri, item.title.orEmpty(), item.channel, item.kind))
         length = (item.seconds ?: 0) * 1000L
         ads = item.ads.orEmpty()
@@ -142,15 +185,16 @@ class Player(private val context: Context, val store: Store, private val scope: 
             captions = listOf(kept.caption)
             showWanted()
         }
-        if (item.kind == Format.Kind.Video) isOpen = true
+        if (item.kind == Format.Kind.Video && opens) isOpen = true
         open(Uri.parse(uri), if (fromStart && length in 1..LONG) 0 else item.position)
     }
 
     /** A file another app handed over for this moment. */
     fun playLent(uri: Uri) {
         scope.launch {
-            val found = store.lent(uri) ?: return@launch store.say("No song or video there.")
+            val found = store.lent(uri) ?: return@launch store.say(tr("No song or video there."))
             queue = queue.clear()
+            films = emptyList()
             begin(Now(null, null, uri.toString(), found.title, found.artist, found.kind))
             isOpen = true
             open(uri, 0)
@@ -158,19 +202,30 @@ class Player(private val context: Context, val store: Store, private val scope: 
     }
 
     /** Watches a YouTube video without saving it. The saved file is used when there is one. */
-    fun watch(link: String, title: String?) {
-        store.items.firstOrNull { it.link == link && it.kind == Format.Kind.Video && it.uri != null }?.let { isOpen = true; return play(it, listOf(it)) }
-        isOpen = true
+    fun watch(link: String, title: String?, after: List<Film> = emptyList()) {
+        films = listOf(Film(link, title.orEmpty())) + after
+        at = 0
+        watch(films[0], opens = true)
+    }
+
+    private fun watch(film: Film, opens: Boolean) {
+        val (link, title) = film
+        if (opens) isOpen = true
+        store.items.firstOrNull { it.link == link && it.kind == Format.Kind.Video && it.uri != null }?.let {
+            queue = queue.play(it.id, listOf(it.id))
+            return start(it, opens = opens)
+        }
         if (link == now?.link && failure == null && now?.id == null && isLoaded) return
         queue = queue.clear()
-        begin(Now(null, link, null, title.orEmpty(), null, Format.Kind.Video))
+        begin(Now(null, link, null, title, null, Format.Kind.Video))
+        onWatch(link)
         isWaiting = true
         // His place from the start, so it is not lost when YouTube refuses or there is no connection.
         time = settings.getLong(place(link), 0)
         scope.launch { store.shared.ads.find(link)?.let { if (now?.link == link) ads = it } }
         scope.launch {
             val name = Titles.fetch(link) ?: return@launch
-            if (now?.link == link) { now = now?.copy(title = name.title, channel = name.channel); onChange() }
+            if (now?.link == link) { now = now?.copy(title = name.title, channel = name.channel, maker = name.maker); onChange() }
         }
         asking = scope.launch {
             try {
@@ -191,6 +246,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     private fun begin(new: Now) {
         keepPlace()
+        asks = false
         asking?.cancel()
         backend?.close()
         now = new
@@ -245,7 +301,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
                 time = report.at
                 if (!isLive) ads.landing(last / 1000.0, time / 1000.0, length / 1000.0)?.let {
                     seek((it * 1000).toLong())
-                    store.say("Ad skipped")
+                    store.say(tr("Ad skipped"))
                 }
                 if (System.currentTimeMillis() - kept > 5_000) keepPlace()
                 return
@@ -263,7 +319,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
                 Log.w("Otium", "${now?.title}: ${report.why}")
                 val uri = opened
                 if (backend === phone && uri != null && now?.uri != null) open(uri, time, vlc)
-                else refuse(if (now?.uri != null) "This file does not play." else "The video stopped. Check the connection.")
+                else refuse(if (now?.uri != null) tr("This file does not play.") else tr("The video stopped. Check the connection."))
             }
         }
         onChange()
@@ -284,12 +340,28 @@ class Player(private val context: Context, val store: Store, private val scope: 
         // The end can be reported just after he, or the sleep timer, stopped it.
         if (System.currentTimeMillis() - stopped < 1000) return rest()
         if (sleep == Sleep.EndOfThis) { sleep = null; return rest() }
-        if (queue.repeat == Repeat.One || (queue.items.all { it == queue.now } && queue.repeat == Repeat.All)) {
+        if (queue.repeat == Repeat.One || (films.isEmpty() && queue.items.all { it == queue.now } && queue.repeat == Repeat.All)) {
             backend?.seek(0)
             backend?.play()
             return
         }
-        queue.next(auto = true)?.let { playQueued(it, fromStart = true) } ?: rest()
+        val next = follower(auto = true) ?: return rest()
+        val patience = if (now?.watched != null) PATIENCE else PATIENCE * 2
+        if (!minds || SystemClock.elapsedRealtime() - touchedAt < patience) return next()
+        rest()
+        goOn = next
+        asks = true
+        onChange()
+    }
+
+    /** What comes after this: his own row first, then the videos below the one he picked, then what YouTube would play. */
+    private fun follower(auto: Boolean): (() -> Unit)? {
+        queue.next(auto)?.takeIf { films.isEmpty() || it != queue.now }?.let { id -> return { playQueued(id, fromStart = true, opens = !auto) } }
+        val film = film.takeIf { goesOn || !auto } ?: return null
+        return {
+            if (at + 1 !in films.indices) films = films + film
+            see(at + 1)
+        }
     }
 
     /** At the end: quiet, at the start, ready to play again. */
@@ -308,12 +380,13 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     fun play() {
         val was = now ?: return
+        if (asks) { asks = false; touch(); return goOn() }
         if (!isLoaded && was.id != null) {
             keepPlace()
             return store.item(was.id)?.let { start(it) } ?: stop()
         }
         if (opened == null || (failure != null && was.uri == null)) {
-            if (was.link != null && was.id == null) { keepPlace(); now = null; watch(was.link, was.title) }
+            if (was.link != null && was.id == null) { keepPlace(); now = null; watch(Film(was.link, was.title), isOpen) }
             return
         }
         if (failure != null) return
@@ -338,19 +411,22 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     fun skip(by: Long) = seek(time + by)
 
-    fun next() { queue.next(auto = false)?.let(::skipTo) }
+    fun next() { follower(auto = false)?.let(::skip) }
 
     /** A song he skips is done with; it does not wait in its middle. */
-    private fun skipTo(id: String) {
+    private fun skip(to: () -> Unit) {
         if (length in 1..LONG) time = 0
-        playQueued(id, fromStart = true)
+        to()
     }
 
     /** As on every player: back to the start first, then to the one before. */
     fun previous() {
         val before = queue.previous()
-        if (time > 3_000 || before == null) seek(0) else skipTo(before)
+        if (time > 3_000 || (before == null && at == 0)) seek(0) else skip { if (before != null) playQueued(before, fromStart = true) else see(at - 1) }
     }
+
+    /** The lock screen knows two buttons here: this one never goes to the start. */
+    fun before() = skip { queue.previous()?.let { playQueued(it, fromStart = true) } ?: see(at - 1) }
 
     fun playAt(new: Float) {
         speed = ((new * 20).roundToInt() / 20f).coerceIn(SPEEDS)
@@ -400,7 +476,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
         val at = now
         val found = at?.id?.let(store::item)?.let { store.words(it) } ?: Words(caption, caption.cues())
         if (now?.link != at?.link) return
-        if (found.cues.isEmpty()) store.say("The captions did not arrive.") else words = found
+        if (found.cues.isEmpty()) store.say(tr("The captions did not arrive.")) else words = found
     }
 
     /** YouTube's captions are drawn by the app, the same with and without a connection. Those inside a file are drawn by the engine. */
@@ -441,6 +517,8 @@ class Player(private val context: Context, val store: Store, private val scope: 
         isPlaying = false
         isWaiting = false
         queue = queue.clear()
+        films = emptyList()
+        asks = false
         sleepAt(null)
         settings.edit { remove("last") }
         onChange()
@@ -466,6 +544,8 @@ class Player(private val context: Context, val store: Store, private val scope: 
         queue = last.queue.keep { store.item(it) != null }
         time = last.time
         length = last.length
+        films = last.films
+        at = last.at
     }
 
     private fun followStore() {
@@ -508,7 +588,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
         val now = now ?: return
         val place = if (!isLive && (length <= 0 || time > EDGE && time < length - EDGE)) time else 0
         // A file that another app lent is gone with that app.
-        if (now.id != null || now.link != null) settings.edit { putString("last", Shared.json.encodeToString(Last(now, queue, place, length))) }
+        if (now.id != null || now.link != null) settings.edit { putString("last", Shared.json.encodeToString(Last(now, queue, place, length, films, at))) }
         if (now.id != null) store.keep(place, now.id)
         else if (now.link != null) settings.edit { if (place > 0) putLong(place(now.link), place) else remove(place(now.link)) }
     }
@@ -519,6 +599,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
         /** Longer than this is no song: it goes on where he left it even when it only comes next. */
         private const val LONG = 600_000L
         private const val EDGE = 5_000L
+        internal const val PATIENCE = 7_200_000L
         private const val FADE = 10_000L
         val SPEEDS = 0.5f..2.5f
         const val FARTHEST_SLEEP = 180

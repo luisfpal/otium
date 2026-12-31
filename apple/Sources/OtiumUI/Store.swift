@@ -118,7 +118,7 @@ struct Reading: Identifiable, Equatable {
 
     func add(_ text: String, title: String? = nil) {
         let links = Links.find(in: text)
-        guard !links.isEmpty else { return say("That is not a YouTube video or playlist.") }
+        guard !links.isEmpty else { return say(tr("That is not a YouTube video or playlist.")) }
         insert(links.filter { !Links.isList($0) }.map { Item(link: $0, format: format) })
         for list in links where Links.isList(list) { read(list, title) }
     }
@@ -127,13 +127,13 @@ struct Reading: Identifiable, Equatable {
     func save(_ link: URL, title: String?, channel: String?, as format: Format) {
         if let same = items.first(where: { $0.link == link && $0.formatID == format.id && $0.state != .ready }) {
             if case .failed = same.state { return download(same.id) }
-            return say(same.isUnfinished ? "Already on its way." : "You already have it.")
+            return say(same.isUnfinished ? tr("Already on its way.") : tr("You already have it."))
         }
         var item = Item(link: link, title: title, channel: channel, format: format)
         item.state = .waiting
         items.insert(item, at: 0)
         fill()
-        say("Saving to your library.")
+        say(tr("Saving to your library."))
     }
 
     func read(_ list: URL, _ title: String? = nil) {
@@ -207,7 +207,7 @@ struct Reading: Identifiable, Equatable {
     /// Files he opens or drops. On a Mac they stay where they are; an iPhone lends them for a moment, so it keeps a copy.
     @discardableResult func add(files: [URL]) -> [Item] {
         let found = files.flatMap(Self.unfold).compactMap { file in MediaTypes.kind(of: file).map { (file, $0) } }
-        guard !found.isEmpty else { say("No song or video there."); return [] }
+        guard !found.isEmpty else { say(tr("No song or video there.")); return [] }
         return found.reversed().compactMap { file, kind in
             #if os(macOS)
             return include(file, kind)
@@ -219,7 +219,7 @@ struct Reading: Identifiable, Equatable {
                 try FileManager.default.copyItem(at: file, to: copy)
                 return include(try shelf.add(copy, title: file.deletingPathExtension().lastPathComponent, kind: kind), kind)
             } catch {
-                say("“\(file.lastPathComponent)” could not be copied: \(error.localizedDescription)")
+                say(tr("“{}” could not be copied: {}", file.lastPathComponent, error.localizedDescription))
                 return nil
             }
             #endif
@@ -294,7 +294,7 @@ struct Reading: Identifiable, Equatable {
             change(id) { $0.title = title; $0.state = state; $0.isRenamed = true }
             onRemoved()
         } catch {
-            say("It could not be renamed: \(error.localizedDescription)")
+            say(tr("It could not be renamed: {}", error.localizedDescription))
         }
     }
 
@@ -310,7 +310,7 @@ struct Reading: Identifiable, Equatable {
 
     @discardableResult func addPlaylist(_ name: String, with ids: [Item.ID] = []) -> Playlist {
         let taken = Set(playlists.map(\.name)), clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let playlist = Playlist(name: Names.free(clean.isEmpty ? "New playlist" : clean) { taken.contains($0) }, items: ids)
+        let playlist = Playlist(name: Names.free(clean.isEmpty ? tr("New playlist") : clean) { taken.contains($0) }, items: ids)
         playlists.append(playlist)
         return playlist
     }
@@ -328,7 +328,7 @@ struct Reading: Identifiable, Equatable {
     func remove(playlist: Playlist.ID) {
         guard let place = playlists.firstIndex(where: { $0.id == playlist }) else { return }
         let gone = playlists.remove(at: place)
-        say("“\(gone.name)” is deleted. What was in it stays in your library.") { [self] in playlists.insert(gone, at: min(place, playlists.count)) }
+        say(tr("“{}” is deleted. What was in it stays in your library.", gone.name)) { [self] in playlists.insert(gone, at: min(place, playlists.count)) }
     }
 
     private func edit(_ id: Playlist.ID, _ change: (inout Playlist) -> Void) {
@@ -376,11 +376,12 @@ struct Reading: Identifiable, Equatable {
         remove(ids)
         var moved: [(from: URL, to: URL)] = []
         for file in files {
-            do { if let place = try Device.delete(file) { moved.append((file, place)) } } catch { return say("“\(file.lastPathComponent)” could not be deleted: \(error.localizedDescription)") }
+            do { if let place = try Device.delete(file) { moved.append((file, place)) } } catch { return say(tr("“{}” could not be deleted: {}", file.lastPathComponent, error.localizedDescription)) }
         }
         if !withFiles { leaveOut(gone.compactMap(\.file), true) }
-        let what = gone.count == 1 ? "“\(gone[0].title ?? "That one")” is" : "\(gone.count) items are"
-        say("\(what) \(files.isEmpty ? "out of the library" : "in the Trash")") { [self] in
+        let what = gone.count == 1 ? tr(files.isEmpty ? "“{}” is out of the library" : "“{}” is in the Trash", gone[0].title ?? tr("That one"))
+            : tr(files.isEmpty ? "{} items are out of the library" : "{} items are in the Trash", gone.count)
+        say(what) { [self] in
             for (from, to) in moved { try? FileManager.default.moveItem(at: to, to: from) }
             leaveOut(gone.compactMap(\.file), false)
             let now = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -421,7 +422,7 @@ struct Reading: Identifiable, Equatable {
         #if os(macOS)
         let unfinished = items.count { $0.isUnfinished }
         if unfinished > 0, activity == nil {
-            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Downloading")
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: tr("Downloading"))
         } else if unfinished == 0, let running = activity {
             ProcessInfo.processInfo.endActivity(running)
             activity = nil
@@ -519,17 +520,17 @@ struct Reading: Identifiable, Equatable {
 
     private func staging(_ id: Item.ID) -> URL { support.appending(path: "partial").appending(path: id.uuidString) }
 
-    private func change(_ id: Item.ID, _ edit: (inout Item) -> Void) {
+    func change(_ id: Item.ID, _ edit: (inout Item) -> Void) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         edit(&items[index])
     }
 
     private func save() {
-        do { try itemsFile.save(items) } catch { say("The list could not be saved: \(error.localizedDescription)") }
+        do { try itemsFile.save(items) } catch { say(tr("The list could not be saved: {}", error.localizedDescription)) }
     }
 
     private func save(playlists: [Playlist]) {
-        do { try playlistsFile.save(playlists) } catch { say("The playlists could not be saved: \(error.localizedDescription)") }
+        do { try playlistsFile.save(playlists) } catch { say(tr("The playlists could not be saved: {}", error.localizedDescription)) }
     }
 
     func say(_ text: String) { say(text, undo: nil) }

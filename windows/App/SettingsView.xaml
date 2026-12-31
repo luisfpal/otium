@@ -1,0 +1,21 @@
+<UserControl x:Class="Otium.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="clr-namespace:Otium">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Headline}" Height="26" Margin="20,15" Text="{o:Say Settings}"/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="20,0" MaxWidth="640" HorizontalAlignment="Left">
+        <CheckBox x:Name="GoesOn" Style="{StaticResource Switch}" Content="{o:Say Play the next video by itself}" Click="TurnGoesOn"/>
+        <CheckBox x:Name="Minds" Style="{StaticResource Switch}" Click="TurnMinds">
+          <StackPanel><TextBlock Style="{StaticResource Text}" Text="{o:Say 'Ask if I\'m still there'}"/><TextBlock Style="{StaticResource Detail}" TextWrapping="Wrap" Margin="0,2,0,0" Text="{o:Say 'After 2 hours of YouTube, or 4 hours of your own files, without a touch.'}"/></StackPanel>
+        </CheckBox>
+        <DockPanel MinHeight="56">
+          <Button x:Name="LanguageButton" DockPanel.Dock="Right" Style="{StaticResource Press}" Foreground="{DynamicResource Accent}" Margin="0,0,-12,0" Click="AskLanguage"/>
+          <TextBlock Style="{StaticResource Text}" Text="{o:Say Language}"/>
+        </DockPanel>
+        <DockPanel MinHeight="56">
+          <Button x:Name="LookButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Margin="0,0,-10,0" ToolTip="{o:Say Check for a newer version}" AutomationProperties.Name="{o:Say Check for a newer version}" Click="Look"><o:Icon Is="retry" Size="18"/></Button>
+          <StackPanel VerticalAlignment="Center"><TextBlock x:Name="VersionText" Style="{StaticResource Text}"/><TextBlock x:Name="VersionSays" Style="{StaticResource Detail}" Margin="0,2,0,0"/></StackPanel>
+        </DockPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

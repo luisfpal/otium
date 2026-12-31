@@ -11,6 +11,8 @@ struct Now: Codable, Equatable {
     var title: String
     var channel: String?
     var kind: Format.Kind
+    /// Its maker's page on YouTube.
+    var maker: URL?
 
     /// The video of YouTube's he is watching. What he saved is his own, and nothing of YouTube's belongs beside it.
     var watched: URL? { id == nil ? link : nil }
@@ -22,6 +24,14 @@ private struct Last: Codable {
     var queue: Queue
     var time: Double
     var length: Double
+    var films: [Film]?
+    var at: Int?
+}
+
+/// A video of YouTube's in the row that plays.
+struct Film: Codable, Equatable {
+    let link: URL
+    let title: String
 }
 
 enum Sleep: Equatable {
@@ -35,6 +45,8 @@ enum Sleep: Equatable {
     private static let edge = 5.0
     static let speeds = 0.5...2.5
     static let farthestSleep = 180.0
+    /// So long without a sign of him, and it asks. Twice as long for what he saved.
+    static let patience = 7200.0
 
     private(set) var now: Now?
     private(set) var isPlaying = false
@@ -83,6 +95,8 @@ enum Sleep: Equatable {
         self.settings = settings
         system = SystemBackend()
         backend = system
+        goesOn = settings.object(forKey: "goesOn") as? Bool ?? true
+        minds = settings.object(forKey: "minds") as? Bool ?? true
         speed = settings.object(forKey: "speed") as? Double ?? 1
         quality = settings.object(forKey: "quality") as? Int
         places = settings.dictionary(forKey: "places") as? [String: Double] ?? [:]
@@ -102,6 +116,50 @@ enum Sleep: Equatable {
         queue.keep { store.item($0) != nil }
         time = last.time
         length = last.length
+        films = last.films ?? []
+        at = last.at ?? 0
+    }
+
+    // MARK: What follows a video of YouTube's
+
+    /// The videos that stood below the one he picked, that one first.
+    private(set) var films: [Film] = []
+    /// Which of them this is.
+    private(set) var at = 0
+    /// What YouTube would play after a video.
+    @ObservationIgnored var suggest: (URL) -> URL? = { _ in nil }
+    private var film: Film? {
+        if films.indices.contains(at + 1) { return films[at + 1] }
+        guard !films.isEmpty, let next = now?.link.flatMap(suggest), !films.contains(where: { $0.link == next }) else { return nil }
+        return Film(link: next, title: "")
+    }
+
+    /// The next video plays by itself.
+    private(set) var goesOn: Bool
+    func goOn(_ on: Bool) { goesOn = on; settings.set(on, forKey: "goesOn") }
+    /// Between two of them it asks, when there was no sign of him for long.
+    private(set) var minds: Bool
+    func mind(_ on: Bool) { minds = on; settings.set(on, forKey: "minds") }
+    /// It waits for a word from him.
+    private(set) var asks = false
+    @ObservationIgnored private var onward: () -> Void = {}
+    @ObservationIgnored private var touchedAt = Date.now
+    private func touch() { touchedAt = .now }
+    /// Seconds since anyone touched this device. On a Mac any key or move counts, also in another app.
+    @ObservationIgnored lazy var quiet: () -> Double = { [weak self] in
+        let here = -(self?.touchedAt.timeIntervalSinceNow ?? 0)
+        #if os(macOS)
+        return min(here, CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!))
+        #else
+        return here
+        #endif
+    }
+
+    /// Plays one of the row. What he did not pick himself does not open the player.
+    func see(_ new: Int, opens: Bool = false) {
+        guard films.indices.contains(new) else { return }
+        at = new
+        view(films[new], opens: opens)
     }
 
     public private(set) var isLive = false
@@ -113,6 +171,8 @@ enum Sleep: Equatable {
 
     /// Plays one item; the rest of what he is looking at follows it.
     func play(_ item: Item, among items: [Item]) {
+        touch()
+        (films, at) = ([], 0)
         queue.play(item.id, among: items.filter { $0.file != nil }.map(\.id))
         start(item)
     }
@@ -130,19 +190,19 @@ enum Sleep: Equatable {
         guard now != nil else { return playAll(playable) }
         queue.next(playable.map(\.id))
         keepPlace()
-        store.say(playable.count == 1 ? "Plays next" : "\(playable.count) play next")
+        store.say(playable.count == 1 ? tr("Plays next") : tr("{} play next", playable.count))
     }
 
-    func play(queued id: Item.ID, fromStart: Bool = false) {
+    func play(queued id: Item.ID, fromStart: Bool = false, opens: Bool = true) {
         guard let item = store.item(id) else { return }
         queue.move(to: id)
-        start(item, fromStart: fromStart)
+        start(item, fromStart: fromStart, opens: opens)
     }
 
     /// What he picks goes on where he left it. A song that only comes next in the row starts at its start.
-    private func start(_ item: Item, fromStart: Bool = false) {
+    private func start(_ item: Item, fromStart: Bool = false, opens: Bool = true) {
         guard let file = item.file, FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
-            store.say("“\(item.title ?? "That file")” is no longer where it was.")
+            store.say(tr("“{}” is no longer where it was.", item.title ?? tr("That file")))
             return
         }
         begin(Now(id: item.id, link: item.link, file: file, title: item.title ?? file.lastPathComponent, channel: item.channel, kind: item.kind))
@@ -157,20 +217,28 @@ enum Sleep: Equatable {
             captions = [words.caption]
             await showWanted(kept: words)
         }
-        if item.kind == .video { isOpen = true }
+        if item.kind == .video, opens { isOpen = true }
         open(file, at: fromStart && length > 0 && length <= Self.long ? 0 : item.position)
     }
 
     /// Watches a YouTube video without saving it. The saved file is used when there is one.
-    func watch(_ link: URL, title: String?) {
+    func watch(_ link: URL, title: String?, after: [Film] = []) {
+        touch()
+        films = [Film(link: link, title: title ?? "")] + after
+        at = 0
+        view(films[0], opens: true)
+    }
+
+    private func view(_ film: Film, opens: Bool) {
+        let link = film.link
+        if opens { isOpen = true }
         if let saved = store.items.first(where: { $0.link == link && $0.kind == .video && $0.file != nil }) {
-            isOpen = true
-            return play(saved, among: [saved])
+            queue.play(saved.id, among: [saved.id])
+            return start(saved, opens: opens)
         }
-        guard link != now?.link || failure != nil || now?.id != nil || !isLoaded else { isOpen = true; return }
+        guard link != now?.link || failure != nil || now?.id != nil || !isLoaded || asks else { return }
         queue.clear()
-        begin(Now(id: nil, link: link, file: nil, title: title ?? "", channel: nil, kind: .video))
-        isOpen = true
+        begin(Now(id: nil, link: link, file: nil, title: film.title, channel: nil, kind: .video))
         isWaiting = true
         // His place from the start, so it is not lost when YouTube refuses or there is no connection.
         time = Links.videoID(link).flatMap { places[$0] } ?? 0
@@ -204,6 +272,7 @@ enum Sleep: Equatable {
             guard let name = await Titles.fetch(link), now?.link == link else { return }
             now?.title = name.title
             now?.channel = name.author_name
+            now?.maker = name.author_url
         }
     }
 
@@ -213,6 +282,7 @@ enum Sleep: Equatable {
         backend.close()
         address = nil
         now = new
+        asks = false
         time = 0
         length = 0
         isLive = false
@@ -292,7 +362,7 @@ enum Sleep: Equatable {
         if let id = now?.id, let item = store.item(id) { words = await store.words(of: item); return }
         let cues = await caption.cues()
         guard now?.link == link else { return }
-        if cues.isEmpty { store.say("The captions did not arrive.") } else { words = Words(caption: caption, cues: cues) }
+        if cues.isEmpty { store.say(tr("The captions did not arrive.")) } else { words = Words(caption: caption, cues: cues) }
     }
 
     /// YouTube's captions are drawn by the app, the same with and without a connection. Those inside a file are drawn by the engine.
@@ -358,7 +428,7 @@ enum Sleep: Equatable {
             time = seconds
             if !isLive, let after = ads.landing(from: last, to: seconds, length: length) {
                 seek(to: after)
-                store.say("Ad skipped")
+                store.say(tr("Ad skipped"))
             }
             if Date.now.timeIntervalSince(kept) > 5 { keepPlace() }
         case .length(let seconds):
@@ -407,12 +477,25 @@ enum Sleep: Equatable {
             sleep = nil
             return rest()
         }
-        if queue.repeat == .one || (queue.items.allSatisfy { $0 == queue.now } && queue.repeat == .all) {
+        if queue.repeat == .one || (films.isEmpty && queue.items.allSatisfy { $0 == queue.now } && queue.repeat == .all) {
             backend.seek(to: 0)
             return backend.play()
         }
-        guard let next = queue.next(auto: true) else { return rest() }
-        play(queued: next, fromStart: true)
+        guard let next = follower(auto: true) else { return rest() }
+        if !minds || quiet() < Self.patience * (now?.watched == nil ? 2 : 1) { return next() }
+        rest()
+        onward = next
+        asks = true
+    }
+
+    /// What comes after this: his own row first, then the videos below the one he picked, then what YouTube would play.
+    private func follower(auto: Bool) -> (() -> Void)? {
+        if let id = queue.next(auto: auto), films.isEmpty || id != queue.now { return { [self] in play(queued: id, fromStart: true, opens: !auto) } }
+        guard goesOn || !auto, let film else { return nil }
+        return { [self] in
+            if !films.indices.contains(at + 1) { films.append(film) }
+            see(at + 1)
+        }
     }
 
     /// At the end: quiet, at the start, ready to play again.
@@ -428,18 +511,21 @@ enum Sleep: Equatable {
     func toggle() { isPlaying ? pause() : play() }
 
     func play() {
+        touch()
+        if asks { asks = false; return onward() }
         if !isLoaded, let was = now {
             keepPlace()
             if let id = was.id { return store.item(id).map { start($0) } ?? stop() }
-            if let link = was.link { return watch(link, title: was.title) }
+            if let link = was.link { return view(Film(link: link, title: was.title), opens: true) }
         }
-        if failure != nil, let link = now?.link, now?.id == nil { failure = nil; let title = now?.title; now = nil; return watch(link, title: title) }
+        if failure != nil, let link = now?.link, now?.id == nil { failure = nil; let title = now?.title ?? ""; now = nil; return view(Film(link: link, title: title), opens: true) }
         if length > Self.long, time > 3 { seek(to: time - 2) }
         stopped = .distantPast
         backend.play()
     }
 
     func pause() {
+        touch()
         stopped = .now
         backend.pause()
         keepPlace()
@@ -455,10 +541,15 @@ enum Sleep: Equatable {
     func skip(_ seconds: Double) { seek(to: time + seconds) }
 
     /// With one song on repeat, Next would only start it again.
-    var hasNext: Bool { queue.next(auto: false).map { $0 != queue.now } ?? false }
-    var hasPrevious: Bool { queue.previous() != nil }
+    var hasNext: Bool { (queue.next(auto: false).map { $0 != queue.now } ?? false) || film != nil }
+    var hasPrevious: Bool { queue.previous() != nil || at > 0 }
 
-    func next() { queue.next(auto: false).map(skip(to:)) }
+    func next() {
+        touch()
+        guard let next = follower(auto: false) else { return }
+        if length <= Self.long { time = 0 }
+        next()
+    }
 
     /// A song he skips is done with; it does not wait in its middle.
     private func skip(to id: Item.ID) {
@@ -468,8 +559,9 @@ enum Sleep: Equatable {
 
     /// As on every player: back to the start first, then to the one before.
     func previous() {
+        touch()
         if time > 3 || !hasPrevious { return seek(to: 0) }
-        queue.previous().map(skip(to:))
+        if at > 0 { see(at - 1) } else { queue.previous().map(skip(to:)) }
     }
 
     func set(speed new: Double) {
@@ -502,6 +594,7 @@ enum Sleep: Equatable {
         asking?.cancel()
         backend.close()
         now = nil
+        (films, at, asks) = ([], 0, false)
         isOpen = false
         isPlaying = false
         queue.clear()
@@ -554,7 +647,7 @@ enum Sleep: Equatable {
         kept = .now
         guard let now else { return }
         let place = !isLive && (length <= 0 || time > Self.edge && time < length - Self.edge) ? time : 0
-        if now.id != nil || now.link != nil, let last = try? JSONEncoder().encode(Last(now: now, queue: queue, time: place, length: length)) { settings.set(last, forKey: "last") }
+        if now.id != nil || now.link != nil, let last = try? JSONEncoder().encode(Last(now: now, queue: queue, time: place, length: length, films: films, at: at)) { settings.set(last, forKey: "last") }
         if let id = now.id {
             store.keep(place: place, of: id)
         } else if let id = now.link.flatMap(Links.videoID) {

@@ -56,9 +56,10 @@ import kotlinx.coroutines.launch
 fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Unit, onPaste: () -> Unit, onSave: () -> Unit) {
     val store = app.store
     val player = app.player
-    if (floating && player.now != null) return PlayerScreen(player, true, float, app.youTube)
+    if (floating && player.now != null) return PlayerScreen(player, true, float, app.youTube) {}
     var onYouTube by rememberSaveable { mutableStateOf(false) }
     var list by rememberSaveable { mutableStateOf<String?>(null) }
+    var showsSettings by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(player.now, player.isOpen, app.youTube.isSignedIn) { if (player.isOpen) app.youTube.lookAt(player.now?.watched) }
     LaunchedEffect(player) { app.youTube.onSay = store::say; player.onPage = { onYouTube = true; app.youTube.watch(it) } }
     BackHandler(onYouTube || list != null) {
@@ -73,7 +74,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
 
     // The page itself knows a swipe for the menu from one that moves its own rows.
     CompositionLocalProvider(LocalContentColor provides colors.onBackground) { ModalNavigationDrawer(
-        { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
+        { ModalDrawerSheet(Modifier.width(304.dp), drawerContainerColor = colors.background) { YouTubeMenu(app.youTube, store, ::closeMenu) } }, drawerState = menu, gesturesEnabled = menu.isOpen,
     ) { Box(Modifier.fillMaxSize().background(colors.background)) {
         // Under the open player nothing is there for a screen reader either.
         Column(Modifier.fillMaxSize().then(if (player.isOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
@@ -87,21 +88,22 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
                     LaunchedEffect(beingRead) { app.youTube.beingRead = beingRead }
                     YouTubeScreen(app.youTube, store.ready.size, { scope.launch { menu.open() } }, { store.add(it, app.youTube.pageName); app.isAdding = true }) { app.isAdding = true }
                 }
-                else Library(store, player, list, { list = it }, app.update, onLinks)
+                else Library(store, player, list, { list = it }, app.update, { showsSettings = true }, onLinks)
             }
             if (player.now != null) NowBar(player)
             Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
-                Place(R.drawable.ic_library, "Library", !onYouTube, Modifier.weight(1f)) { if (!onYouTube) list = null; onYouTube = false }
+                Place(R.drawable.ic_library, tr("Library"), !onYouTube, Modifier.weight(1f)) { if (!onYouTube) list = null; onYouTube = false }
                 Place(R.drawable.ic_youtube, "YouTube", onYouTube, Modifier.weight(1f)) { if (onYouTube) app.youTube.goHome(); onYouTube = true }
             }
         }
         AnimatedVisibility(player.isOpen && player.now != null, enter = slideInVertically(spring(stiffness = 400f)) { it }, exit = slideOutVertically(spring(stiffness = 400f)) { it }) {
-            PlayerScreen(player, false, float, app.youTube)
+            PlayerScreen(player, false, float, app.youTube) { player.isOpen = false; onYouTube = true; app.youTube.show(it) }
         }
         if (player.isOpen) Notice(store.notice, store.undo, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         else Notice(store.notice, store.undo, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (player.now == null) 56.dp else 120.dp))
     } } }
     MarkSheet(app.youTube)
+    if (showsSettings) Settings(player, app.update, app.youTube::speak) { showsSettings = false }
     if (app.isAdding) AddSheet(store, { app.isAdding = false; store.forgetReadings() }, onPaste, onSave)
 }
 
@@ -118,7 +120,7 @@ private fun Place(icon: Int, name: String, on: Boolean, modifier: Modifier, go: 
 @Composable
 private fun NowBar(player: Player) {
     val now = player.now ?: return
-    Box(Modifier.padding(horizontal = 8.dp).clip(Look.bigShape).background(colors.surfaceContainer).clickable(onClickLabel = "Open the player", onClick = player::show)) {
+    Box(Modifier.padding(horizontal = 8.dp).clip(Look.bigShape).background(colors.surfaceContainer).clickable(onClickLabel = tr("Open the player"), onClick = player::show)) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 8.dp, end = 4.dp), Arrangement.spacedBy(Look.gap), Alignment.CenterVertically) {
             Cover(now.thumbnail, now.uri, now.kind, Modifier.size(78.dp, 44.dp).clip(Look.thumbnailShape))
             Column(Modifier.weight(1f)) {
@@ -126,9 +128,9 @@ private fun NowBar(player: Player) {
                 now.channel?.let { Text(it, style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (player.isWaiting) Box(Modifier.size(Look.touch), Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), colors.primary, Look.ring) }
-            else RoundButton(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, if (player.isPlaying) "Pause" else "Play", colors.onSurface, 28.dp) { player.toggle() }
+            else RoundButton(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, if (player.isPlaying) tr("Pause") else tr("Play"), colors.onSurface, 28.dp) { player.toggle() }
             // Next is one tap away and on the lock screen. The title needs the room more.
-            RoundButton(R.drawable.ic_close, "Close the player", colors.onSurfaceVariant) { player.stop() }
+            RoundButton(R.drawable.ic_close, tr("Close the player"), colors.onSurfaceVariant) { player.stop() }
         }
         if (player.length > 0) Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 2.dp).fillMaxWidth().height(2.dp).background(colors.onSurface.copy(alpha = 0.12f), CircleShape)) {
             Box(Modifier.fillMaxWidth((player.time / player.length.toFloat()).coerceIn(0f, 1f)).height(2.dp).background(colors.primary, CircleShape))
@@ -145,7 +147,7 @@ private fun Notice(text: String?, undo: (() -> Unit)?, modifier: Modifier) {
     AnimatedVisibility(text != null, modifier.padding(Look.gap), fadeIn(), fadeOut()) {
         Row(Modifier.clip(Look.menuShape).background(colors.surfaceContainerHigh).padding(start = 16.dp, end = if (canUndo) 4.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(last, Modifier.weight(1f, fill = false).padding(vertical = 10.dp), style = Look.detail, color = colors.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (canUndo) Box(Modifier.height(Look.touch).clip(CircleShape).clickable(role = Role.Button) { undo?.invoke() }.padding(horizontal = 14.dp), Alignment.Center) { Text("Undo", style = Look.action, color = colors.primary) }
+            if (canUndo) Box(Modifier.height(Look.touch).clip(CircleShape).clickable(role = Role.Button) { undo?.invoke() }.padding(horizontal = 14.dp), Alignment.Center) { Text(tr("Undo"), style = Look.action, color = colors.primary) }
         }
     }
 }

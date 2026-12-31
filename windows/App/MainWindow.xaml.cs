@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly Covers covers;
     private readonly LibraryView library;
     private readonly YouTubeView youTube;
+    private readonly SettingsView settings;
     private readonly PlayerView screen;
     private readonly DispatcherTimer noticeEnds = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly SystemControls controls;
@@ -28,13 +29,14 @@ public partial class MainWindow : Window
     {
         (this.store, this.player, this.covers, this.youTube, this.update) = (store, player, covers, youTube, update);
         InitializeComponent();
-        LibraryPlace.Content = Look.Labelled("library", "Library");
         YouTubePlace.Content = Look.Labelled("youtube", "YouTube");
         library = new(store, player, covers);
         // Hidden and not collapsed: a page can only be made where there is room for it.
         youTube.Visibility = Visibility.Hidden;
         PlaceRoom.Children.Add(library);
         PlaceRoom.Children.Add(youTube);
+        settings = new(store, update) { Visibility = Visibility.Collapsed };
+        PlaceRoom.Children.Add(settings);
         screen = new(player, frames, covers) { Visibility = Visibility.Collapsed };
         All.Children.Insert(1, screen);
         SourceInitialized += (_, _) => Look.Dress(this);
@@ -51,7 +53,9 @@ public partial class MainWindow : Window
 
         library.LinksAsked += () => { OpenSaving(); saving!.TakeCopied(); };
         youTube.SaveAsked += OpenSaving;
-        youTube.VideoChosen += (link, title) => _ = player.Watch(link, title);
+        youTube.VideoChosen += (link, title, after) => _ = player.Watch(link, title, after);
+        player.Suggest = link => youTube.What is { Next: { } next } what && what.Id == Links.VideoId(link) ? Links.Find(next).FirstOrDefault() : null;
+        screen.MakerAsked += maker => { player.IsOpen = false; TurnToYouTube(); youTube.Show(maker + "/videos"); };
         youTube.Kept += store.Turn;
         youTube.AccountChanged += ShowHis;
         youTube.ListChosen += (link, title) => { OpenSaving(); _ = store.Add(link, title); };
@@ -67,15 +71,26 @@ public partial class MainWindow : Window
         Drop += Dropped;
         Activated += (_, _) => update.Came();
         update.Changed += ShowVersion;
-        ShowVersion();
         youTube.Said += store.Say;
         screen.MarkMenu = youTube.MarkMenu;
         screen.YouTube = youTube;
-        youTube.WhatChanged += screen.ShowThoughts;
+        youTube.WhatChanged += screen.Show;
         youTube.AccountChanged += () => { if (player.IsOpen) youTube.LookAt(player.Now?.Watched); screen.ShowThoughts(); };
+        Changed += Speak;
+        Speak();
+    }
+
+    /// <summary>What is not in the pages' own text says itself again in his language.</summary>
+    private void Speak()
+    {
+        LibraryPlace.Content = Look.Labelled("library", tr("Library"));
+        SettingsPlace.Content = Look.Labelled("settings", tr("Settings"));
+        ShowVersion();
+        library.Say();
         ShowStore();
         ShowPlaying();
         ShowHis();
+        youTube.Speak();
     }
 
     // Opened with something
@@ -106,17 +121,13 @@ public partial class MainWindow : Window
         static Visibility If(bool shows) => shows ? Visibility.Visible : Visibility.Collapsed;
         ComingVersion.Visibility = If(update.Coming is not null);
         NewVersion.Visibility = If(update.Coming is null && update.Ready is not null);
-        VersionLine.Visibility = If(update.Coming is null && update.Ready is null);
-        if (update.Coming is { } coming) (ComingRing.Part, ComingText.Text, ComingPart.Text) = (coming.Part, $"Getting {coming.Version}", $"{(int)(coming.Part * 100)}%");
+        if (update.Coming is { } coming) (ComingRing.Part, ComingText.Text, ComingPart.Text) = (coming.Part, tr("Getting {}", coming.Version), $"{(int)(coming.Part * 100)}%");
         if (update.Ready is { } ready)
         {
-            NewVersion.Content = Look.Labelled("save", $"Update to {ready}");
-            System.Windows.Automation.AutomationProperties.SetName(NewVersion, $"Update to {ready}");
+            NewVersion.Content = Look.Labelled("save", tr("Update to {}", ready));
+            System.Windows.Automation.AutomationProperties.SetName(NewVersion, tr("Update to {}", ready));
         }
-        (VersionText.Text, VersionSays.Text) = ($"Otium {update.Installed}", update.Says);
     }
-
-    private void AskVersion(object sender, RoutedEventArgs e) => _ = update.TryLook();
 
     private void Restart(object sender, RoutedEventArgs e) { OpensAgain = true; Close(); }
 
@@ -130,9 +141,11 @@ public partial class MainWindow : Window
         _ = youTube.Start();
     }
 
+    private void GoSettings(object sender, RoutedEventArgs e) => (library.Visibility, youTube.Visibility, settings.Visibility) = (Visibility.Collapsed, Visibility.Hidden, Visibility.Visible);
+
     private void TurnToYouTube()
     {
-        (library.Visibility, youTube.Visibility) = (Visibility.Collapsed, Visibility.Visible);
+        (library.Visibility, youTube.Visibility, settings.Visibility) = (Visibility.Collapsed, Visibility.Visible, Visibility.Collapsed);
         YouTubePlace.IsChecked = true;
     }
 
@@ -145,43 +158,52 @@ public partial class MainWindow : Window
     /// <summary>His places on YouTube and the channels he follows.</summary>
     private void ShowHis()
     {
-        void Add(string name, object content, Action go)
+        RadioButton Add(string name, object content, Action go)
         {
             var row = new RadioButton { Style = Look.Style("Place"), GroupName = "Places", Content = content };
             System.Windows.Automation.AutomationProperties.SetName(row, name);
             // He leaves the page he chose as soon as he clicks in it, so the mark goes to YouTube itself.
             row.Click += (_, _) => { TurnToYouTube(); go(); };
             His.Children.Add(row);
+            return row;
         }
         void Head(string text) => His.Children.Add(new TextBlock { Text = text, Style = Look.Style("Detail"), FontWeight = FontWeights.SemiBold, Margin = new(12, 20, 0, 6) });
 
         His.Children.Clear();
         if (!youTube.IsSignedIn && youTube.Channels.Count == 0)
         {
-            Add("Sign in to YouTube", Look.Labelled("person", "Sign in to YouTube"), youTube.SignIn);
+            Add(tr("Sign in to YouTube"), Look.Labelled("person", tr("Sign in to YouTube")), youTube.SignIn);
             return;
         }
-        Head("Your YouTube");
-        foreach (var (icon, name, address) in HisPlaces) Add(name, Look.Labelled(icon, name), () => youTube.Show("https://www.youtube.com/" + address));
+        Head(tr("Your YouTube"));
+        foreach (var (icon, name, address) in HisPlaces) Add(tr(name), Look.Labelled(icon, tr(name)), () => youTube.Show("https://www.youtube.com/" + address));
         if (youTube.Channels.Count > 0)
         {
             var isShown = store.Settings.ShowsChannels;
             var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(new TextBlock { Text = "Channels", Style = Look.Style("Detail"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(new TextBlock { Text = tr("Channels"), Style = Look.Style("Detail"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             line.Children.Add(new Icon { Is = "expand", Size = 18, Margin = new(4, 0, 0, 0), RenderTransformOrigin = new(0.5, 0.5), RenderTransform = new System.Windows.Media.RotateTransform(isShown ? 0 : -90) });
             var head = new Button { Style = Look.Style("Press"), Content = line, HorizontalAlignment = HorizontalAlignment.Left, Padding = new(12, 6, 12, 6), Margin = new(0, 12, 0, 0) };
-            System.Windows.Automation.AutomationProperties.SetName(head, isShown ? "Channels, open" : "Channels, closed");
+            System.Windows.Automation.AutomationProperties.SetName(head, $"{tr("Channels")}, {tr(isShown ? "Open" : "Closed")}");
             head.Click += (_, _) => { store.Set(store.Settings with { ShowsChannels = !isShown }); ShowHis(); };
             His.Children.Add(head);
         }
-        if (store.Settings.ShowsChannels) foreach (var one in youTube.Channels) Add(one.Title, Look.Faced(one.Picture, one.Title), () => youTube.Show(one.Link));
-        Add("Sign out", Look.Labelled("leave", "Sign out"), youTube.SignOut);
+        if (store.Settings.ShowsChannels) foreach (var one in youTube.Channels)
+        {
+            var row = Add(one.Title, Look.Faced(one.Picture, one.Title), () => youTube.Show(one.Link + "/videos"));
+            row.MouseRightButtonUp += (_, _) => Look.Open(Look.Menu(Look.Do(tr("Unsubscribe"), () =>
+            {
+                youTube.Follow(one, false);
+                store.Offer(tr("Unsubscribed from {}", one.Title), () => youTube.Follow(one, true));
+            }, icon: "minus")), row);
+        }
+        Add(tr("Sign out"), Look.Labelled("leave", tr("Sign out")), youTube.SignOut);
     }
 
     private void Go(string? list)
     {
         this.list = list;
-        (library.Visibility, youTube.Visibility) = (Visibility.Visible, Visibility.Hidden);
+        (library.Visibility, youTube.Visibility, settings.Visibility) = (Visibility.Visible, Visibility.Hidden, Visibility.Collapsed);
         library.Open(list);
     }
 
@@ -222,18 +244,18 @@ public partial class MainWindow : Window
         Look.Dress(this, isOpen ? true : null);
         Title = isOpen && now!.Title.Length > 0 ? now.Title : "Otium";
         screen.Show();
-        if (isOpen) youTube.LookAt(now!.Watched);
+        if (isOpen || player.IsPlaying) youTube.LookAt(now?.Watched);
         library.ShowPlaying();
         small?.Show(player);
         KeepAwake(player.IsPlaying && now?.Kind == Kind.Video);
 
         Bar.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
         if (now is null) { small?.Close(); return; }
-        (BarTitle.Text, BarChannel.Text) = (now.Title.Length > 0 ? now.Title : "YouTube", now.Channel ?? "");
-        BarChannel.Visibility = string.IsNullOrEmpty(now.Channel) ? Visibility.Collapsed : Visibility.Visible;
+        (BarTitle.Text, BarChannel.Text) = (now.Title.Length > 0 ? now.Title : "YouTube", player.Asks ? tr("Are you still there?") : now.Channel ?? "");
+        BarChannel.Visibility = string.IsNullOrEmpty(BarChannel.Text) ? Visibility.Collapsed : Visibility.Visible;
         BarKind.Is = now.Kind == Kind.Video ? "film" : "song";
-        var name = player.IsPlaying ? "Pause" : "Play";
-        BarPlayIcon.Is = name.ToLowerInvariant();
+        var name = player.IsPlaying ? tr("Pause") : tr("Play");
+        BarPlayIcon.Is = player.IsPlaying ? "pause" : "play";
         BarPlay.ToolTip = name;
         System.Windows.Automation.AutomationProperties.SetName(BarPlay, name);
         (BarPlayIcon.Visibility, BarRing.Visibility) = player.IsWaiting ? (Visibility.Hidden, Visibility.Visible) : (Visibility.Visible, Visibility.Hidden);
@@ -290,7 +312,7 @@ public partial class MainWindow : Window
         saving.SaveAsked += () =>
         {
             store.DownloadReady();
-            store.Say("Saving to the library");
+            store.Say(tr("Saving to the library"));
         };
         saving.Show();
     }

@@ -32,7 +32,7 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, tr("Downloads"), NotificationManager.IMPORTANCE_LOW))
         ServiceCompat.startForeground(this, NOTIFICATION, notification(0, null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         lock.acquire(SIX_HOURS)
         val store = (application as OtiumApp).store
@@ -58,7 +58,7 @@ class DownloadService : Service() {
 
     private fun notification(left: Int, fraction: Double?): Notification = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_mark)
-        .setContentTitle(if (left > 1) "Saving $left items" else "Saving")
+        .setContentTitle(if (left > 1) tr("Saving {} items", left) else tr("Saving"))
         .setProgress(100, ((fraction ?: 0.0) * 100).toInt(), fraction == null)
         .setOngoing(true)
         .setOnlyAlertOnce(true)

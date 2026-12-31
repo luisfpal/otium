@@ -21,6 +21,12 @@ public sealed record Settings
     /// <summary>The list of channels is unfolded.</summary>
     public bool ShowsChannels { get; init; } = true;
     public int Volume { get; init; } = 100;
+    /// <summary>The next video plays by itself.</summary>
+    public bool GoesOn { get; init; } = true;
+    /// <summary>Between two of them it asks whether he is there, when there was no sign of him for long.</summary>
+    public bool Minds { get; init; } = true;
+    /// <summary>The language he chose, or nothing to follow the computer.</summary>
+    public string? Language { get; init; }
     /// <summary>What the library shows, and in which order.</summary>
     public Only Only { get; init; }
     public Order Order { get; init; }
@@ -122,7 +128,7 @@ public sealed class Store
     public async Task Add(string text, string? title = null)
     {
         var links = Links.Find(text);
-        if (links.Count == 0) { Say("That is not a YouTube video or playlist."); return; }
+        if (links.Count == 0) { Say(tr("That is not a YouTube video or playlist.")); return; }
         Insert([.. links.Where(link => !Links.IsList(link)).Select(link => New(link))]);
         await Task.WhenAll(links.Where(Links.IsList).Select(list => Read(list, title)));
     }
@@ -226,7 +232,7 @@ public sealed class Store
     /// <summary>Saves one video now, in one format.</summary>
     public void Save(string link, string? title, string? channel, Format format)
     {
-        if (Items.Any(item => item.Link == link && item.FormatId == format.Id && item.State != State.Failed)) { Say("You already have it."); return; }
+        if (Items.Any(item => item.Link == link && item.FormatId == format.Id && item.State != State.Failed)) { Say(tr("You already have it.")); return; }
         Put([new() { Link = link, Title = title, Channel = channel, FormatId = format.Id, Kind = format.Kind, State = State.Waiting }, .. Items]);
         Fill();
     }
@@ -254,8 +260,9 @@ public sealed class Store
         if (gone.Count == 0) return;
         var lists = Playlists;
         Remove(ids);
-        var what = gone.Count == 1 ? $"“{gone[0].Title ?? "That one"}” is" : $"{gone.Count} items are";
-        Offer($"{what} {(discard is null ? "out of the library" : "deleted")}", () =>
+        var what = gone.Count == 1 ? tr(discard is null ? "“{}” is out of the library" : "“{}” is deleted", gone[0].Title ?? tr("That one"))
+            : tr(discard is null ? "{} items are out of the library" : "{} items are deleted", gone.Count);
+        Offer(what, () =>
         {
             var back = were.Select(old => Item(old.Id) ?? (!ids.Contains(old.Id) ? null : old.State == State.Saving ? old with { State = State.Waiting } : old)).OfType<Item>();
             var added = Items.Where(item => were.All(old => old.Id != item.Id));
@@ -270,7 +277,7 @@ public sealed class Store
         }, () => { foreach (var item in gone) if (discard is not null && item.File is { } file && File.Exists(file)) discard(file); });
     }
 
-    private void Offer(string text, Action undo, Action? after = null)
+    public void Offer(string text, Action undo, Action? after = null)
     {
         Settle();
         settle = after;
@@ -365,7 +372,7 @@ public sealed class Store
             .Where(file => Shelf.KindOf(file) is not null && File.Exists(file)).ToList());
         var found = files.Select(file => Items.FirstOrDefault(item => string.Equals(item.File, file, StringComparison.OrdinalIgnoreCase))
             ?? new Item { Kind = Shelf.KindOf(file)!.Value, Title = Path.GetFileNameWithoutExtension(file), State = State.Saved, File = file }).ToList();
-        if (found.Count == 0) Say("No song or video there.");
+        if (found.Count == 0) Say(tr("No song or video there."));
         Put([.. found.Where(item => Item(item.Id) is null), .. Items]);
         return found;
     }
@@ -420,7 +427,7 @@ public sealed class Store
 
     public Playlist AddPlaylist(string name, IEnumerable<string>? ids = null)
     {
-        var clean = name.Trim() is { Length: > 0 } given ? given : "Playlist";
+        var clean = name.Trim() is { Length: > 0 } given ? given : tr("Playlist");
         var list = new Playlist { Name = Names.Free(clean, wanted => Playlists.Any(old => old.Name == wanted)), Items = [.. ids ?? []] };
         PutLists([.. Playlists, list]);
         return list;
@@ -450,7 +457,7 @@ public sealed class Store
         if (Playlists.FirstOrDefault(list => list.Id == id) is not { } gone) return;
         var at = Playlists.IndexOf(gone);
         PutLists([.. Playlists.Where(list => list.Id != id)]);
-        Offer($"“{gone.Name}” is deleted. What was in it stays in your library.", () => PutLists([.. Playlists.Take(at), gone, .. Playlists.Skip(at)]));
+        Offer(tr("“{}” is deleted. What was in it stays in your library.", gone.Name), () => PutLists([.. Playlists.Take(at), gone, .. Playlists.Skip(at)]));
     }
 
     private void ChangeList(string id, Func<Playlist, Playlist> edit) => PutLists([.. Playlists.Select(list => list.Id == id ? edit(list) : list)]);

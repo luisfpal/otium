@@ -6,4 +6,5 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
     <ProjectReference Include="../Core/Otium.Core.csproj" />
   </ItemGroup>
+  <ItemGroup><Using Include="Otium.Tongue" Static="true" /></ItemGroup>
 </Project>

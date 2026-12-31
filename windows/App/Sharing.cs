@@ -28,8 +28,8 @@ public static class Sharing
         }
         catch (Exception error) when (error is COMException or TypeLoadException or InvalidCastException or TypeInitializationException or NotSupportedException)
         {
-            try { System.Windows.Clipboard.SetText(link); say("Link copied"); }
-            catch (COMException) { say("Windows did not let the link be copied. Try again."); }
+            try { System.Windows.Clipboard.SetText(link); say(tr("Link copied")); }
+            catch (COMException) { say(tr("Windows did not let the link be copied. Try again.")); }
         }
     }
 }

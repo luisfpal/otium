@@ -340,6 +340,59 @@ public class LifeTests
         Assert.Equal(items[2].Id, player.Now!.Id);
     });
 
+    [Fact] public void TheNextVideoPlaysByItselfUntilNobodyIsThere() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var items = await desk.Files(desk.Store(), "a.mp4", "b.mp4", "c.mp4", "d.mp4");
+        // Saved ones, so that YouTube is not asked.
+        var films = items.Select((_, at) => new Film($"https://www.youtube.com/watch?v=aaaaaaaaaa{at}", $"{at}")).ToList();
+        items = [.. items.Select((item, at) => item with { Link = films[at].Link })];
+        new Kept<List<Item>>(Path.Combine(desk.Folder, "state", "items.json"), () => []).Save(items);
+        var store = desk.Store();
+        var player = desk.Player(store);
+        void End() { desk.Clock = desk.Clock.AddMinutes(1); desk.Backend.Say(new Report.Playing(true), new Report.Time(3), new Report.Ended()); }
+        await player.Watch(films[0].Link, "0", [films[1], films[2]]);
+        player.IsOpen = false;
+        End();
+        Assert.Equal(items[1].Id, player.Now?.Id);
+        Assert.False(player.IsOpen);
+        Assert.True(player.HasNext);
+        // Nobody touched anything for hours: it asks, between two videos, and goes on where it was.
+        desk.Clock = desk.Clock.AddHours(5);
+        End();
+        Assert.True(player.Asks);
+        Assert.Equal(items[1].Id, player.Now?.Id);
+        player.Play();
+        Assert.Equal((items[2].Id, false), (player.Now?.Id, player.Asks));
+        // After the last one comes what YouTube would play, and nothing when he turned that off.
+        player.Suggest = _ => films[3].Link;
+        store.Set(store.Settings with { GoesOn = false });
+        End();
+        Assert.Equal(items[2].Id, player.Now?.Id);
+        store.Set(store.Settings with { GoesOn = true });
+        End();
+        Assert.Equal((items[3].Id, 4, 3), (player.Now?.Id, player.Films.Count, player.At));
+        player.KeepPlace();
+        Assert.Equal((4, 3), (desk.Player(store).Films.Count, desk.Player(store).At));
+        player.Play(items[0], items);
+        Assert.Empty(player.Films);
+    });
+
+    [Fact] public void EveryLanguageHasEveryWord()
+    {
+        Tongue.Open(Here.SharedFolder);
+        try
+        {
+            Assert.Equal(6, Tongue.Names.Count);
+            Choose("de");
+            Assert.NotEqual("Library", tr("Library"));
+            Assert.Contains("A", tr("“{}” is deleted", "A"));
+            Choose("en");
+            Assert.Equal("Save 3", tr("Save {}", 3));
+        }
+        finally { Choose(null); }
+    }
+
     [Fact] public void SleepGrowsQuietAndStops() => Loop.Run(async () =>
     {
         using var desk = new Desk();

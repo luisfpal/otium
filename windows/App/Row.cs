@@ -60,20 +60,20 @@ public sealed class Row(string id) : INotifyPropertyChanged
         ProgressShows = item.State == State.Saving || (item.State == State.Saved && Progress > 0) ? Visibility.Visible : Visibility.Collapsed;
         Detail = item.State switch
         {
-            State.Failed => item.Problem ?? "",
-            State.Waiting => $"Waiting · {format?.Label}",
-            State.Saving => (Progress > 0 ? $"{Progress:P0}" : "Starting") + $" · {format?.Label}",
+            State.Failed => tr(item.Problem ?? ""),
+            State.Waiting => $"{tr("Waiting")} · {format?.Label}",
+            State.Saving => (Progress > 0 ? $"{Progress:P0}" : tr("Starting")) + $" · {format?.Label}",
             State.Saved => !NamesChannel ? "" : item.Channel ?? Path.GetExtension(item.File)?.TrimStart('.').ToUpperInvariant() ?? "",
             _ => item.Channel ?? "",
         };
         (ButtonIcon, ButtonName, ButtonText) = item.State switch
         {
-            State.Ready => (KindIcon, "Format of this one", format?.Label ?? ""),
-            State.Waiting or State.Saving => ("close", "Stop", ""),
-            State.Failed => ("retry", "Try again", ""),
-            _ => ("more", "More", ""),
+            State.Ready => (KindIcon, tr("Format of this one"), format?.Label ?? ""),
+            State.Waiting or State.Saving => ("close", tr("Stop"), ""),
+            State.Failed => ("retry", tr("Try again"), ""),
+            _ => ("more", tr("More"), ""),
         };
-        Maker = item.Channel ?? "Others";
+        Maker = item.Channel ?? tr("Others");
         askPicture = () => _ = LearnCover(item, covers);
         PropertyChanged?.Invoke(this, new(null));
     }

@@ -6,7 +6,7 @@ import { videoID } from './links';
 export type Kind = 'video' | 'audio';
 export type Format = { id: string; kind: Kind; label: string; height: number };
 export type Entry = { link: string; title?: string; channel?: string; seconds?: number };
-export type Stream = { address: string; title: string; channel?: string; seconds?: number; isLive: boolean };
+export type Stream = { address: string; title: string; channel?: string; channelID?: string; seconds?: number; isLive: boolean };
 
 /** What the phone plays itself. MP3 needs an encoder that is not here; M4A is the same sound without a second loss. */
 export const formats: Format[] = [
@@ -30,7 +30,7 @@ async function ask(link: string) {
 export async function stream(link: string): Promise<Stream> {
   const info = await ask(link), address = info.streaming_data?.hls_manifest_url;
   if (!address) throw new Error('no stream');
-  return { address, title: info.basic_info.title ?? 'YouTube', channel: info.basic_info.author, seconds: info.basic_info.duration, isLive: !!info.basic_info.is_live };
+  return { address, title: info.basic_info.title ?? 'YouTube', channel: info.basic_info.author, channelID: info.basic_info.channel_id ?? undefined, seconds: info.basic_info.duration, isLive: !!info.basic_info.is_live };
 }
 
 /** Saves the video as one file that opens anywhere and returns its name. */

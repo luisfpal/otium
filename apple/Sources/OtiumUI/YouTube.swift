@@ -22,7 +22,7 @@ import WebKit
     private(set) var progress = 0.0
     private(set) var failure: String?
     private(set) var address: URL?
-    @ObservationIgnored var onVideo: (URL, String?) -> Void = { _, _ in }
+    @ObservationIgnored var onVideo: (URL, String?, [Film]) -> Void = { _, _, _ in }
     @ObservationIgnored var onKeep: (URL, String?) -> Void = { _, _ in }
     @ObservationIgnored var onList: (URL, String?) -> Void = { _, _ in }
     /// Videos in the basket, whose buttons show a tick.
@@ -181,9 +181,9 @@ import WebKit
 
     // MARK: The video that plays
 
-    struct Maker: Equatable { let id: String; var isOn: Bool }
+    struct Maker: Equatable { let id: String; let title: String; var isOn: Bool }
     /// What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so `like` is nil until then.
-    struct About: Equatable { let id: String; var like: String?; var maker: Maker? }
+    struct About: Equatable { let id: String; var like: String?; var maker: Maker?; var next: URL? }
 
     func look(at link: URL?) {
         let id = link.flatMap(Links.videoID)
@@ -207,20 +207,36 @@ import WebKit
     func follow() {
         guard let now = about, let maker = now.maker else { return }
         about?.maker?.isOn.toggle()
-        page.evaluateJavaScript("void window.otiumPage?.follow(\(quoted(now.id)),\(quoted(maker.id)),\(!maker.isOn))")
+        if maker.isOn { channels.removeAll { $0.channelID == maker.id } }
+        page.evaluateJavaScript("void window.otiumPage?.follow(\(quoted(now.id)),\(quoted(maker.id)),\(!maker.isOn),\(quoted(maker.title)))")
+    }
+
+    /// From the menu, without watching anything of theirs.
+    func follow(_ channel: Channel, _ on: Bool) {
+        channels.removeAll { $0.id == channel.id }
+        if on { channels.append(channel) }
+        if about?.maker?.id == channel.channelID { about?.maker?.isOn = on }
+        page.evaluateJavaScript("void window.otiumPage?.follow('',\(quoted(channel.channelID)),\(on),\(quoted(channel.title)))")
+    }
+
+    /// The page speaks his language too.
+    func speak() {
+        guard page.url != nil, let words = try? JSONEncoder().encode(Tongue.shared.words) else { return }
+        page.evaluateJavaScript("window.otiumPage?.speak(\(quoted(Tongue.shared.language)),\(String(decoding: words, as: UTF8.self)))")
     }
 
     private func heard(about said: [String: Any]) {
         guard let id = said["id"] as? String, id == about?.id else { return }
-        let maker = (said["channel"] as? [String: Any]).flatMap { one in (one["id"] as? String).map { Maker(id: $0, isOn: one["on"] as? Bool ?? false) } }
-        about = About(id: id, like: said["like"] as? String, maker: maker)
-        if let problem = said["problem"] as? String { onSay(problem) }
+        let maker = (said["channel"] as? [String: Any]).flatMap { one in (one["id"] as? String).map { Maker(id: $0, title: one["title"] as? String ?? "", isOn: one["on"] as? Bool ?? false) } }
+        about = About(id: id, like: said["like"] as? String, maker: maker, next: (said["next"] as? String).flatMap { Links.find(in: $0).first })
+        if let problem = said["problem"] as? String { onSay(tr(problem)) }
     }
 
     private func askPage(for what: String) { page.evaluateJavaScript("void window.otiumPage.\(what)()") }
 
     fileprivate func arrived() async {
         guard let url = page.url, url.host()?.hasSuffix("youtube.com") == true else { return }
+        speak()
         mark()
         await introduce()
     }
@@ -276,7 +292,8 @@ import WebKit
         func link(_ name: String, in part: [String: Any]) -> URL? { (part[name] as? String).flatMap { Links.find(in: $0).first } }
         if body["stale"] as? Bool == true { Task { await introduce(isStale: true) } }
         let title = (body["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        if let video = link("link", in: body) { onVideo(video, title) }
+        if let video = link("link", in: body) { onVideo(video, title, (body["after"] as? [[String: Any]] ?? []).compactMap { one in link("link", in: one).map { Film(link: $0, title: one["title"] as? String ?? "") } }) }
+        if let said = body["say"] as? String { onSay(tr(said)) }
         if let video = link("keep", in: body) { onKeep(video, title) }
         if let list = link("list", in: body) { onList(list, title) }
         if let video = link("mark", in: body) { mark(video, title: title) }
@@ -309,7 +326,7 @@ extension YouTube: WKNavigationDelegate, WKUIDelegate {
         guard action.targetFrame?.isMainFrame ?? true, let url = action.request.url, let host = url.host() else { return .allow }
         if let link = Links.find(in: url.absoluteString).first, !Links.isList(link) {
             if link == allowed, url.fragment() == "otium" { return .allow }
-            onVideo(link, nil)
+            onVideo(link, nil, [])
             return .cancel
         }
         // YouTube's own buttons for signing in lead to the same place as ours.
@@ -359,8 +376,8 @@ struct YouTubeView: View {
             .overlay {
                 if let failure = youTube.failure {
                     VStack(spacing: Look.edge) {
-                        Text(failure).font(Look.headline)
-                        Button("Try Again") { youTube.reload() }.buttonStyle(.glass)
+                        Text(tr(failure)).font(Look.headline)
+                        Button(tr("Try Again")) { youTube.reload() }.buttonStyle(.glass)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.paper)
                 }
@@ -376,30 +393,30 @@ struct YouTubeView: View {
             #endif
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
-                    if let openMenu { Button("Your YouTube", systemImage: "line.3.horizontal", action: openMenu).tint(Look.ink) }
-                    Button("Back", systemImage: "chevron.left") { youTube.goBack() }.disabled(!youTube.canGoBack).tint(Look.ink)
-                    if openMenu == nil { Button("Home", systemImage: "house") { youTube.goHome() }.tint(Look.ink) }
+                    if let openMenu { Button(tr("Your YouTube"), systemImage: "line.3.horizontal", action: openMenu).tint(Look.ink) }
+                    Button(tr("Back"), systemImage: "chevron.left") { youTube.goBack() }.disabled(!youTube.canGoBack).tint(Look.ink)
+                    if openMenu == nil { Button(tr("Home"), systemImage: "house") { youTube.goHome() }.tint(Look.ink) }
                 }
                 if !youTube.isSignedIn, !youTube.isWelcoming {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Sign In to YouTube", systemImage: "person.crop.circle") { youTube.signIn() }.tint(Look.ink)
+                        Button(tr("Sign In to YouTube"), systemImage: "person.crop.circle") { youTube.signIn() }.tint(Look.ink)
                     }
                 }
                 if let list = youTube.list {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Save All") { store.add(list.absoluteString, title: youTube.pageName); isAdding = true }.help("Save everything on this page")
+                        Button(tr("Save All")) { store.add(list.absoluteString, title: youTube.pageName); isAdding = true }.help(tr("Save everything on this page"))
                     }
                 }
                 if !store.ready.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        Button { isAdding = true } label: { Text("Save \(store.ready.count)").monospacedDigit().foregroundStyle(Look.onAccent) }
-                            .buttonStyle(.glassProminent).help("Choose video or sound, then save")
+                        Button { isAdding = true } label: { Text(tr("Save {}", store.ready.count)).monospacedDigit().foregroundStyle(Look.onAccent) }
+                            .buttonStyle(.glassProminent).help(tr("Choose video or sound, then save"))
                     }
                 }
             }
             .sheet(isPresented: $isAdding, onDismiss: store.forgetReadings) { AddView(store: store) }
             .onAppear {
-                youTube.onVideo = { player.watch($0, title: $1) }
+                youTube.onVideo = { player.watch($0, title: $1, after: $2) }
                 youTube.onKeep = { store.turn($0, title: $1) }
                 youTube.onList = { store.add($0.absoluteString, title: $1); isAdding = true }
                 youTube.start()

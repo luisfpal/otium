@@ -113,6 +113,15 @@ public sealed class Look
 
     public static MenuItem Heading(string text) => new() { Header = text, IsEnabled = false, FontSize = 12 };
 
+    /// <summary>What is chosen, with the sign that it opens a menu.</summary>
+    public static StackPanel WithArrow(string text)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        line.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        line.Children.Add(new Icon { Is = "expand", Size = 20 });
+        return line;
+    }
+
     public static string Clock(double seconds)
     {
         var time = TimeSpan.FromSeconds(Math.Floor(double.IsFinite(seconds) ? Math.Max(0, seconds) : 0));

@@ -12,7 +12,8 @@ public final class Updater {
     /// The version that is running.
     let version: String
     /// Whether that is the newest.
-    private(set) var says = Updater.checking
+    var says: String { ready.map { tr("{} is here", $0) } ?? tr(state) }
+    private var state = Updater.checking
     private static let checking = "Checking…"
     private var isLooking = false
     private var lookedAt = Date.distantPast
@@ -40,12 +41,12 @@ public final class Updater {
     /// Offline, or nothing published yet: the version in place stays, and the next look comes.
     public func look() async {
         guard !isLooking else { return }
-        (isLooking, lookedAt, says) = (true, .now, Self.checking)
+        (isLooking, lookedAt, state) = (true, .now, Self.checking)
         defer { (isLooking, coming) = (false, nil) }
         do {
             if let found = try await update.fetch(coming: { version, part in Task { @MainActor in if self.isLooking { self.coming = (version, part) } } }) { (ready, fresh) = (found.version, found.app) }
-            says = ready.map { "\($0) is here" } ?? "Up to date"
-        } catch { says = "Could not check" }
+            state = "Up to date"
+        } catch { state = "Could not check" }
     }
 
     /// He may come back after days to an app that never closed.

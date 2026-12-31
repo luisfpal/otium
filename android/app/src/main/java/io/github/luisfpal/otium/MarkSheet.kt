@@ -41,19 +41,19 @@ fun MarkSheet(youTube: YouTube) {
     var naming by remember { mutableStateOf(false) }
     ModalBottomSheet(youTube::closeMarks, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.background) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(bottom = Look.gap)) {
-            Text("Add to a playlist", style = Look.headline, color = colors.onBackground)
+            Text(tr("Add to a playlist"), style = Look.headline, color = colors.onBackground)
             now.title?.let { Text(it, style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         val lists = now.lists
         now.problem?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = Look.edge, vertical = Look.gap), style = Look.small, color = colors.error) }
         when {
             !youTube.isSignedIn -> Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp), Arrangement.spacedBy(Look.edge), Alignment.CenterHorizontally) {
-                Text("Sign in to like videos and fill your YouTube playlists.", style = Look.title, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-                Capsule(colors.primary, youTube::signIn) { Text(if (youTube.isAsking) "Waiting for Google…" else "Continue with Google", Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onPrimary) }
+                Text(tr("Sign in to like videos and fill your YouTube playlists."), style = Look.title, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                Capsule(colors.primary, youTube::signIn) { Text(if (youTube.isAsking) tr("Waiting for Google…") else tr("Continue with Google"), Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onPrimary) }
             }
             lists == null -> Box(Modifier.fillMaxWidth().navigationBarsPadding().height(160.dp), Alignment.Center) {
                 if (now.problem == null) CircularProgressIndicator(Modifier.size(28.dp), colors.primary, Look.ring)
-                else Capsule(colors.surfaceContainer, youTube::askLists, height = Look.touch) { Text("Try again", Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onSurface) }
+                else Capsule(colors.surfaceContainer, youTube::askLists, height = Look.touch) { Text(tr("Try again"), Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onSurface) }
             }
             else -> Column(Modifier.navigationBarsPadding()) { LazyColumn(Modifier.weight(1f, fill = false)) {
                 items(lists, key = { it.id }) { one ->
@@ -65,12 +65,12 @@ fun MarkSheet(youTube: YouTube) {
                 // Always in reach, however many lists he has.
                 Capsule(colors.surfaceContainer, { if (!now.isMaking) naming = true }, Modifier.fillMaxWidth().padding(horizontal = Look.edge, vertical = Look.gap)) {
                     if (now.isMaking) CircularProgressIndicator(Modifier.size(22.dp), colors.primary, Look.ring) else Icon(painterResource(R.drawable.ic_add), null, tint = colors.onSurface)
-                    Text("New playlist", style = Look.action, color = colors.onSurface)
+                    Text(tr("New playlist"), style = Look.action, color = colors.onSurface)
                 }
             }
         }
     }
-    if (naming) NameDialog("New playlist", "", "Create", { naming = false }, youTube::make)
+    if (naming) NameDialog(tr("New playlist"), "", tr("Create"), { naming = false }, youTube::make)
 }
 
 @Composable

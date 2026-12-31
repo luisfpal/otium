@@ -1,5 +1,8 @@
 // Runs inside YouTube's pages on every device. A tap on a video never loads its page: the address goes to the app. What only distracts is not shown.
 (() => {
+  // The words of the app's language, from the app. Without them it is English.
+  let said = {}, tongue = navigator.language;
+  const tr = text => said[text.toLowerCase()] ?? text;
   const css = `ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-in-feed-ad-layout-renderer,ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ad-slot-renderer,#masthead-ad,#player-ads,ytd-display-ad-renderer,ytd-search-pyv-renderer,ytd-companion-slot-renderer,ytm-companion-ad-renderer,ytd-statement-banner-renderer,ytm-statement-banner-renderer,ytd-banner-promo-renderer,
     ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytm-rich-item-renderer:has(ad-slot-renderer),ytd-channel-video-player-renderer,ytm-channel-featured-video-renderer,
     ytd-rich-section-renderer:not(:has(ytd-feed-nudge-renderer)),ytd-reel-shelf-renderer,ytm-reel-shelf-renderer,ytm-rich-section-renderer:not(:has(ytm-feed-nudge-renderer)),grid-shelf-view-model,ytd-video-preview,ytm-app-promo-renderer,.ytm-app-upsell,ytd-mealbar-promo-renderer,ytm-mealbar-promo-renderer,
@@ -21,12 +24,12 @@
     #otium-mine>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:24px 16px}#otium-mine a{display:block;position:relative;color:inherit;text-decoration:none}
     #otium-mine span{display:block;position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:rgb(128 128 128/.18)}#otium-mine img{width:100%;height:100%;object-fit:cover;display:block}
     #otium-mine time{position:absolute;right:8px;bottom:8px;padding:0 6px;border-radius:6px;background:rgb(0 0 0/.75);color:#fff;font-size:12px;line-height:20px;font-variant-numeric:tabular-nums}
-    #otium-mine h3{margin:8px 0 2px;font-size:15px;line-height:20px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#otium-mine small{display:block;font-size:13px;line-height:18px;opacity:.6}
+    #otium-mine h3{margin:8px 0 2px;font-size:15px;line-height:20px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#otium-mine small{display:block;font-size:13px;line-height:18px;opacity:.6}#otium-mine small.who{width:fit-content;max-width:100%;padding:6px 12px 6px 0;margin:-4px 0;opacity:.85;font-weight:500}#otium-mine small.who:active{opacity:.5}@media(hover:hover){#otium-mine small.who:hover{text-decoration:underline}}
     @media(prefers-color-scheme:dark){#otium-mine{background:#0f0f0f;color:#f1f1f1}.otium-follow{background:#f1f1f1;color:#0f0f0f}.otium-follow.on{background:rgb(128 128 128/.25);color:#f1f1f1}}`;
   function place() {
     const list = location.pathname === '/playlist' && new URL(location.href).searchParams.get('list');
     if (list) return ['', `VL${list}`];
-    return { '/': ['', 'default', 'FEsubscriptions'], '/feed/subscriptions': ['Subscriptions', 'FEsubscriptions'], '/feed/playlists': ['Playlists', 'FEplaylist_aggregation'], '/feed/history': ['History', 'FEhistory'] }[location.pathname] ?? null;
+    return { '/': ['', 'FEsubscriptions'], '/feed/subscriptions': ['Subscriptions', 'FEsubscriptions'], '/feed/playlists': ['Playlists', 'FEplaylist_aggregation'], '/feed/history': ['History', 'FEhistory'] }[location.pathname] ?? null;
   }
   // The page remembers that he is signed in, never the pass, so that no stranger's page shows before the pass is here.
   const known = on => { try { if (on === undefined) return localStorage.getItem('otium-in') === '1'; if (on) localStorage.setItem('otium-in', '1'); else localStorage.removeItem('otium-in'); } catch { return false; } };
@@ -78,14 +81,14 @@
         if (getComputedStyle(a).position === 'static') a.style.position = 'relative';
         a.style.isolation = 'isolate'; // Or the button floats over YouTube's own bars.
         a.append(b = button('otium-save', ['M12 4v11m-5-5 5 5 5-5M5 20h14', 'm5 12.5 4.5 4.5L19 7.5']));
-        const keeps = button('otium-save otium-mark', ['M6 4h12v16l-6-4.5L6 20z']); keeps.title = 'Add to a YouTube playlist'; keeps.setAttribute('aria-label', keeps.title); a.append(keeps);
+        const keeps = button('otium-save otium-mark', ['M6 4h12v16l-6-4.5L6 20z']); a.append(keeps);
       }
       // YouTube uses its cards again for other videos, so the button asks its link every time.
       const list = playlist(a), link = video(a), on = !list && !!link && kept.has(id(link)), has = !on && !list && !!link && had.has(id(link));
-      b.nextElementSibling.hidden = !!list;
+      b.nextElementSibling.hidden = !!list; b.nextElementSibling.title = tr('Add to a YouTube playlist'); b.nextElementSibling.setAttribute('aria-label', b.nextElementSibling.title);
       b.classList.toggle('on', on); b.classList.toggle('has', has); b.setAttribute('aria-pressed', on);
       const turns = !!list && busy.has(new URL(list).searchParams.get('list')); b.classList.toggle('busy', turns); b.setAttribute('aria-busy', turns);
-      const name = list ? 'Save this playlist' : on ? 'Leave out' : has ? 'Saved. Save again' : 'Save'; b.setAttribute('aria-label', name); b.title = name;
+      const name = tr(list ? 'Save this playlist' : on ? 'Leave out' : has ? 'Saved. Save again' : 'Save'); b.setAttribute('aria-label', name); b.title = name;
     }
   };
   // His own pages. He signed in through his browser, which gives the app a pass and not this page, so what is his is asked for with the pass and drawn here.
@@ -94,7 +97,7 @@
   const words = text => (typeof text === 'string' ? text : null) ?? text?.simpleText ?? text?.runs?.map(run => run.text).join('') ?? '';
   const call = async (path, body, client = { clientName: 'TVHTML5', clientVersion: '7.20260311.12.00' }) => {
     const answer = await fetch(`/youtubei/v1/${path}?prettyPrint=false`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pass}` },
-      body: JSON.stringify({ context: { client: { ...client, hl: navigator.language } }, ...body }) });
+      body: JSON.stringify({ context: { client: { ...client, hl: tongue } }, ...body }) });
     if (answer.status === 401) { pass = undefined; send({ stale: true }); }
     if (!answer.ok) throw new Error(`YouTube answered ${answer.status}.`);
     return answer.json();
@@ -107,10 +110,24 @@
       if (!link || !name) continue;
       const lines = (about.lines ?? []).map(line => (line.lineRenderer?.items ?? []).map(item => words(item.lineItemRenderer?.text).trim()).filter(word => word && word !== '•').join(' · ')).filter(Boolean);
       const time = words([...all(head?.thumbnailOverlays, 'thumbnailOverlayTimeStatusRenderer')][0]?.text);
-      cards.push({ link, title: name, picture: head?.thumbnail?.thumbnails?.at(-1)?.url, time, lines });
+      const who = kind === 'TILE_CONTENT_TYPE_VIDEO' ? { ids: [...new Set([...JSON.stringify(tile).matchAll(/"browseId":"(UC[\w-]{22})"/g)].map(one => one[1]))], name: lines[0]?.split(' · ')[0] ?? '' } : null;
+      cards.push({ link, title: name, who, picture: head?.thumbnail?.thumbnails?.at(-1)?.url, time, lines });
     }
     // The last one goes on with the page; the ones before belong to single rows.
     return { page, cards, next: [...all(page, 'nextContinuationData')].at(-1)?.continuation ?? null };
+  };
+  // Channels he has just left. YouTube's lists need a while to forget them; ours do not.
+  const LEFT = 'otium-left', FORGETS = 600_000;
+  const left = new Map(Object.entries(JSON.parse(localStorage.getItem(LEFT) ?? '{}')).filter(([, one]) => Date.now() - one.at < FORGETS));
+  const isLeft = who => !!who && (who.ids.length ? who.ids.every(one => left.has(one)) : !!who.name && [...left.values()].some(one => one.name === who.name));
+  const leave = (id, name, on) => {
+    if (on) left.delete(id); else left.set(id, { name, at: Date.now() });
+    localStorage.setItem(LEFT, JSON.stringify(Object.fromEntries(left)));
+    if (['/', '/feed/subscriptions'].includes(location.pathname)) for (const a of document.querySelectorAll('#otium-mine a')) if (isLeft(a.who)) a.remove();
+  };
+  // Where the name of a channel leads. YouTube's lists do not always say, but the video does.
+  const visit = async (who, link) => {
+    try { const to = who.ids[0] ?? (await about(id(link))).channel?.id; if (to) location.href = `/channel/${to}/videos`; } catch { /* The name stays a name. */ }
   };
   const make = (kind, text) => { const e = document.createElement(kind); if (text) e.textContent = text; return e; };
   const paint = async () => {
@@ -119,15 +136,21 @@
     shown = key; document.getElementById('otium-mine')?.remove();
     if (!at) return;
     const [name, ...asked] = at, box = make('main'), grid = make('div');
-    box.id = 'otium-mine'; if (name) box.append(make('h2', name)); box.append(grid); document.body.append(box);
+    box.id = 'otium-mine'; if (name) box.append(make('h2', tr(name))); box.append(grid); document.body.append(box);
     const bar = document.querySelector('ytd-masthead,ytm-mobile-topbar-renderer,header'); if (bar?.offsetHeight) box.style.setProperty('--otium-top', `${bar.offsetHeight}px`);
     const here = () => shown === key && box.isConnected, seen = new Set();
-    const add = cards => { for (const one of cards) {
+    // Only what the channels he follows made. YouTube's page of them names them all.
+    const isHis = asked[0] === 'FEsubscriptions'; let mine = null;
+    const add = (cards, page) => { if (isHis && page) { const found = followed(page); if (found.size) mine = found; } for (const one of cards) {
       if (seen.has(one.link)) continue; seen.add(one.link);
+      if (isHis && (isLeft(one.who) || (mine && one.who?.ids.length && !one.who.ids.some(who => mine.has(who))))) continue;
       const a = make('a'), frame = make('span'); a.href = one.link;
       if (one.picture) { const img = make('img'); img.src = one.picture; img.alt = ''; img.loading = 'lazy'; frame.append(img); }
       if (one.time) frame.append(make('time', one.time));
-      a.append(frame, make('h3', one.title), ...one.lines.map(line => make('small', line))); grid.append(a);
+      a.who = one.who; a.append(frame, make('h3', one.title), ...one.lines.map(line => make('small', line)));
+      // His own lists say who made each video. A tap there opens the channel.
+      const maker = one.who?.name && a.querySelector('small'); if (maker) { maker.className = 'who'; maker.tabIndex = 0; maker.setAttribute('role', 'link'); }
+      grid.append(a);
     } soon(); };
     let next = null, busy = false;
     const more = async () => {
@@ -142,10 +165,10 @@
       let got; for (const id of asked) { got = await ask({ browseId: id }); if (got.cards.length) break; }
       if (!here()) return;
       if (asked[0].startsWith('VL')) { const title = words([...all(got.page, 'entityMetadataRenderer')][0]?.title); if (title) { box.prepend(make('h2', title)); document.title = `${title} - YouTube`; } }
-      add(got.cards); next = got.next;
-      if (!got.cards.length) box.append(make('p', words([...all(got.page, 'genericPromoRenderer')][0]?.bodyText) || 'Nothing here yet.'));
+      add(got.cards, got.page); next = got.next;
+      if (!got.cards.length) box.append(make('p', words([...all(got.page, 'genericPromoRenderer')][0]?.bodyText) || tr(isHis ? 'New videos from the channels you subscribe to show up here.' : 'Nothing here yet.')));
       more();
-    } catch (error) { if (here()) box.append(make('p', pass ? error.message : 'One moment…')); }
+    } catch (error) { if (here()) box.append(make('p', pass ? error.message : tr('One moment…'))); }
   };
   // YouTube's own button on a channel only knows strangers. This one asks and tells YouTube with his pass.
   const follows = new Map(), channel = () => location.pathname.match(/^\/(@[^/]+|(?:channel|c|user)\/[^/]+)/)?.[0] ?? null;
@@ -167,13 +190,13 @@
     const one = follows.get(at);
     if (!b) { b = make('button'); b.type = 'button'; b.className = 'otium-follow'; }
     if (b.parentElement !== room) room.append(b);
-    const name = one.on === null ? '…' : one.on ? 'Subscribed' : 'Subscribe';
+    const name = one.on === null ? '…' : tr(one.on ? 'Subscribed' : 'Subscribe');
     if (b.textContent !== name) b.textContent = name;
     b.classList.toggle('on', one.on !== false); b.setAttribute('aria-busy', one.busy); b.setAttribute('aria-pressed', !!one.on);
     b.onclick = async () => {
       if (one.busy) return;
       one.busy = true; follow();
-      try { await call(`subscription/${one.on ? 'unsubscribe' : 'subscribe'}`, { channelIds: [one.id] }); one.on = !one.on; void otiumPage.channels(); } catch { /* It stays as it was. */ }
+      try { await call(`subscription/${one.on ? 'unsubscribe' : 'subscribe'}`, { channelIds: [one.id] }); one.on = !one.on; leave(one.id, pageName(), one.on); void otiumPage.channels(); } catch { /* It stays as it was. */ }
       one.busy = false; follow();
     };
   };
@@ -206,7 +229,7 @@
   // The lists he can put a video in, the liked ones first, and which of them hold it.
   const lists = async id => {
     const [about, mine] = await Promise.all([call('next', { videoId: id }), call('playlist/get_add_to_playlist', { videoIds: [id] })]);
-    return [{ id: 'LL', title: 'Liked videos', on: [...all(about, 'likeStatus')][0] === 'LIKE' }, ...[...all(mine, 'playlistAddToOptionRenderer')].map(one => ({ id: one.playlistId, title: words(one.title), on: one.containsSelectedVideos === 'ALL' }))];
+    return [{ id: 'LL', title: tr('Liked videos'), on: [...all(about, 'likeStatus')][0] === 'LIKE' }, ...[...all(mine, 'playlistAddToOptionRenderer')].map(one => ({ id: one.playlistId, title: words(one.title), on: one.containsSelectedVideos === 'ALL' }))];
   };
   // What went wrong comes with how things are, if YouTube still answers that.
   const failed = async (id, error) => send({ marks: { id, lists: pass && await lists(id).catch(() => null) || undefined, problem: error.message } });
@@ -216,13 +239,17 @@
   const about = async id => {
     const page = await call('next', { videoId: id }), owner = [...all(page, 'videoOwnerRenderer')][0], button = [...all(page, 'subscribeButtonRenderer')][0];
     const who = button?.channelId ?? owner?.navigationEndpoint?.browseEndpoint?.browseId;
-    return { id, like: [...all(page, 'likeStatus')][0] ?? 'INDIFFERENT', channel: who ? { id: who, title: words(owner?.title) || words(button?.channelName) || '', on: !!button?.subscribed } : undefined };
+    // What YouTube itself would play after it, for when his own list has ended.
+    const next = [...all([...all(page, 'autoplayVideoRenderer')][0], 'watchEndpoint')][0]?.videoId, title = words(owner?.title) || words(button?.channelName) || '';
+    return { id, next: next && next !== id ? `https://www.youtube.com/watch?v=${next}` : undefined, like: [...all(page, 'likeStatus')][0] ?? 'INDIFFERENT', channel: who ? { id: who, title, on: !!button?.subscribed && !left.has(who) } : undefined };
   };
 
   const undone = async (id, error) => send({ about: { id, ...pass && await about(id).catch(() => null), problem: error.message } });
 
   // The app asks these. A private playlist can only be read here, where he is signed in.
   window.otiumPage = {
+    // The app's language and its words.
+    speak(language, words) { const isNew = tongue !== language; tongue = language; said = words; if (isNew) shown = null; mark(); follow(); void paint(); },
     // The videos in the basket, and those he already has.
     keep(ids, saved = []) { kept = new Set(ids); had = new Set(saved); mark(); },
     busy(lists) { busy = new Set(lists); mark(); },
@@ -242,8 +269,9 @@
     async rate(id, how) {
       try { await signed(() => call(`like/${{ LIKE: 'like', DISLIKE: 'dislike', INDIFFERENT: 'removelike' }[how]}`, { target: { videoId: id } })); } catch (error) { await undone(id, error); }
     },
-    async follow(id, channel, on) {
-      try { await signed(() => call(`subscription/${on ? 'subscribe' : 'unsubscribe'}`, { channelIds: [channel] })); follows.clear(); void otiumPage.channels(); } catch (error) { await undone(id, error); }
+    async follow(id, channel, on, name = '') {
+      leave(channel, name, on);
+      try { await signed(() => call(`subscription/${on ? 'subscribe' : 'unsubscribe'}`, { channelIds: [channel] })); follows.clear(); void otiumPage.channels(); } catch (error) { leave(channel, name, !on); if (id) await undone(id, error); else { void otiumPage.channels(); send({ say: error.message }); } }
     },
     // A new list, which only he can see, with this video in it.
     make(id, title) {
@@ -260,7 +288,7 @@
     async channels() {
       const found = new Map();
       if (pass) {
-        try { return send({ channels: [...(await following()).values()] }); } catch { return; }
+        try { return send({ channels: [...await following()].filter(([id]) => !left.has(id)).map(([, one]) => one) }); } catch { return; }
       }
       const walk = part => {
         if (!part || typeof part !== 'object') return;
@@ -312,15 +340,27 @@
   }, { capture: true, passive: true });
   for (const end of ['touchend', 'touchcancel']) document.addEventListener(end, () => { from = null; }, { capture: true, passive: true });
 
+  // The videos that stand below this one on the page, in order: they play after it.
+  const after = a => {
+    const seen = new Set([id(video(a))]), found = [];
+    for (const one of document.querySelectorAll('a[href*="/watch?"]')) {
+      if (!(a.compareDocumentPosition(one) & 4) || found.length === 100 || !picture(one) || one.offsetWidth < 100 || playlist(one)) continue;
+      const link = video(one); if (!link || seen.has(id(link))) continue;
+      seen.add(id(link)); found.push({ link: `https://www.youtube.com/watch?v=${id(link)}`, title: title(one) });
+    }
+    return found;
+  };
+
   document.addEventListener('click', e => {
     const path = e.composedPath(), a = path.find(n => n.tagName === 'A' && n.href);
     if (!a) return;
+    if (path.some(n => n.classList?.contains('who'))) { e.preventDefault(); e.stopImmediatePropagation(); return void visit(a.who, a.href); }
     const list = playlist(a), link = video(a), saves = path.some(n => n.classList?.contains('otium-save')), marks = path.some(n => n.classList?.contains('otium-mark'));
     if (!saves && !link) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (marks) send({ mark: link, title: title(a) });
     else if (saves) send(list ? { list, title: location.pathname === '/playlist' ? pageName() : title(a) } : { keep: link, title: title(a) });
     else if (list && location.pathname !== '/playlist') location.href = `/playlist?list=${new URL(list).searchParams.get('list')}`;
-    else { for (const one of document.querySelectorAll('video')) one.pause(); send({ link, title: title(a) }); }
+    else { for (const one of document.querySelectorAll('video')) one.pause(); send({ link, title: title(a), after: after(a) }); }
   }, true);
 })();

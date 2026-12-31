@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { videoID } from './links';
-import { say, now as store } from './store';
+import { type Channel, keepChannels, say, now as store } from './store';
+import { tr } from './tongue';
 
 /** One of his playlists on YouTube, and whether the video is in it. */
 export type Mark = { id: string; title: string; on: boolean };
@@ -42,7 +43,7 @@ export function heard({ id, lists, problem }: { id: string; lists?: Mark[]; prob
 }
 
 /** What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so there is no `like` until then. */
-export type About = { id: string; like?: 'LIKE' | 'DISLIKE' | 'INDIFFERENT'; channel?: { id: string; on: boolean }; problem?: string };
+export type About = { id: string; like?: 'LIKE' | 'DISLIKE' | 'INDIFFERENT'; channel?: { id: string; title?: string; on: boolean }; next?: string; problem?: string };
 let about: About | null = null;
 const now = (next: About | null) => { about = next; listeners.forEach(one => one()); };
 export const useAbout = () => useSyncExternalStore(one => { listeners.add(one); return () => { listeners.delete(one); }; }, () => about);
@@ -61,10 +62,23 @@ export function rate(how: 'LIKE' | 'DISLIKE') {
 }
 export function follow() {
   if (!about?.channel) return;
-  const { id, on } = about.channel;
-  now({ ...about, channel: { id, on: !on } });
-  tell('follow', about.id, id, !on);
+  const { id, title, on } = about.channel;
+  now({ ...about, channel: { id, title, on: !on } });
+  if (on) keepChannels(store().channels.filter(one => idOf(one) !== id));
+  tell('follow', about.id, id, !on, title);
+  if (on) say(tr('Unsubscribed from {}', title), follow);
 }
+const idOf = (one: Channel) => one.link.slice(one.link.lastIndexOf('/') + 1);
+/** From the menu, without watching anything of theirs. */
+export function followChannel(one: Channel, on: boolean) {
+  const id = idOf(one), rest = store().channels.filter(other => other.link !== one.link);
+  keepChannels(on ? [...rest, one] : rest);
+  if (about?.channel && about.channel.id === id) now({ ...about, channel: { ...about.channel, on } });
+  tell('follow', '', id, on, one.title);
+  if (!on) say(tr('Unsubscribed from {}', one.title), () => followChannel(one, true));
+}
+/** What YouTube would play after this one. */
+export const suggested = (link: string) => { const said: About | null = about; return said && said.id === videoID(link) ? said.next : undefined; };
 export function heardAbout(said: About) {
   if (about?.id !== said.id) return;
   now(said);

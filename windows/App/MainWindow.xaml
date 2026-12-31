@@ -6,16 +6,16 @@
       <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Border Grid.RowSpan="2" Background="{DynamicResource Side}">
         <DockPanel>
-        <Grid DockPanel.Dock="Bottom" Margin="12,8,12,12">
-          <Button x:Name="VersionLine" Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="12,6" ToolTip="Check for a newer version" Click="AskVersion"><StackPanel><TextBlock x:Name="VersionText" Style="{StaticResource Text}" FontSize="13"/><TextBlock x:Name="VersionSays" Style="{StaticResource Detail}"/></StackPanel></Button>
+        <StackPanel DockPanel.Dock="Bottom" Margin="12,8,12,12">
           <StackPanel x:Name="ComingVersion" Orientation="Horizontal" Margin="12,6" Visibility="Collapsed"><o:Ring x:Name="ComingRing" TextElement.Foreground="{DynamicResource Accent}" Width="26" Height="26" Margin="0,0,12,0"/><StackPanel><TextBlock x:Name="ComingText" Style="{StaticResource Text}" FontSize="13"/><TextBlock x:Name="ComingPart" Style="{StaticResource Detail}"/></StackPanel></StackPanel>
-          <Button x:Name="NewVersion" Style="{StaticResource Main}" Padding="12,0" Visibility="Collapsed" ToolTip="Restarts Otium. The new version also comes by itself the next time you close it." Click="Restart"/>
-        </Grid>
+          <Button x:Name="NewVersion" Style="{StaticResource Main}" Padding="12,0" Visibility="Collapsed" ToolTip="{o:Say Restarts Otium. The new version also comes by itself the next time you close it.}" Click="Restart"/>
+          <RadioButton x:Name="SettingsPlace" Style="{StaticResource Place}" GroupName="Places" Margin="0,4,0,0" AutomationProperties.Name="{o:Say Settings}" Click="GoSettings"/>
+        </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
           <StackPanel Margin="12,12,12,0">
-            <RadioButton x:Name="LibraryPlace" Style="{StaticResource Place}" GroupName="Places" IsChecked="True" AutomationProperties.Name="Library" Click="GoLibrary"/>
+            <RadioButton x:Name="LibraryPlace" Style="{StaticResource Place}" GroupName="Places" IsChecked="True" AutomationProperties.Name="{o:Say Library}" Click="GoLibrary"/>
             <RadioButton x:Name="YouTubePlace" Style="{StaticResource Place}" GroupName="Places" AutomationProperties.Name="YouTube" Click="GoYouTube"/>
-            <TextBlock x:Name="ListsTitle" Text="Playlists" Style="{StaticResource Detail}" FontWeight="SemiBold" Margin="12,20,0,6"/>
+            <TextBlock x:Name="ListsTitle" Text="{o:Say Playlists}" Style="{StaticResource Detail}" FontWeight="SemiBold" Margin="12,20,0,6"/>
             <StackPanel x:Name="Lists"/>
             <StackPanel x:Name="His"/>
           </StackPanel>
@@ -28,10 +28,10 @@
           <Border x:Name="BarTrack" Height="2" VerticalAlignment="Top" Background="{DynamicResource Fill}"/>
           <Border Height="2" VerticalAlignment="Top" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform x:Name="BarLine" ScaleX="0"/></Border.RenderTransform></Border>
           <DockPanel Margin="12,2,12,0">
-            <Button DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Close the player" AutomationProperties.Name="Close the player" Click="CloseWhatPlays"><o:Icon Is="close"/></Button>
-            <Button x:Name="BarNext" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Next" AutomationProperties.Name="Next" Click="Next"><o:Icon Is="next"/></Button>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="{o:Say Close the player}" AutomationProperties.Name="{o:Say Close the player}" Click="CloseWhatPlays"><o:Icon Is="close"/></Button>
+            <Button x:Name="BarNext" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="{o:Say Next}" AutomationProperties.Name="{o:Say Next}" Click="Next"><o:Icon Is="next"/></Button>
             <Button x:Name="BarPlay" DockPanel.Dock="Right" Style="{StaticResource Round}" Click="Toggle"><Grid><o:Icon x:Name="BarPlayIcon" Is="play" Size="24"/><o:Ring x:Name="BarRing" Width="22" Height="22"/></Grid></Button>
-            <Button Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="4,0" ToolTip="Open the player" AutomationProperties.Name="Open the player" Click="OpenPlayer">
+            <Button Style="{StaticResource Press}" HorizontalContentAlignment="Left" Padding="4,0" ToolTip="{o:Say Open the player}" AutomationProperties.Name="{o:Say Open the player}" Click="OpenPlayer">
               <DockPanel>
                 <Border Width="71" Height="40" CornerRadius="6" Background="{DynamicResource Fill}"><Grid><o:Icon x:Name="BarKind" Is="song" TextElement.Foreground="{DynamicResource Soft}" HorizontalAlignment="Center"/><Border CornerRadius="6"><Border.Background><ImageBrush x:Name="BarCover" Stretch="UniformToFill"/></Border.Background></Border></Grid></Border>
                 <StackPanel Margin="12,0" VerticalAlignment="Center"><TextBlock x:Name="BarTitle" Style="{StaticResource Title}" Foreground="{DynamicResource Ink}"/><TextBlock x:Name="BarChannel" Style="{StaticResource Detail}"/></StackPanel>
@@ -44,7 +44,7 @@
     <Popup x:Name="Notice" Placement="Relative" PlacementTarget="{Binding ElementName=All}" AllowsTransparency="True" PopupAnimation="Fade">
       <Border CornerRadius="18" Background="{DynamicResource Ink}" Padding="18,9" Margin="8"><StackPanel Orientation="Horizontal">
         <TextBlock x:Name="NoticeText" Style="{StaticResource Text}" FontSize="13" Foreground="{DynamicResource Back}" MaxWidth="520" TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button x:Name="UndoButton" Style="{StaticResource Press}" MinHeight="24" Height="24" Padding="8,0" Margin="8,0,-8,0" Background="Transparent" Foreground="{DynamicResource Back}" FontWeight="Bold" Click="TakeBack">Undo</Button>
+        <Button x:Name="UndoButton" Style="{StaticResource Press}" MinHeight="24" Height="24" Padding="8,0" Margin="8,0,-8,0" Background="Transparent" Foreground="{DynamicResource Back}" FontWeight="Bold" Click="TakeBack" Content="{o:Say Undo}"/>
       </StackPanel></Border>
     </Popup>
   </Grid>

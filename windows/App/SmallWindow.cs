@@ -29,13 +29,13 @@ public sealed class SmallWindow : Window
         player.TimeChanged += Say;
         Closed += (_, _) => { frames.Changed -= Fresh; player.TimeChanged -= Say; };
 
-        toggle = Look.Named(new Button { Style = Look.Style("Round"), Width = 56, Height = 56, Content = play, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, "Pause", player.Toggle);
+        toggle = Look.Named(new Button { Style = Look.Style("Round"), Width = 56, Height = 56, Content = play, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, tr("Pause"), player.Toggle);
         Look.SetRoundness(toggle, new(28));
-        var back = Look.Button("expand", "Back to the window", () => { player.IsOpen = true; Application.Current.MainWindow?.Activate(); });
+        var back = Look.Button("expand", tr("Back to the window"), () => { player.IsOpen = true; Application.Current.MainWindow?.Activate(); });
         back.HorizontalAlignment = HorizontalAlignment.Left;
         // Its arrow points down in the menus; here it points up, to the window.
         ((Icon)back.Content).RenderTransform = new RotateTransform(180, 10, 10);
-        var close = Look.Button("close", "Close", () => { player.Pause(); Close(); });
+        var close = Look.Button("close", tr("Close"), () => { player.Pause(); Close(); });
         close.HorizontalAlignment = HorizontalAlignment.Right;
         var over = new Grid { Background = new SolidColorBrush(Color.FromArgb(0x73, 0, 0, 0)), Opacity = 0 };
         foreach (var button in new[] { back, toggle, close }) { button.Foreground = Brushes.White; if (button != toggle) button.VerticalAlignment = VerticalAlignment.Top; over.Children.Add(button); }
@@ -53,8 +53,8 @@ public sealed class SmallWindow : Window
 
     public void Show(Player player)
     {
-        var name = player.IsPlaying ? "Pause" : "Play";
-        play.Is = name.ToLowerInvariant();
+        var name = player.IsPlaying ? tr("Pause") : tr("Play");
+        play.Is = player.IsPlaying ? "pause" : "play";
         toggle.ToolTip = name;
         System.Windows.Automation.AutomationProperties.SetName(toggle, name);
     }

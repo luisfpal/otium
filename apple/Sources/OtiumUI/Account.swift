@@ -64,7 +64,7 @@ import SwiftUI
         defer { isAsking = false; waiting = nil }
         guard let (client, secret) = try? await client(),
               let asked = try? await post("device/code", ["client_id": client, "scope": "http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content"]),
-              let device = asked.device_code, let code = asked.user_code else { return "The sign-in could not start." }
+              let device = asked.device_code, let code = asked.user_code else { return tr("The sign-in could not start.") }
         let page = URL(string: "https://www.google.com/device?user_code=\(code)")!
         waiting = page
         open(page)
@@ -79,7 +79,7 @@ import SwiftUI
             if got.error == "access_denied" { return nil }
             if got.error != "authorization_pending", got.error != "slow_down" { break }
         }
-        return "Google did not finish the sign-in."
+        return tr("Google did not finish the sign-in.")
     }
 
     /// What the page shows his things with. It lasts some hours, and is renewed here without him.

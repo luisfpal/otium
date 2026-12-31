@@ -16,7 +16,7 @@ public sealed class NameWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(box, title);
         var done = new Button { Content = button, Style = Look.Style("Main"), IsDefault = true };
         done.Click += (_, _) => DialogResult = true;
-        var leave = new Button { Content = "Cancel", Style = Look.Style("Capsule"), IsCancel = true, Margin = new(0, 0, 8, 0) };
+        var leave = new Button { Content = tr("Cancel"), Style = Look.Style("Capsule"), IsCancel = true, Margin = new(0, 0, 8, 0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 20, 0, 0) };
         buttons.Children.Add(leave);
         buttons.Children.Add(done);

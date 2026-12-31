@@ -4,6 +4,7 @@ import { type Ad, findAds } from './ads';
 import { type Entry, type Kind, Stopped, cannotPlay, entries, format, isMedia, isNative, save, unwrap } from './engine';
 import { explain } from './failures';
 import { find, isList, videoID } from './links';
+import { speakIn, tr } from './tongue';
 
 export type Item = {
   id: string; link?: string; title?: string; channel?: string; seconds?: number; kind: Kind; format: string;
@@ -13,9 +14,11 @@ export type Playlist = { id: string; name: string; items: string[] };
 /** A playlist or channel being read for the save sheet. No result: still reading. */
 export type Reading = { link: string; title?: string; result?: { found: number } | { failed: string } | 'had' };
 /** What is on, so that it is there again when he comes back. */
-export type Last = { now: Entry & { id?: string; kind: Kind; isLive?: boolean }; order: string[]; time: number; length: number };
+export type Last = { now: Entry & { channelID?: string; id?: string; kind: Kind; isLive?: boolean }; order: string[]; time: number; length: number; films?: Film[]; at?: number };
+/** A video of YouTube's in the row that plays. */
+export type Film = { link: string; title?: string };
 /** How he left the player. `places` holds where he is in the videos he watches without saving. */
-export type Habits = { last?: Last; places: Record<string, number>; speed: number; repeat: 'off' | 'all' | 'one'; show?: Show; order?: Order };
+export type Habits = { last?: Last; places: Record<string, number>; speed: number; repeat: 'off' | 'all' | 'one'; show?: Show; order?: Order; language?: string; stopsAfterOne?: boolean; neverAsks?: boolean };
 export const shows = ['All', 'Songs', 'Videos'] as const, orders = ['Newest', 'Title', 'Channel'] as const;
 export type Show = (typeof shows)[number];
 export type Order = (typeof orders)[number];
@@ -42,6 +45,7 @@ function open(): Kept {
 }
 
 let state: State = { ...open(), progress: {}, readings: [], notice: null, undo: null, isIn: false };
+speakIn(state.habits.language);
 const listeners = new Set<() => void>(), stopped = new Set<string>();
 let gathered: { name: string; ids: string[] }[] = [], late: ReturnType<typeof setTimeout> | undefined, quiet: ReturnType<typeof setTimeout> | undefined;
 
@@ -69,6 +73,7 @@ export const coverOf = (link?: string) => { const id = link && videoID(link); re
 /** Out: his channels go too. */
 export const setSignedIn = (isIn: boolean) => set(isIn ? { isIn } : { isIn, channels: [] });
 export const remember = (to: Partial<Habits>) => set({ habits: { ...state.habits, ...to } });
+export const speak = (language?: string) => { speakIn(language); remember({ language }); };
 export const skipSignIn = () => set({ skipsSignIn: true });
 export const keepChannels = (channels: Channel[]) => set({ channels });
 
@@ -86,10 +91,10 @@ const isUnfinished = (one: Item) => one.state === 'waiting' || one.state === 'ru
 
 export function add(text: string, title?: string) {
   const links = find(text);
-  if (!links.length) return say('That is not a YouTube video or playlist.');
+  if (!links.length) return say(tr('That is not a YouTube video or playlist.'));
   const open = new Set(state.items.filter(one => one.state === 'ready' || isUnfinished(one)).map(one => one.link));
   const videos = links.filter(link => !isList(link) && !open.has(link)).map(link => fresh({ link }));
-  if (!videos.length && !links.some(isList) && state.items.some(one => isUnfinished(one) && links.includes(one.link!))) say('Already on its way.');
+  if (!videos.length && !links.some(isList) && state.items.some(one => isUnfinished(one) && links.includes(one.link!))) say(tr('Already on its way.'));
   set({ items: [...videos, ...state.items] });
   videos.forEach(name);
   links.filter(isList).forEach(link => void readList(link, title));
@@ -166,9 +171,9 @@ export function saveReady() {
 }
 export function saveNow(entry: Entry, as: string) {
   const same = state.items.find(one => one.link === entry.link && one.format === as && one.state !== 'ready');
-  if (same) return same.state === 'failed' ? again(same.id) : say(isUnfinished(same) ? 'Already on its way.' : 'You already have it.');
+  if (same) return same.state === 'failed' ? again(same.id) : say(isUnfinished(same) ? tr('Already on its way.') : tr('You already have it.'));
   set({ items: [{ ...fresh(entry, as), state: 'waiting' }, ...state.items] });
-  say('Saving to your library.'); fill();
+  say(tr('Saving to your library.')); fill();
 }
 export function again(id: string) { change(id, { state: 'waiting', why: undefined }); fill(); }
 
@@ -208,7 +213,7 @@ export async function addFiles() {
   const { result, canceled } = await File.pickFileAsync({ multipleFiles: true });
   if (canceled) return;
   const media = result.filter(one => isMedia(one.name));
-  if (media.length < result.length) say('Only songs and videos can be added.');
+  if (media.length < result.length) say(tr('Only songs and videos can be added.'));
   const found = media.map(from => {
     const id = newID(), dot = from.name.lastIndexOf('.'), end = from.name.slice(dot + 1).toLowerCase(), to = new File(Paths.document, `${id}.${end}`);
     from.move(to);
@@ -236,7 +241,7 @@ export function discard(ids: string[]) {
   const files = gone.filter(one => one.file && fileOf(one).exists).map(one => one.file!);
   for (const file of files) new File(Paths.document, file).move(new File(bin, file), { overwrite: true });
   remove(ids);
-  say(gone.length === 1 ? `“${gone[0].title ?? 'That one'}” is deleted` : `${gone.length} items are deleted`, () => {
+  say(gone.length === 1 ? tr('“{}” is deleted', gone[0].title ?? tr('That one')) : tr('{} items are deleted', gone.length), () => {
     for (const file of files) new File(bin, file).move(new File(Paths.document, file));
     const old = were.flatMap(one => item(one.id) ?? (!ids.includes(one.id) ? [] : one.state === 'running' ? { ...one, state: 'failed' as const, why: 'Stopped' } : one));
     set({
@@ -254,7 +259,7 @@ export const rename = (id: string, title: string) => { if (title.trim()) change(
 // Playlists
 
 export function addPlaylist(name: string, items: string[] = []) {
-  const clean = name.trim() || 'Playlist'; let free = clean;
+  const clean = name.trim() || tr('Playlist'); let free = clean;
   for (let n = 2; state.playlists.some(one => one.name === free); n++) free = `${clean} ${n}`;
   set({ playlists: [...state.playlists, { id: newID(), name: free, items }] });
 }
@@ -270,5 +275,5 @@ export function removePlaylist(id: string) {
   const gone = state.playlists.find(one => one.id === id); if (!gone) return;
   const at = state.playlists.indexOf(gone);
   set({ playlists: state.playlists.filter(one => one !== gone) });
-  say(`“${gone.name}” is deleted. What was in it stays in your library.`, () => set({ playlists: [...state.playlists.slice(0, at), gone, ...state.playlists.slice(at)] }));
+  say(tr('“{}” is deleted. What was in it stays in your library.', gone.name), () => set({ playlists: [...state.playlists.slice(0, at), gone, ...state.playlists.slice(at)] }));
 }

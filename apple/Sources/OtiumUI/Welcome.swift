@@ -8,17 +8,17 @@ struct Welcome: View {
         VStack(spacing: 4) {
             VStack(spacing: Look.edge) {
                 Mark().frame(width: 64, height: 64).foregroundStyle(Look.accent).accessibilityHidden(true)
-                Text("Your YouTube, in Otium").font(.system(.title, weight: .bold)).foregroundStyle(Look.ink).accessibilityAddTraits(.isHeader)
-                Text("Your subscriptions and playlists are here once you sign in. Watching and saving also work without an account.").font(Look.menu).foregroundStyle(Look.muted)
+                Text(tr("Your YouTube, in Otium")).font(.system(.title, weight: .bold)).foregroundStyle(Look.ink).accessibilityAddTraits(.isHeader)
+                Text(tr("Your subscriptions and playlists are here once you sign in. Watching and saving also work without an account.")).font(Look.menu).foregroundStyle(Look.muted)
             }
             .multilineTextAlignment(.center).frame(maxWidth: 360, maxHeight: .infinity)
             Button { youTube.signIn() } label: {
-                Text(youTube.isAsking ? "Waiting for Google…" : "Continue with Google").font(Look.menu.weight(.semibold)).foregroundStyle(Look.onAccent)
+                Text(youTube.isAsking ? tr("Waiting for Google…") : tr("Continue with Google")).font(Look.menu.weight(.semibold)).foregroundStyle(Look.onAccent)
                     .frame(maxWidth: 420).frame(height: Self.button).background(Look.accent, in: .capsule).contentShape(.capsule)
             }
             .buttonStyle(Press()).keyboardShortcut(.defaultAction)
             Button { youTube.skipSignIn() } label: {
-                Text("Not Now").font(Look.menu).foregroundStyle(Look.ink).frame(maxWidth: 420).frame(height: Self.button).contentShape(.rect)
+                Text(tr("Not Now")).font(Look.menu).foregroundStyle(Look.ink).frame(maxWidth: 420).frame(height: Self.button).contentShape(.rect)
             }
             .buttonStyle(Press())
         }

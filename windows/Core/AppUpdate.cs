@@ -40,7 +40,8 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     /// <summary>The newer version that is here and not in place yet.</summary>
     public string? Ready { get; private set; }
     /// <summary>Whether the installed one is the newest.</summary>
-    public string Says { get; private set; } = Checking;
+    public string Says => Coming is null && Ready is not null ? tr("{} is here", Ready) : tr(state);
+    private string state = Checking;
     /// <summary>The newer version on its way, and how much of it is here.</summary>
     public (string Version, double Part)? Coming { get; private set; }
     private const string Checking = "Checking…";
@@ -67,14 +68,14 @@ public sealed class AppUpdate(string shared, string installed, string folder)
         (isLooking, lookedAt) = (true, DateTime.UtcNow);
         Say(Checking);
         var says = "Could not check";
-        try { await Look(); says = Ready is null ? "Up to date" : $"{Ready} is here"; }
+        try { await Look(); says = "Up to date"; }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or JsonException or CryptographicException or FormatException or UnauthorizedAccessException) { Trace.WriteLine(error); }
         (isLooking, Coming) = (false, null);
         Say(says);
     }
 
     private void Tell(string version, double part) { Coming = (version, part); Changed?.Invoke(); }
-    private void Say(string says) { Says = says; Changed?.Invoke(); }
+    private void Say(string says) { state = says; Changed?.Invoke(); }
 
     /// <summary>He may come back after days to an app that never closed.</summary>
     public void Came() { if (lookedAt != default && DateTime.UtcNow - lookedAt > TimeSpan.FromMinutes(30)) _ = TryLook(); }

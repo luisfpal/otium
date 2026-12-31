@@ -1,33 +1,33 @@
 <UserControl x:Class="Otium.LibraryView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="clr-namespace:Otium">
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Height="56" Margin="20,0,12,0">
-      <Button x:Name="AddButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Add" AutomationProperties.Name="Add" Click="AskAdd"><o:Icon Is="add"/></Button>
-      <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Playlist" AutomationProperties.Name="Playlist" Click="AskList"><o:Icon Is="more"/></Button>
-      <Button x:Name="FilterButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Order" AutomationProperties.Name="Order" Click="AskFilter"><o:Icon Is="filter"/></Button>
-      <Button x:Name="SearchButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="Search" AutomationProperties.Name="Search" Click="TurnSearch"><o:Icon x:Name="SearchIcon" Is="search"/></Button>
+      <Button x:Name="AddButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="{o:Say Add}" AutomationProperties.Name="{o:Say Add}" Click="AskAdd"><o:Icon Is="add"/></Button>
+      <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="{o:Say Playlist}" AutomationProperties.Name="{o:Say Playlist}" Click="AskList"><o:Icon Is="more"/></Button>
+      <Button x:Name="FilterButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="{o:Say Order}" AutomationProperties.Name="{o:Say Order}" Click="AskFilter"><o:Icon Is="filter"/></Button>
+      <Button x:Name="SearchButton" DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="{o:Say Search}" AutomationProperties.Name="{o:Say Search}" Click="TurnSearch"><o:Icon x:Name="SearchIcon" Is="search"/></Button>
       <Grid>
         <TextBlock x:Name="TitleText" Style="{StaticResource Headline}"/>
-        <TextBox x:Name="SearchBox" AutomationProperties.Name="Search" FontSize="14" Padding="8,6" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" TextChanged="Typed" KeyDown="SearchKey"/>
+        <TextBox x:Name="SearchBox" AutomationProperties.Name="{o:Say Search}" FontSize="14" Padding="8,6" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" TextChanged="Typed" KeyDown="SearchKey"/>
       </Grid>
     </DockPanel>
     <DockPanel x:Name="Choices" DockPanel.Dock="Top" Margin="20,0,12,12">
       <Border x:Name="Kinds" DockPanel.Dock="Left" CornerRadius="18" Background="{DynamicResource Fill}" Padding="2" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal">
-          <RadioButton x:Name="AllHalf" Style="{StaticResource Half}" Click="ShowAll">All</RadioButton>
-          <RadioButton x:Name="SongsHalf" Style="{StaticResource Half}" Click="ShowSongs">Songs</RadioButton>
-          <RadioButton x:Name="VideosHalf" Style="{StaticResource Half}" Click="ShowVideos">Videos</RadioButton>
+          <RadioButton x:Name="AllHalf" Style="{StaticResource Half}" Click="ShowAll" Content="{o:Say All}"/>
+          <RadioButton x:Name="SongsHalf" Style="{StaticResource Half}" Click="ShowSongs" Content="{o:Say Songs}"/>
+          <RadioButton x:Name="VideosHalf" Style="{StaticResource Half}" Click="ShowVideos" Content="{o:Say Videos}"/>
         </StackPanel>
       </Border>
       <StackPanel x:Name="PlayAll" Orientation="Horizontal">
-        <Button x:Name="PlayButton" Margin="0,0,8,0" ToolTip="Play all" AutomationProperties.Name="Play all" Click="Play"/>
-        <Button x:Name="ShuffleButton" ToolTip="Shuffle" AutomationProperties.Name="Shuffle" Click="Shuffle"/>
+        <Button x:Name="PlayButton" Margin="0,0,8,0" ToolTip="{o:Say Play all}" AutomationProperties.Name="{o:Say Play all}" Click="Play"/>
+        <Button x:Name="ShuffleButton" ToolTip="{o:Say Shuffle}" AutomationProperties.Name="{o:Say Shuffle}" Click="Shuffle"/>
       </StackPanel>
     </DockPanel>
     <Grid x:Name="Room">
       <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center">
         <o:Icon Is="mark" Size="56" TextElement.Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
         <TextBlock x:Name="EmptyText" Style="{StaticResource Headline}" Margin="0,16"/>
-        <Button x:Name="EmptyButton" Style="{StaticResource Main}" HorizontalAlignment="Center" MinWidth="140" Click="AskLinks">Add</Button>
+        <Button x:Name="EmptyButton" Style="{StaticResource Main}" HorizontalAlignment="Center" MinWidth="140" Click="AskLinks" Content="{o:Say Add}"/>
       </StackPanel>
     </Grid>
   </DockPanel>

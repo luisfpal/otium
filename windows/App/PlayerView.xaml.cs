@@ -64,7 +64,7 @@ public partial class PlayerView : UserControl
         set
         {
             isFull = value;
-            var name = value ? "Leave full screen" : "Full screen";
+            var name = value ? tr("Leave full screen") : tr("Full screen");
             FullButton.ToolTip = name;
             AutomationProperties.SetName(FullButton, name);
         }
@@ -109,7 +109,7 @@ public partial class PlayerView : UserControl
     private void ChangeVolume(int by)
     {
         player.SetVolume((int)player.Volume + by);
-        Say($"Volume {player.Volume:0}%");
+        Say(tr("Volume {}%", $"{player.Volume:0}"));
     }
 
     public bool Press(Key key)
@@ -140,12 +140,17 @@ public partial class PlayerView : UserControl
         if (player.Now is not { } now) return;
         var isVideo = now.Kind == Kind.Video;
         (TitleText.Text, ChannelText.Text) = (now.Title, now.Channel ?? "");
-        ChannelText.Visibility = string.IsNullOrEmpty(now.Channel) ? Visibility.Collapsed : Visibility.Visible;
+        ChannelLink.Visibility = string.IsNullOrEmpty(now.Channel) ? Visibility.Collapsed : Visibility.Visible;
+        // Whose video this is leads to the rest of theirs. What is saved has nothing to do with YouTube.
+        ChannelLink.IsHitTestVisible = ChannelLink.Focusable = Maker is not null;
+        ChannelArrow.Visibility = Maker is null ? Visibility.Collapsed : Visibility.Visible;
+        ChannelLink.ToolTip = tr("More from {}", now.Channel ?? "");
+        AutomationProperties.SetName(ChannelLink, Maker is null ? now.Channel ?? "" : (string)ChannelLink.ToolTip);
         // A film has its name at the top, out of the picture; a song has it under its cover.
         var home = isVideo ? TopNames : Names;
         if (TitleText.Parent != home)
         {
-            foreach (var text in new[] { TitleText, ChannelText }) { ((Panel)text.Parent).Children.Remove(text); home.Children.Add(text); }
+            foreach (var text in new FrameworkElement[] { TitleText, ChannelLink }) { ((Panel)text.Parent).Children.Remove(text); home.Children.Add(text); }
         }
         TitleText.FontSize = isVideo ? 15 : 20;
         Shade.Visibility = Picture.Visibility = SmallButton.Visibility = FullButton.Visibility = isVideo ? Visibility.Visible : Visibility.Collapsed;
@@ -155,29 +160,31 @@ public partial class PlayerView : UserControl
         WordsButton.Visibility = isVideo && (words.Count > 0 || now.File is not null || player.Choices.Count > 1) ? Visibility.Visible : Visibility.Collapsed;
         WordsIcon.Is = words.Any(one => one.IsOn) ? "captions_on" : "captions";
 
-        var name = player.IsPlaying ? "Pause" : "Play";
-        (PlayIcon.Is, PlayButton.ToolTip) = (name.ToLowerInvariant(), name);
+        var name = player.IsPlaying ? tr("Pause") : tr("Play");
+        (PlayIcon.Is, PlayButton.ToolTip) = (player.IsPlaying ? "pause" : "play", name);
         AutomationProperties.SetName(PlayButton, name);
         NextButton.IsEnabled = player.HasNext;
         Waiting.Visibility = player.IsWaiting && player.Failure is null ? Visibility.Visible : Visibility.Collapsed;
         Problem.Visibility = player.Failure is null ? Visibility.Collapsed : Visibility.Visible;
-        ProblemText.Text = player.Failure ?? "";
+        ProblemText.Text = tr(player.Failure ?? "");
+        Question.Visibility = player.Asks ? Visibility.Visible : Visibility.Collapsed;
         AgainButton.Visibility = PageButton.Visibility = now.Id is null ? Visibility.Visible : Visibility.Collapsed;
         if (player.Failure is not null || player.IsWaiting || !player.IsPlaying) Touch();
 
         SpeedChip.Content = SpeedName(player.Speed);
-        AutomationProperties.SetName(SpeedChip, $"Speed, {SpeedName(player.Speed)}");
+        AutomationProperties.SetName(SpeedChip, $"{tr("Speed")}, {SpeedName(player.Speed)}");
         SpeedChip.Tag = player.Speed != 1 || line == Line.Speed ? "on" : null;
         var repeat = player.Queue.Repeat;
         RepeatIcon.Is = repeat == Repeat.One ? "repeat_one" : "repeat";
         RepeatChip.Tag = repeat == Repeat.Off ? null : "on";
-        RepeatChip.ToolTip = repeat switch { Repeat.Off => "Repeat, off", Repeat.All => "Repeat all", _ => "Repeat this one" };
+        RepeatChip.ToolTip = repeat switch { Repeat.Off => tr("Repeat, off"), Repeat.All => tr("Repeat all"), _ => tr("Repeat this one") };
         AutomationProperties.SetName(RepeatChip, (string)RepeatChip.ToolTip);
         var hasQualities = player.Qualities.Count > 1;
-        LastChip.Visibility = hasQualities || player.Queue.Items.Any(id => id != player.Queue.Now) ? Visibility.Visible : Visibility.Hidden;
-        LastChip.Content = !hasQualities ? "Up next" : player.Quality == 0 ? "Auto" : Look.QualityName(player.Quality);
-        LastChip.ToolTip = hasQualities ? "Quality" : "Up next";
-        LastChip.Tag = hasQualities && player.Quality > 0 ? "on" : null;
+        QualityChip.Visibility = hasQualities ? Visibility.Visible : Visibility.Collapsed;
+        QualityChip.Content = player.Quality == 0 ? tr("Auto") : Look.QualityName(player.Quality);
+        QualityChip.ToolTip = tr("Quality");
+        QualityChip.Tag = player.Quality > 0 ? "on" : null;
+        QueueChip.Visibility = player.Films.Count > 1 || player.Queue.Items.Any(id => id != player.Queue.Now) ? Visibility.Visible : Visibility.Collapsed;
         ShowRows();
         ShowStill();
         ShowSaving();
@@ -195,12 +202,12 @@ public partial class PlayerView : UserControl
         EndButton.SetResourceReference(ForegroundProperty, atEnd ? "OnAccent" : "Ink");
         isSetting = true;
         if (line == Line.Speed) (ValueLine.Minimum, ValueLine.Maximum, ValueLine.Value, ValueText.Text) = (Player.Slowest, Player.Fastest, player.Speed, SpeedName(player.Speed));
-        else if (line == Line.Sleep) (ValueLine.Minimum, ValueLine.Maximum, ValueLine.Value, ValueText.Text) = (0, Player.FarthestSleep, player.SleepMinutes, player.SleepMinutes == 0 ? "Off" : $"{player.SleepMinutes} min");
-        AutomationProperties.SetName(ValueLine, line == Line.Speed ? "Speed" : "Sleep after");
+        else if (line == Line.Sleep) (ValueLine.Minimum, ValueLine.Maximum, ValueLine.Value, ValueText.Text) = (0, Player.FarthestSleep, player.SleepMinutes, player.SleepMinutes == 0 ? tr("Off") : tr("{} min", player.SleepMinutes));
+        AutomationProperties.SetName(ValueLine, line == Line.Speed ? tr("Speed") : tr("Sleep after"));
         isSetting = false;
         SleepIcon.Is = player.Sleep is null ? "sleep" : "sleep_on";
         SleepChip.Tag = player.Sleep is not null || line == Line.Sleep ? "on" : null;
-        SleepText.Text = player.Sleep is null ? "" : atEnd ? "End" : $"{player.SleepMinutes}";
+        SleepText.Text = player.Sleep is null ? "" : atEnd ? tr("End") : $"{player.SleepMinutes}";
     }
 
     private static string SpeedName(double speed) => speed.ToString("0.##", CultureInfo.InvariantCulture) + "×";
@@ -217,7 +224,7 @@ public partial class PlayerView : UserControl
         if (player.Sleep?.At is not null) SleepText.Text = $"{player.SleepMinutes}";
     }
 
-    private void ShowClocks(double time) => (TimeText.Text, LeftText.Text) = (player.IsLive ? "Live" : Look.Clock(time), player.Length > 0 ? "-" + Look.Clock(player.Length - time) : "");
+    private void ShowClocks(double time) => (TimeText.Text, LeftText.Text) = (player.IsLive ? tr("Live") : Look.Clock(time), player.Length > 0 ? "-" + Look.Clock(player.Length - time) : "");
 
     /// <summary>The words being said step up while the buttons are there, and stay inside the picture.</summary>
     private void ShowWords()
@@ -259,7 +266,7 @@ public partial class PlayerView : UserControl
         var isBusy = saving?.IsUnfinished == true;
         SaveIcon.Is = saving?.File is null ? "save" : "done";
         (SaveIcon.Visibility, SaveRing.Visibility) = isBusy ? (Visibility.Hidden, Visibility.Visible) : (Visibility.Visible, Visibility.Hidden);
-        SaveButton.ToolTip = isBusy ? $"Saving, {player.Store.ProgressOf(saving!.Id):P0}" : "Save";
+        SaveButton.ToolTip = isBusy ? $"{tr("Saving")}, {player.Store.ProgressOf(saving!.Id):P0}" : tr("Save");
     }
 
     // Menus
@@ -281,11 +288,11 @@ public partial class PlayerView : UserControl
         var words = player.Choices.Where(one => one.Kind == ChoiceKind.Words).ToList();
         var sounds = player.Choices.Where(one => one.Kind == ChoiceKind.Sound).ToList();
         MenuItem Pick(Choice one) => Look.Do(one.Name, () => player.Choose(one.Id, one.Kind), one.IsOn);
-        List<object?> menu = [Look.Heading("Subtitles")];
-        if (words.Count > 0) menu.Add(Look.Do("Off", () => player.Choose(null, ChoiceKind.Words), words.All(one => !one.IsOn)));
+        List<object?> menu = [Look.Heading(tr("Subtitles"))];
+        if (words.Count > 0) menu.Add(Look.Do(tr("Off"), () => player.Choose(null, ChoiceKind.Words), words.All(one => !one.IsOn)));
         menu.AddRange(words.Select(Pick));
-        if (player.Now?.File is not null) menu.Add(Look.Do("From a file", PickWords));
-        if (sounds.Count > 1) menu.AddRange([Look.Heading("Language"), .. sounds.Select(Pick)]);
+        if (player.Now?.File is not null) menu.Add(Look.Do(tr("From a file"), PickWords));
+        if (sounds.Count > 1) menu.AddRange([Look.Heading(tr("Language")), .. sounds.Select(Pick)]);
         Ask(Look.Menu(menu), WordsButton);
     }
 
@@ -296,12 +303,12 @@ public partial class PlayerView : UserControl
         var isOn = words.Any(one => one.IsOn);
         var language = player.Store.Settings.CaptionLanguage;
         player.Choose(isOn ? null : (words.FirstOrDefault(one => language is not null && one.Id.Contains($" {language}")) ?? words[0]).Id, ChoiceKind.Words);
-        Say(isOn ? "Subtitles off" : "Subtitles on");
+        Say(isOn ? tr("Subtitles off") : tr("Subtitles on"));
     }
 
     private void PickWords()
     {
-        var dialog = new OpenFileDialog { Filter = "Subtitles|*.srt;*.vtt;*.ass;*.ssa;*.sub|All files|*.*" };
+        var dialog = new OpenFileDialog { Filter = $"{tr("Subtitles")}|*.srt;*.vtt;*.ass;*.ssa;*.sub|{tr("All files")}|*.*" };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) player.AddSubtitles(dialog.FileName);
     }
 
@@ -313,17 +320,17 @@ public partial class PlayerView : UserControl
     {
         Thoughts.Visibility = player.Now?.Watched is null ? Visibility.Collapsed : Visibility.Visible;
         var about = YouTube?.What;
-        void Lit(Button button, Icon icon, bool isOn, string name)
+        void Lit(Button button, Icon icon, bool isOn, string name, string back)
         {
             icon.Is = isOn ? "liked_on" : "liked";
             if (isOn) button.SetResourceReference(ForegroundProperty, "Accent"); else button.Foreground = Brushes.White;
-            var says = isOn ? $"Take the {name.ToLowerInvariant()} back" : name;
+            var says = isOn ? back : name;
             button.ToolTip = says;
             AutomationProperties.SetName(button, says);
         }
-        Lit(LikeButton, LikeIcon, about?.Like == "LIKE", "Like");
-        Lit(DislikeButton, DislikeIcon, about?.Like == "DISLIKE", "Dislike");
-        FollowButton.Content = about?.Channel?.On == true ? "Subscribed" : "Subscribe";
+        Lit(LikeButton, LikeIcon, about?.Like == "LIKE", tr("Like"), tr("Take the like back"));
+        Lit(DislikeButton, DislikeIcon, about?.Like == "DISLIKE", tr("Dislike"), tr("Take the dislike back"));
+        FollowButton.Content = about?.Channel?.On == true ? tr("Subscribed") : tr("Subscribe");
         FollowButton.Visibility = YouTube?.IsSignedIn == true && about?.Channel is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -331,7 +338,17 @@ public partial class PlayerView : UserControl
     private void Think(Button button, Action act) { if (YouTube?.IsSignedIn == true) act(); else if (player.Now is { Link: { } link } now && MarkMenu is not null) Ask(MarkMenu(link, now.Title), button); }
     private void Like(object sender, RoutedEventArgs e) => Think(LikeButton, () => YouTube!.Rate("LIKE"));
     private void Dislike(object sender, RoutedEventArgs e) => Think(DislikeButton, () => YouTube!.Rate("DISLIKE"));
-    private void Follow(object sender, RoutedEventArgs e) => Think(FollowButton, () => YouTube!.Follow());
+    private void Follow(object sender, RoutedEventArgs e) => Think(FollowButton, () =>
+    {
+        var was = YouTube!.What?.Channel;
+        YouTube.Follow();
+        if (was is { On: true }) player.Store.Offer(tr("Unsubscribed from {}", was.Title ?? player.Now?.Channel ?? ""), () => { if (YouTube.What is { Channel: { On: false } now } && now.Id == was.Id) YouTube.Follow(); else YouTube.Follow(new("https://www.youtube.com/channel/" + was.Id, was.Title ?? "", null), true); });
+    });
+
+    /// <summary>The page of who made the video that plays.</summary>
+    private string? Maker => player.Now?.Watched is null ? null : YouTube?.What?.Channel is { } one ? "https://www.youtube.com/channel/" + one.Id : player.Now.Maker;
+    public event Action<string>? MakerAsked;
+    private void VisitMaker(object sender, RoutedEventArgs e) { if (Maker is { } maker) MakerAsked?.Invoke(maker); }
 
     private void Share(object sender, RoutedEventArgs e) { if (player.Now is { Link: { } link } now) Sharing.Link(Window.GetWindow(this)!, link, now.Title, Say); }
 
@@ -340,7 +357,7 @@ public partial class PlayerView : UserControl
         if (player.Now is not { Link: { } link } now) return;
         var store = player.Store;
         IEnumerable<object> Of(Kind kind) => store.Shared.Formats.Where(format => format.Kind == kind).Select(format => Look.Do(format.Label, () => store.Save(link, now.Title, now.Channel, format)));
-        Ask(Look.Menu([Look.Heading("Video"), .. Of(Kind.Video), Look.Heading("Only sound"), .. Of(Kind.Audio)]), SaveButton);
+        Ask(Look.Menu([Look.Heading(tr("Video")), .. Of(Kind.Video), Look.Heading(tr("Only sound")), .. Of(Kind.Audio)]), SaveButton);
     }
 
     /// <summary>What he can do with something of his own while it plays.</summary>
@@ -350,47 +367,58 @@ public partial class PlayerView : UserControl
         if (store.Item(player.Now?.Id) is not { } item) return;
         var window = Window.GetWindow(this)!;
         Ask(Look.Menu([
-            Look.Heading("Add to playlist"),
+            Look.Heading(tr("Add to playlist")),
             .. store.Playlists.Select(list => { var isIn = list.Items.Contains(item.Id); return Look.Do(list.Name, () => { if (isIn) store.Take([item.Id], list.Id); else store.Put([item.Id], list.Id); }, isIn); }),
-            Look.Do("New playlist", () => { if (NameWindow.Ask(window, "New playlist", "", "Create") is { } name) store.AddPlaylist(name, [item.Id]); }, icon: "add"),
+            Look.Do(tr("New playlist"), () => { if (NameWindow.Ask(window, tr("New playlist"), "", tr("Create")) is { } name) store.AddPlaylist(name, [item.Id]); }, icon: "add"),
             new Separator(),
-            item.Link is null ? null : Look.Do("Share link", () => Sharing.Link(window, item.Link, item.Title, Say), icon: "share"),
-            item.File is null ? null : Look.Do("Show in Explorer", () => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{item.File}\"")),
+            item.Link is null ? null : Look.Do(tr("Share link"), () => Sharing.Link(window, item.Link, item.Title, Say), icon: "share"),
+            item.File is null ? null : Look.Do(tr("Show in Explorer"), () => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{item.File}\"")),
         ]), OwnButton);
     }
 
-    private void AskLast(object sender, RoutedEventArgs e)
+    private void AskQuality(object sender, RoutedEventArgs e)
     {
-        if (player.Qualities.Count > 1)
-        {
-            var auto = player.Quality == 0 && player.Height > 0 ? $"Auto ({Look.QualityName(player.Height)})" : "Auto";
-            Ask(Look.Menu([Look.Do(auto, () => player.SetQuality(0), player.Quality == 0), .. player.Qualities.Select(height => Look.Do(Look.QualityName(height), () => player.SetQuality(height), height == player.Quality))]), LastChip);
-            return;
-        }
-        AskQueue();
+        var auto = player.Quality == 0 && player.Height > 0 ? $"{tr("Auto")} ({Look.QualityName(player.Height)})" : tr("Auto");
+        Ask(Look.Menu([Look.Do(auto, () => player.SetQuality(0), player.Quality == 0), .. player.Qualities.Select(height => Look.Do(Look.QualityName(height), () => player.SetQuality(height), height == player.Quality))]), QualityChip);
     }
 
     /// <summary>What plays after this.</summary>
-    private void AskQueue()
+    private void AskQueue(object sender, RoutedEventArgs e)
     {
         var rows = new Rows { MaxHeight = 420, Width = 460 };
         var shuffle = new Button { Style = Look.Style("Round"), Content = new Icon { Is = "shuffle" } };
         var top = new DockPanel { Margin = new(20, 8, 12, 4) };
         DockPanel.SetDock(shuffle, Dock.Right);
         top.Children.Add(shuffle);
-        top.Children.Add(new TextBlock { Text = "Up next", Style = Look.Style("Headline") });
+        top.Children.Add(new TextBlock { Text = tr("Up next"), Style = Look.Style("Headline") });
         var all = new StackPanel();
         all.Children.Add(top);
-        all.Children.Add(rows);
+        // The videos that stood below the one he picked have no row in his library.
+        var films = new StackPanel();
+        var goesOn = new CheckBox { Style = Look.Style("Switch"), Content = tr("Play the next video by itself"), Margin = new(20, 0, 20, 4) };
+        goesOn.Click += (_, _) => player.Store.Set(player.Store.Settings with { GoesOn = !player.Store.Settings.GoesOn });
+        var isFilms = player.Films.Count > 1;
+        if (isFilms) { all.Children.Add(goesOn); all.Children.Add(new ScrollViewer { Content = films, MaxHeight = 380, Width = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); shuffle.Visibility = Visibility.Collapsed; }
+        else all.Children.Add(rows);
         var panel = new Border { CornerRadius = new(16), Padding = new(0, 4, 0, 12), Child = all };
         panel.SetResourceReference(BackgroundProperty, "Side");
-        var popup = new Popup { Child = panel, PlacementTarget = LastChip, Placement = PlacementMode.Top, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade };
+        var popup = new Popup { Child = panel, PlacementTarget = QueueChip, Placement = PlacementMode.Top, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade };
         // Its colours are those of the night around it.
         Look.Follow(panel.Resources, dark: true);
+        int? filmsAt = null;
         void Fill()
         {
+            if (isFilms)
+            {
+                goesOn.IsChecked = player.Store.Settings.GoesOn;
+                if (filmsAt == player.At) return;
+                filmsAt = player.At;
+                films.Children.Clear();
+                for (var at = player.At; at < player.Films.Count; at++) films.Children.Add(FilmRow(at, popup));
+                return;
+            }
             var isOn = player.Queue.IsShuffled;
-            (shuffle.Tag, shuffle.ToolTip) = (isOn ? "on" : null, isOn ? "Shuffle, on" : "Shuffle, off");
+            (shuffle.Tag, shuffle.ToolTip) = (isOn ? "on" : null, isOn ? tr("Shuffle, on") : tr("Shuffle, off"));
             AutomationProperties.SetName(shuffle, (string)shuffle.ToolTip);
             var items = player.Queue.Items.Select(player.Store.Item).OfType<Item>().ToList();
             rows.Show(items, player.Store, player, covers, item => _ => player.PlayQueued(item.Id), buttons: false);
@@ -401,6 +429,23 @@ public partial class PlayerView : UserControl
         popup.Closed += (_, _) => { player.Changed -= Fill; isReading = false; Touch(); };
         Fill();
         isReading = popup.IsOpen = true;
+    }
+
+    private Button FilmRow(int at, Popup popup)
+    {
+        var film = player.Films[at];
+        var cover = new ImageBrush { Stretch = Stretch.UniformToFill };
+        var picture = new Border { Width = 96, Height = 54, CornerRadius = new(8), Background = cover };
+        var name = new TextBlock { Text = film.Title.Length > 0 ? film.Title : "YouTube", Style = Look.Style("Title"), TextWrapping = TextWrapping.Wrap, MaxHeight = 38, Margin = new(12, 0, 0, 0) };
+        if (at == player.At) name.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        var line = new DockPanel();
+        line.Children.Add(picture);
+        line.Children.Add(name);
+        var row = Look.Named(new Button { Style = Look.Style("Press"), Content = line, HorizontalContentAlignment = HorizontalAlignment.Left, Height = 66, Padding = new(20, 0, 20, 0) }, name.Text, () => { popup.IsOpen = false; _ = player.See(at, opens: true); });
+        Look.SetRoundness(row, new(12));
+        // Asked for as it comes into sight, or a long row asks for a hundred pictures.
+        row.Loaded += async (_, _) => { if (at - player.At < 30 && await covers.Of(new() { Link = film.Link, Kind = Kind.Video }) is { } file) cover.ImageSource = Row.Load(file, 192); };
+        return row;
     }
 
     // Lines

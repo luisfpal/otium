@@ -7,6 +7,7 @@ struct Channel: Codable, Hashable, Identifiable {
     let title: String
     let picture: URL?
     var id: URL { link }
+    var channelID: String { link.lastPathComponent }
 }
 
 /// His places on YouTube and the channels he follows: under the app's own places in the sidebar, or behind the button at the left on a phone.
@@ -14,27 +15,29 @@ struct YouTubeMenu: View {
     let youTube: YouTube
     let covers: Covers
     let hasHome: Bool
+    /// Says something at the edge of the window, with a way to take it back.
+    let say: (String, @escaping () -> Void) -> Void
     let onChoose: () -> Void
     @AppStorage("channelsShown") private var channelsShown = true
 
     private static let places = [
-        ("Subscriptions", "rectangle.stack.person.crop", "feed/subscriptions"), ("Playlists", "list.and.film", "feed/playlists"), ("Watch Later", "clock", "playlist?list=WL"),
-        ("Liked Videos", "hand.thumbsup", "playlist?list=LL"), ("History", "clock.arrow.circlepath", "feed/history"),
+        (tr("Subscriptions"), "rectangle.stack.person.crop", "feed/subscriptions"), (tr("Playlists"), "list.and.film", "feed/playlists"), (tr("Watch Later"), "clock", "playlist?list=WL"),
+        (tr("Liked Videos"), "hand.thumbsup", "playlist?list=LL"), (tr("History"), "clock.arrow.circlepath", "feed/history"),
     ]
     private var isHis: Bool { youTube.isSignedIn || !youTube.channels.isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if hasHome { row("Home", "house") { youTube.goHome() } }
+            if hasHome { row(tr("Home"), "house") { youTube.goHome() } }
             if isHis {
-                if !hasHome { heading("Your YouTube") }
+                if !hasHome { heading(tr("Your YouTube")) }
                 ForEach(Self.places, id: \.0) { name, symbol, address in
                     row(name, symbol) { youTube.show(URL(string: "https://www.youtube.com/" + address)!) }
                 }
                 if !youTube.channels.isEmpty {
                     Button { withAnimation(Look.spring) { channelsShown.toggle() } } label: {
                         HStack(spacing: 6) {
-                            heading("Channels")
+                            heading(tr("Channels"))
                             Image(systemName: "chevron.down").font(Look.menuHeading).imageScale(.small).foregroundStyle(.secondary)
                                 .rotationEffect(.degrees(channelsShown ? 0 : -90)).padding(.top, 20).padding(.bottom, 6)
                             Spacer(minLength: 0)
@@ -42,16 +45,17 @@ struct YouTubeMenu: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityValue(channelsShown ? "Open" : "Closed")
+                    .accessibilityValue(channelsShown ? tr("Open") : tr("Closed"))
                     if channelsShown {
                         ForEach(youTube.channels) { channel in
-                            row(channel.title) { youTube.show(channel.link) } icon: { Face(channel: channel, covers: covers) }
+                            row(channel.title) { youTube.show(channel.link.appending(path: "videos")) } icon: { Face(channel: channel, covers: covers) }
+                                .contextMenu { Button(tr("Unsubscribe"), systemImage: "minus.circle", role: .destructive) { youTube.follow(channel, false); say(tr("Unsubscribed from {}", channel.title)) { youTube.follow(channel, true) } } }
                         }
                     }
                 }
-                row("Sign Out", "rectangle.portrait.and.arrow.right") { youTube.signOut() }.padding(.top, Look.gap)
+                row(tr("Sign Out"), "rectangle.portrait.and.arrow.right") { youTube.signOut() }.padding(.top, Look.gap)
             } else {
-                row("Sign In to YouTube", "person.crop.circle") { youTube.signIn() }.padding(.top, hasHome ? 0 : Look.gap)
+                row(tr("Sign In to YouTube"), "person.crop.circle") { youTube.signIn() }.padding(.top, hasHome ? 0 : Look.gap)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,7 +123,7 @@ struct SideMenu<Content: View>: View {
         ZStack(alignment: .leading) {
             if isOpen {
                 Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { isOpen = false }
-                    .accessibilityLabel("Close the menu").accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(tr("Close the menu")).accessibilityAddTraits(.isButton)
                     .transition(.opacity)
                 ScrollView { content().padding(.horizontal, 24).padding(.vertical, Look.edge) }
                     .frame(width: 300)

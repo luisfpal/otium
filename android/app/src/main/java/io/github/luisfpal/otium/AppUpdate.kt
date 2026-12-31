@@ -120,7 +120,7 @@ class AppUpdate(private val context: Context, private val scope: CoroutineScope,
         says = try {
             file = withContext(Dispatchers.IO) { fetch() }
             ready = file?.nameWithoutExtension
-            ready?.let { "$it is here" } ?: "Up to date"
+            ready?.let { tr("{} is here", it) } ?: "Up to date"
         } catch (_: IOException) { FAILED // Offline, or nothing published yet: the next look comes.
         } catch (_: GeneralSecurityException) { FAILED
         } catch (_: SerializationException) { FAILED
@@ -248,10 +248,10 @@ class UpdateDone : BroadcastReceiver() {
         memory.edit { remove("comesBack") }
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, tr("Updates"), NotificationManager.IMPORTANCE_HIGH))
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val note = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mark).setContentTitle("Otium $version is ready").setContentText("Tap to open it")
+        val note = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mark).setContentTitle(tr("Otium {} is ready", version.orEmpty())).setContentText(tr("Tap to open it"))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(open).setAutoCancel(true).build()
         try { manager.notify(NOTIFICATION, note) } catch (_: SecurityException) { } // He took the permission back meanwhile.
     }

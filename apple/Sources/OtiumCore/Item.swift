@@ -12,7 +12,7 @@ public struct Item: Codable, Identifiable, Equatable, Sendable {
 
     public let id: UUID
     /// The YouTube address. A file he added himself has none.
-    public let link: URL?
+    public var link: URL?
     public var title: String?
     public var channel: String?
     public var seconds: Int?

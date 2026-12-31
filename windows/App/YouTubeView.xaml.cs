@@ -10,7 +10,10 @@ using Microsoft.Web.WebView2.Wpf;
 namespace Otium;
 
 /// <summary>A channel he follows.</summary>
-public sealed record Channel(string Link, string Title, string? Picture);
+public sealed record Channel(string Link, string Title, string? Picture)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public string Id => Link.TrimEnd('/').Split('/')[^1];
+}
 
 /// <summary>YouTube's own pages, for finding things. Watching happens in the app's player.</summary>
 public partial class YouTubeView : UserControl
@@ -21,7 +24,7 @@ public partial class YouTubeView : UserControl
     /// <summary>One of his playlists on YouTube, and whether the video is in it.</summary>
     private sealed record HisList(string Id, string Title, bool On);
     private sealed record Marks(string Id, HisList[]? Lists, string? Problem);
-    private sealed record Tap(string? Link, string? Keep, string? List, string? Mark, Marks? Marks, About? About, string? Title, Tap[]? Items, Channel[]? Channels, bool Stale);
+    private sealed record Tap(string? Link, string? Keep, string? List, string? Mark, Marks? Marks, About? About, string? Title, Tap[]? Items, Channel[]? Channels, bool Stale, Film[]? After, string? Say);
 
     private readonly string folder, script;
     private WebView2? page;
@@ -36,7 +39,9 @@ public partial class YouTubeView : UserControl
     private string? allowed;
     private List<string> kept = [], beingRead = [], saved = [];
 
-    public event Action<string, string?>? VideoChosen, Kept;
+    /// <summary>With the videos that stand below it on the page.</summary>
+    public event Action<string, string?, IReadOnlyList<Film>>? VideoChosen;
+    public event Action<string, string?>? Kept;
     public event Action<string, string?>? ListChosen;
     public event Action? SaveAsked, AccountChanged;
     /// <summary>One sentence for the top of the window.</summary>
@@ -103,7 +108,7 @@ public partial class YouTubeView : UserControl
             else if (Links.Find(e.Uri).FirstOrDefault() is { } link && !Links.IsList(link))
             {
                 if (link == allowed && e.Uri.EndsWith("#otium")) return;
-                e.Cancel = true; VideoChosen?.Invoke(link, null);
+                e.Cancel = true; VideoChosen?.Invoke(link, null, []);
             }
             else if (!IsAllowed(new(e.Uri))) e.Cancel = true;
         };
@@ -134,6 +139,7 @@ public partial class YouTubeView : UserControl
         if (was != IsSignedIn) AccountChanged?.Invoke();
         var address = new Uri(core.Source);
         if (!IsYouTube(address)) return;
+        Speak();
         await Mark();
         await Introduce();
     }
@@ -168,12 +174,13 @@ public partial class YouTubeView : UserControl
         if (tap.Stale) _ = Introduce(isStale: true);
         static string? Clean(string? link) => link is null ? null : Links.Find(link).FirstOrDefault();
         var title = string.IsNullOrEmpty(tap.Title) ? null : tap.Title;
-        if (Clean(tap.Link) is { } link) VideoChosen?.Invoke(link, title);
+        if (Clean(tap.Link) is { } link) VideoChosen?.Invoke(link, title, [.. (tap.After ?? []).Select(one => Clean(one.Link) is { } next ? new Film(next, one.Title ?? "") : null).OfType<Film>()]);
+        if (tap.Say is { } sentence) Said?.Invoke(tr(sentence));
         if (Clean(tap.Keep) is { } keep) Kept?.Invoke(keep, title);
         if (Clean(tap.List) is { } list) ListChosen?.Invoke(list, title);
         if (Clean(tap.Mark) is { } marked) { var menu = MarkMenu(marked, title); menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true; }
         if (tap.Marks is { } marks) HearMarks(marks);
-        if (tap.About is { } said && said.Id == What?.Id) { What = said; WhatChanged?.Invoke(); if (said.Problem is not null) Said?.Invoke(said.Problem); }
+        if (tap.About is { } said && said.Id == What?.Id) { What = said; WhatChanged?.Invoke(); if (said.Problem is not null) Said?.Invoke(tr(said.Problem)); }
         // Nothing found means that YouTube changed its page sooner than that he left every channel.
         if (tap.Channels?.Select(one => Clean(one.Link) is { } whole ? one with { Link = whole } : null).OfType<Channel>().ToArray() is { Length: > 0 } found) Keep(found);
         if (tap.Items is null) return;
@@ -183,8 +190,8 @@ public partial class YouTubeView : UserControl
 
     // The video that plays
 
-    public sealed record Maker(string Id, bool On);
-    public sealed record About(string Id, string? Like, Maker? Channel, string? Problem);
+    public sealed record Maker(string Id, bool On, string? Title);
+    public sealed record About(string Id, string? Like, Maker? Channel, string? Problem, string? Next);
     /// <summary>What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so there is no Like until then.</summary>
     public About? What { get; private set; }
     public event Action? WhatChanged;
@@ -193,7 +200,7 @@ public partial class YouTubeView : UserControl
     {
         var id = link is null ? null : Links.VideoId(link);
         if (id == What?.Id && (id is null || What?.Like is not null || isAskedFor == (id, IsSignedIn))) return;
-        if (id != What?.Id) { What = id is null ? null : new(id, null, null, null); WhatChanged?.Invoke(); }
+        if (id != What?.Id) { What = id is null ? null : new(id, null, null, null, null); WhatChanged?.Invoke(); }
         isAskedFor = (id, IsSignedIn);
         if (id is not null && IsSignedIn) AskAbout();
     }
@@ -219,8 +226,24 @@ public partial class YouTubeView : UserControl
         if (What is not { Channel: { } maker } now) return;
         What = now with { Channel = maker with { On = !maker.On } };
         WhatChanged?.Invoke();
-        Tell($"window.otiumPage?.follow({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(maker.Id)},{(maker.On ? "false" : "true")})");
+        if (maker.On) Keep([.. Channels.Where(one => one.Id != maker.Id)]);
+        TellFollow(now.Id, maker.Id, !maker.On, maker.Title);
     }
+
+    /// <summary>From the list at the left, without watching anything of theirs.</summary>
+    public async void Follow(Channel channel, bool on)
+    {
+        var others = Channels.Where(one => one.Id != channel.Id);
+        Keep(on ? [.. others, channel] : [.. others]);
+        if (What is { Channel: { } maker } now && maker.Id == channel.Id) { What = now with { Channel = maker with { On = on } }; WhatChanged?.Invoke(); }
+        await Start();
+        TellFollow("", channel.Id, on, channel.Title);
+    }
+
+    private void TellFollow(string video, string channel, bool on, string? title) => Tell($"window.otiumPage?.follow({JsonSerializer.Serialize(video)},{JsonSerializer.Serialize(channel)},{(on ? "true" : "false")},{JsonSerializer.Serialize(title ?? "")})");
+
+    /// <summary>The page speaks his language too.</summary>
+    public void Speak() => Tell($"window.otiumPage?.speak({JsonSerializer.Serialize(Tongue.Language)},{JsonSerializer.Serialize(Tongue.Words)})");
 
     // His playlists on YouTube
 
@@ -251,17 +274,17 @@ public partial class YouTubeView : UserControl
         if (marking is not { } now) return;
         var rows = now.Menu.Items;
         rows.Clear();
-        rows.Add(Look.Heading("Add to a playlist"));
-        if (!IsSignedIn) { rows.Add(Look.Do("Sign in to YouTube", SignIn, icon: "person")); return; }
-        if (now.Problem is not null) rows.Add(Look.Heading(now.Problem));
-        if (now.Lists is null) { rows.Add(now.Problem is null ? Look.Heading("Looking…") : Look.Do("Try again", () => { now.Problem = null; AskLists(); })); return; }
+        rows.Add(Look.Heading(tr("Add to a playlist")));
+        if (!IsSignedIn) { rows.Add(Look.Do(tr("Sign in to YouTube"), SignIn, icon: "person")); return; }
+        if (now.Problem is not null) rows.Add(Look.Heading(tr(now.Problem)));
+        if (now.Lists is null) { rows.Add(now.Problem is null ? Look.Heading(tr("One moment…")) : Look.Do(tr("Try again"), () => { now.Problem = null; AskLists(); })); return; }
         foreach (var one in now.Lists)
         {
             var row = Look.Do(one.Title, () => Put(one), one.On);
             row.StaysOpenOnClick = true;
             rows.Add(row);
         }
-        rows.Add(Look.Do("New playlist", Make, icon: "add"));
+        rows.Add(Look.Do(tr("New playlist"), Make, icon: "add"));
     }
 
     /// <summary>Shown at once. YouTube says so if it did not take it, and then the truth is asked for.</summary>
@@ -276,7 +299,7 @@ public partial class YouTubeView : UserControl
 
     private void Make()
     {
-        if (marking is not { } now || NameWindow.Ask(Window.GetWindow(this)!, "New playlist", "", "Create") is not { } name) return;
+        if (marking is not { } now || NameWindow.Ask(Window.GetWindow(this)!, tr("New playlist"), "", tr("Create")) is not { } name) return;
         now.Made = name.Trim();
         Tell($"window.otiumPage?.make({JsonSerializer.Serialize(now.Id)},{JsonSerializer.Serialize(now.Made)})");
     }
@@ -285,8 +308,8 @@ public partial class YouTubeView : UserControl
     {
         if (marking is not { } now || now.Id != marks.Id) return;
         // The menu is gone by the time a new list is there.
-        if (now.Made is { } made) { Said?.Invoke(marks.Problem ?? $"Added to {made}"); now.Made = null; }
-        else if (marks.Problem is { } problem && !now.Menu.IsOpen) Said?.Invoke(problem);
+        if (now.Made is { } made) { Said?.Invoke(marks.Problem is { } why ? tr(why) : tr("Added to {}", made)); now.Made = null; }
+        else if (marks.Problem is { } problem && !now.Menu.IsOpen) Said?.Invoke(tr(problem));
         (now.Lists, now.Problem) = (marks.Lists, marks.Problem);
         ShowMarks();
     }
@@ -308,7 +331,7 @@ public partial class YouTubeView : UserControl
     /// <summary>The videos that wait to be saved, whose buttons show a tick.</summary>
     public void ShowWaiting(int count, IEnumerable<string>? links = null, IEnumerable<string>? lists = null, IEnumerable<string>? had = null)
     {
-        SaveSome.Content = $"Save {count}";
+        SaveSome.Content = tr("Save {}", count);
         SaveSome.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var now = (links ?? []).Select(Links.VideoId).OfType<string>().ToList();
         var reads = (lists ?? []).Select(link => System.Web.HttpUtility.ParseQueryString(new Uri(link).Query)["list"]).OfType<string>().ToList();
@@ -331,7 +354,7 @@ public partial class YouTubeView : UserControl
     private void Explain(string? text, string button = "Try again")
     {
         problem = text;
-        (ProblemText.Text, ProblemButton.Content) = (text ?? "", button);
+        (ProblemText.Text, ProblemButton.Content) = (tr(text ?? ""), tr(button));
         ShowRoom();
     }
 
@@ -379,9 +402,9 @@ public partial class YouTubeView : UserControl
 
     public async void SignIn()
     {
-        Continue.Content = "Waiting for Google…";
+        Continue.Content = tr("Waiting for Google…");
         var trouble = await account.SignIn(address => Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }));
-        if (!account.IsAsking) Continue.Content = "Continue with Google";
+        if (!account.IsAsking) Continue.Content = tr("Continue with Google");
         if (account.IsIn || trouble is not null) Window.GetWindow(this)?.Activate(); // Back from the browser.
         if (account.IsIn) { AccountChanged?.Invoke(); ShowPlace(); Show(First); }
         else if (trouble is not null) { await Start(); Explain(trouble); }

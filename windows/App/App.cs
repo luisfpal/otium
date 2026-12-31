@@ -46,12 +46,17 @@ public sealed class App : Application
         // Another folder keeps a test away from his own things.
         var state = Environment.GetEnvironmentVariable("OTIUM_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Otium");
         string Mine(Environment.SpecialFolder folder) => Environment.GetEnvironmentVariable("OTIUM_HOME") is { } home ? Path.Combine(home, folder.ToString()) : Path.Combine(Environment.GetFolderPath(folder), "Otium");
+        Open(Path.Combine(here, "shared"));
         var tools = new Tools(Path.Combine(here, "tools", "qjs.exe"), Path.Combine(here, "tools", "ffmpeg.exe"));
         var shared = new Shared(Path.Combine(here, "shared"));
         var update = new EngineUpdate(Path.Combine(here, "tools", "yt-dlp", "yt-dlp.exe"), File.ReadAllText(Path.Combine(here, "tools", "yt-dlp", "VERSION")).Trim(), Path.Combine(state, "engines"));
         var store = new Store(state, shared, new(tools, shared, update), update, new(Mine(Environment.SpecialFolder.MyVideos), Mine(Environment.SpecialFolder.MyMusic)));
+        Choose(store.Settings.Language);
         var backend = new VlcBackend();
         var player = new Player(store, backend, Path.Combine(state, "places.json"));
+        // Any key or move of the mouse counts, also in another program.
+        var touched = player.Quiet;
+        player.Quiet = () => Math.Min(touched(), Untouched());
         var news = new AppUpdate(Path.Combine(here, "shared"), typeof(App).Assembly.GetName().Version!.ToString(3), Path.Combine(state, "update"));
         var isEnding = false;
         var window = new MainWindow(store, player, backend.Frames, new(Path.Combine(state, "covers"), tools.Ffmpeg), new(state, shared.Page), news);
@@ -64,6 +69,16 @@ public sealed class App : Application
         _ = store.Start();
         _ = news.Start();
         return (window, store, player);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput last);
+
+    /// <summary>Seconds since he touched the computer.</summary>
+    private static double Untouched()
+    {
+        var last = new LastInput { Size = 8 };
+        return GetLastInputInfo(ref last) ? unchecked((uint)Environment.TickCount - last.Time) / 1000.0 : double.MaxValue;
     }
 
     private static async Task Listen(MainWindow window)

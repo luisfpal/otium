@@ -65,6 +65,39 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         player.stop()
     }
 
+    @Test func theNextVideoPlaysByItselfUntilNobodyIsThere() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["a.mp4", "b.mp4", "c.mp4", "d.mp4"], seconds: 2))
+        // Saved ones, so that YouTube is not asked.
+        let films = items.enumerated().map { Film(link: URL(string: "https://www.youtube.com/watch?v=aaaaaaaaaa\($0)")!, title: "\($0)") }
+        for (item, film) in zip(items, films) { store.change(item.id) { $0.link = film.link } }
+        player.quiet = { 0 }
+        player.watch(films[0].link, title: "0", after: [films[1], films[2]])
+        player.isOpen = false
+        try await wait(8) { player.now?.id == items[1].id }
+        #expect(!player.isOpen && player.hasNext && player.hasPrevious)
+        // Nobody touched anything for hours: it asks, between two videos, and goes on where it was.
+        player.quiet = { 5 * 3600 }
+        try await wait(8) { player.asks }
+        #expect(!player.isPlaying && player.now?.id == items[1].id)
+        player.play()
+        try await wait(5) { player.now?.id == items[2].id && !player.asks }
+        // After the last one comes what YouTube would play, and nothing when he turned that off.
+        player.suggest = { _ in films[3].link }
+        player.goOn(false)
+        try await wait(8) { !player.isPlaying && player.time < 0.5 }
+        #expect(player.now?.id == items[2].id)
+        player.goOn(true)
+        player.next()
+        try await wait(5) { player.now?.id == items[3].id }
+        #expect(player.films.count == 4 && player.at == 3)
+        player.play(items[0], among: items)
+        #expect(player.films.isEmpty)
+        player.stop()
+    }
+
     @Test func theSleepTimerStopsIt() async throws {
         let desk = Desk()
         defer { try? FileManager.default.removeItem(at: desk.folder) }

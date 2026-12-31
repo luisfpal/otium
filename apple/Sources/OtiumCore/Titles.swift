@@ -5,6 +5,7 @@ public enum Titles {
     public struct Title: Decodable, Sendable, Equatable {
         public let title: String
         public let author_name: String
+        public let author_url: URL?
     }
 
     public static func fetch(_ link: URL) async -> Title? {

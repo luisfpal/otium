@@ -134,7 +134,7 @@ fun NameDialog(title: String, old: String, done: String, close: () -> Unit, save
     val focus = remember { FocusRequester() }
     fun finish() { close(); save(text.text) }
     AlertDialog(
-        close, { TextButton(::finish, enabled = text.text.isNotBlank()) { Text(done) } }, dismissButton = { TextButton(close) { Text("Cancel") } },
+        close, { TextButton(::finish, enabled = text.text.isNotBlank()) { Text(done) } }, dismissButton = { TextButton(close) { Text(tr("Cancel")) } },
         title = { Text(title, style = Look.headline) },
         text = { OutlinedTextField(text, { text = it }, Modifier.focusRequester(focus), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { if (text.text.isNotBlank()) finish() }) },
         containerColor = colors.surfaceContainer,
@@ -157,7 +157,7 @@ fun Cover(thumbnail: String?, uri: String?, kind: Format.Kind, modifier: Modifie
 /** Fills as the download advances; turns while the engine is still asking YouTube. */
 @Composable
 fun StopButton(progress: Float?, waiting: Boolean, stop: () -> Unit) = Box(
-    Modifier.size(Look.touch).clip(CircleShape).clickable(role = Role.Button, onClick = stop).semantics { contentDescription = "Stop" }, contentAlignment = Alignment.Center,
+    Modifier.size(Look.touch).clip(CircleShape).clickable(role = Role.Button, onClick = stop).semantics { contentDescription = tr("Stop") }, contentAlignment = Alignment.Center,
 ) {
     Ring(progress, waiting)
     Box(Modifier.size(8.dp).background(colors.onSurfaceVariant, RoundedCornerShape(2.dp)))

@@ -25,6 +25,7 @@ public static class Day
         pictures = Directory.CreateDirectory(arguments.FirstOrDefault() ?? "pictures").FullName;
         var home = Directory.CreateTempSubdirectory("otium-").FullName;
         Environment.SetEnvironmentVariable("OTIUM_HOME", home);
+        File.WriteAllText(Path.Combine(home, "settings.json"), """{"language":"en"}""");
         var page = Path.Combine(AppContext.BaseDirectory, "shared", "youtube.js");
         if (!File.ReadAllText(page).StartsWith(Answers)) File.WriteAllText(page, Answers + "\n" + File.ReadAllText(page));
         // Someone who is signed in, with a pass that opens nothing.
@@ -53,6 +54,14 @@ public static class Day
         await Picture("0 getting the new version");
         await Task.Delay(1500);
         await Picture("1 empty");
+        ((RadioButton)window.FindName("SettingsPlace")).RaiseEvent(new(ButtonBase.ClickEvent));
+        foreach (var language in new[] { "de", "en" })
+        {
+            Tongue.Choose(language);
+            await Task.Delay(400);
+            await Picture($"1 settings {language}");
+        }
+        ((RadioButton)window.FindName("LibraryPlace")).RaiseEvent(new(ButtonBase.ClickEvent));
 
         var place = Directory.CreateDirectory(Path.Combine(home, "his files")).FullName;
         var ffmpeg = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe");
@@ -121,10 +130,17 @@ public static class Day
         if (Environment.GetEnvironmentVariable("OTIUM_LIVE") == "1") await YouTube();
 
         // Whatever YouTube answers here, the link can be sent. Last, since Windows' own panel stays over the app.
-        _ = player.Watch("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny");
+        _ = player.Watch("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny", [new("https://www.youtube.com/watch?v=aircAruvnKk", "Neural networks"), new("https://www.youtube.com/watch?v=NxYEzbbpk-4", "Another one")]);
         var share = (Button)All(window).OfType<PlayerView>().First().FindName("ShareButton");
         await Until(() => share.IsVisible, 5, "a button to share");
         await Picture("10 share");
+        var queue = (Button)All(window).OfType<PlayerView>().First().FindName("QueueChip");
+        queue.RaiseEvent(new(ButtonBase.ClickEvent));
+        await Task.Delay(1500);
+        var row = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>().Select(one => one.RootVisual).OfType<FrameworkElement>().SelectMany(All).OfType<Button>().FirstOrDefault(one => one.ToolTip is "Another one");
+        Check(row is not null, "what comes next");
+        await Picture("10 up next", row!);
+        window.Activate();
         await Marks();
         share.RaiseEvent(new(ButtonBase.ClickEvent));
         await Task.Delay(1500);
@@ -172,7 +188,7 @@ public static class Day
         (() => { const real = window.fetch, held = new Set(), names = [['WL', 'Watch later'], ['PLx', 'Music'], ['PLfull', 'Full']]; window.fetch = async (url, o) => {
           const path = String(url).match(/v1\/([^?]+)/)?.[1]; if (!path || !o?.body) return real(url, o);
           const b = JSON.parse(o.body), ok = x => new Response(JSON.stringify(x));
-          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' } }, b: { subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', subscribed: held.has('sub') } } });
+          if (path === 'next') return ok({ a: { likeButtonRenderer: { likeStatus: held.has('LL') ? 'LIKE' : held.has('no') ? 'DISLIKE' : 'INDIFFERENT' } }, b: { subscribeButtonRenderer: { channelId: 'UCSMOQeBJ2RAnuFungnQOxLg', channelName: { simpleText: 'Blender' }, subscribed: held.has('sub') } } });
           if (path.startsWith('like/')) { held.delete('LL'); held.delete('no'); if (path === 'like/like') held.add('LL'); if (path === 'like/dislike') held.add('no'); return ok({}); }
           if (path.startsWith('subscription/')) { path === 'subscription/subscribe' ? held.add('sub') : held.delete('sub'); return ok({}); }
           if (path === 'browse/edit_playlist') { if (b.playlistId === 'PLfull') return ok({ status: 'STATUS_FAILED' }); b.actions[0].addedVideoId ? held.add(b.playlistId) : held.delete(b.playlistId); return ok({ status: 'STATUS_SUCCEEDED' }); }
@@ -196,6 +212,12 @@ public static class Day
         Check(view.What is { Like: "DISLIKE", Channel.On: true } && (string)At("FollowButton").Content == "Subscribed", "a dislike and a subscription");
         await Task.Delay(800);
         await Picture("10 thoughts");
+        Press("FollowButton");
+        var undo = (Button)window.FindName("UndoButton");
+        await Until(() => undo.IsVisible && !view.What!.Channel!.On, 5, "unsubscribed with one click");
+        await Picture("10 unsubscribed");
+        undo.RaiseEvent(new(ButtonBase.ClickEvent));
+        Check(view.What!.Channel!.On, "subscribed again");
         Press("DislikeButton");
         Check(view.What!.Like == "INDIFFERENT", "the dislike taken back");
         await Task.Delay(800);

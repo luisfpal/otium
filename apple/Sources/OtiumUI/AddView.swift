@@ -12,8 +12,8 @@ struct AddView: View {
             HStack(spacing: 0) {
                 Text(title).font(Look.headline).monospacedDigit()
                 Spacer()
-                if store.ready.count > 1 { IconButton(name: "Leave out all", symbol: "trash", size: 14) { leaveOutAll() } }
-                IconButton(name: "Close", symbol: "xmark", size: 14) { dismiss() }.keyboardShortcut(.cancelAction)
+                if store.ready.count > 1 { IconButton(name: tr("Leave out all"), symbol: "trash", size: 14) { leaveOutAll() } }
+                IconButton(name: tr("Close"), symbol: "xmark", size: 14) { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding(.leading, Look.edge).padding(.trailing, 4).padding(.top, 4)
             content.frame(maxHeight: .infinity)
@@ -30,8 +30,8 @@ struct AddView: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Look.ink) }
-                    if store.ready.count > 1 { ToolbarItem { Button("Leave Out All", systemImage: "trash") { leaveOutAll() }.tint(Look.ink) } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Close"), systemImage: "xmark") { dismiss() }.tint(Look.ink) }
+                    if store.ready.count > 1 { ToolbarItem { Button(tr("Leave Out All"), systemImage: "trash") { leaveOutAll() }.tint(Look.ink) } }
                     if !store.ready.isEmpty { ToolbarItem(placement: .primaryAction) { paste.labelStyle(.iconOnly) }.sharedBackgroundVisibility(.hidden) }
                 }
         }
@@ -40,7 +40,7 @@ struct AddView: View {
         #endif
     }
 
-    private var title: String { store.ready.isEmpty ? "YouTube Links" : "\(store.ready.count) to Save" }
+    private var title: String { store.ready.isEmpty ? tr("YouTube Links") : tr("{} to Save", store.ready.count) }
 
     @ViewBuilder private var content: some View {
         if store.ready.isEmpty && shown.isEmpty { empty } else { list }
@@ -63,7 +63,7 @@ struct AddView: View {
 
     private var empty: some View {
         VStack(spacing: Look.edge) {
-            Text("Copy one link, many links or a playlist").font(Look.headline).multilineTextAlignment(.center)
+            Text(tr("Copy one link, many links or a playlist")).font(Look.headline).multilineTextAlignment(.center)
             paste.controlSize(.large)
         }
         .padding(Look.edge)
@@ -83,7 +83,7 @@ struct AddView: View {
                     Spacer(minLength: 0)
                     Menu {
                         FormatPicker(formats: store.shared.formats, chosen: store.shared.format(item.formatID)) { store.choose($0, for: item.id) }
-                        Button("Leave Out", systemImage: "minus.circle") { store.remove([item.id]) }
+                        Button(tr("Leave Out"), systemImage: "minus.circle") { store.remove([item.id]) }
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: item.kind == .video ? "film" : "waveform")
@@ -93,11 +93,11 @@ struct AddView: View {
                         .font(Look.detail).padding(.horizontal, 10).frame(minHeight: Look.control).background(Look.fill, in: .capsule)
                     }
                     .menuStyle(.button).buttonStyle(.plain).fixedSize()
-                    .accessibilityLabel("Format of this one, \(store.shared.format(item.formatID).label)")
+                    .accessibilityLabel(tr("Format of this one") + ", \(store.shared.format(item.formatID).label)")
                 }
                 .listRowSeparator(.hidden)
-                .swipeActions { Button("Leave Out", systemImage: "minus.circle", role: .destructive) { store.remove([item.id]) } }
-                .contextMenu { Button("Leave Out", systemImage: "minus.circle") { store.remove([item.id]) } }
+                .swipeActions { Button(tr("Leave Out"), systemImage: "minus.circle", role: .destructive) { store.remove([item.id]) } }
+                .contextMenu { Button(tr("Leave Out"), systemImage: "minus.circle") { store.remove([item.id]) } }
             }
         }
         .listStyle(.plain)
@@ -106,9 +106,9 @@ struct AddView: View {
 
     private var actions: some View {
         HStack(spacing: Look.gap) {
-            Picker("Save as", selection: Binding { store.kind } set: { store.choose($0) }) {
-                Text("Video").tag(Format.Kind.video)
-                Text("Sound").tag(Format.Kind.audio)
+            Picker(tr("Save as"), selection: Binding { store.kind } set: { store.choose($0) }) {
+                Text(tr("Video")).tag(Format.Kind.video)
+                Text(tr("Sound")).tag(Format.Kind.audio)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             Menu(store.format.label) {
@@ -117,13 +117,13 @@ struct AddView: View {
             .fixedSize()
             Spacer(minLength: 0)
             #if os(macOS)
-            paste.labelStyle(.iconOnly).tint(.secondary).help("Paste more links")
+            paste.labelStyle(.iconOnly).tint(.secondary).help(tr("Paste more links"))
             #endif
             Button {
                 store.downloadReady()
                 dismiss()
             } label: {
-                Text(store.ready.count == 1 ? "Save" : "Save \(store.ready.count)").monospacedDigit().fontWeight(.semibold).foregroundStyle(Look.onAccent)
+                Text(store.ready.count == 1 ? tr("Save") : tr("Save {}", store.ready.count)).monospacedDigit().fontWeight(.semibold).foregroundStyle(Look.onAccent)
             }
             .buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction)
         }
@@ -146,19 +146,19 @@ private struct ReadingRow: View {
             }
             .frame(width: Look.cover.width, height: Look.cover.height).background(Look.fill, in: .rect(cornerRadius: Look.corner, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(reading.title ?? "Playlist").font(Look.title).lineLimit(2)
+                Text(reading.title ?? tr("Playlist")).font(Look.title).lineLimit(2)
                 Text(words).font(Look.detail).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if case .failed = reading.result { Button("Try Again") { again(reading.link) }.buttonStyle(.bordered).buttonBorderShape(.capsule) }
+            if case .failed = reading.result { Button(tr("Try Again")) { again(reading.link) }.buttonStyle(.bordered).buttonBorderShape(.capsule) }
         }
     }
 
     private var words: String {
         switch reading.result {
-        case nil: "Finding its videos"
-        case .failed(let why): why
-        default: "You already have all of it"
+        case nil: tr("Finding its videos")
+        case .failed(let why): tr(why)
+        default: tr("You already have all of it")
         }
     }
 }
@@ -169,10 +169,10 @@ struct FormatPicker: View {
     let choose: (Format) -> Void
 
     var body: some View {
-        Picker("Quality", selection: Binding { chosen } set: { choose($0) }) {
+        Picker(tr("Quality"), selection: Binding { chosen } set: { choose($0) }) {
             ForEach(Format.Kind.allCases, id: \.self) { kind in
                 let some = formats.filter { $0.kind == kind }
-                if !some.isEmpty { Section(kind == .video ? "Video" : "Only sound") { ForEach(some) { Text($0.label).tag($0) } } }
+                if !some.isEmpty { Section(kind == .video ? tr("Video") : tr("Only sound")) { ForEach(some) { Text($0.label).tag($0) } } }
             }
         }
         .pickerStyle(.inline)

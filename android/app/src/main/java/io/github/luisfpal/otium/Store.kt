@@ -110,7 +110,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     fun add(text: String, title: String? = null) {
         val links = Links.find(text)
-        if (links.isEmpty()) return say("That is not a YouTube video or playlist.")
+        if (links.isEmpty()) return say(tr("That is not a YouTube video or playlist."))
         val (lists, videos) = links.partition(Links::isList)
         insert(videos.map { Item(it, format.id) })
         lists.forEach { read(it, title) }
@@ -167,7 +167,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     private fun insert(new: List<Item>) {
         val open = items.filter { it.state == State.Ready || it.isUnfinished }.map { it.link to it.formatId }.toSet()
         val fresh = new.filter { it.link to it.formatId !in open }
-        if (fresh.isEmpty() && new.any { one -> items.any { it.link == one.link && it.isUnfinished } }) say("Already on its way.")
+        if (fresh.isEmpty() && new.any { one -> items.any { it.link == one.link && it.isUnfinished } }) say(tr("Already on its way."))
         put(fresh + items)
         fresh.filter { it.title == null }.forEach { item ->
             scope.launch {
@@ -192,7 +192,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     /** Saves one video now, in one format. */
     fun save(link: String, title: String?, channel: String?, format: Format) {
-        if (items.any { it.link == link && it.formatId == format.id && it.state !is State.Failed }) return say("You already have it.")
+        if (items.any { it.link == link && it.formatId == format.id && it.state !is State.Failed }) return say(tr("You already have it."))
         put(listOf(Item(link, format.id, title, channel, state = State.Waiting)) + items)
         fill()
     }
@@ -218,8 +218,8 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         val files = if (withFiles) gone.filter(::isOurs).map { Uri.parse(it.uri) } else emptyList()
         files.forEach(shelf::delete)
         remove(ids)
-        val what = if (gone.size == 1) "“${gone[0].title ?: "That one"}”" else "${gone.size} items"
-        val done = "$what ${if (gone.size == 1) "is" else "are"} ${if (files.isEmpty()) "out of the library" else "deleted"}"
+        val done = if (gone.size == 1) tr(if (files.isEmpty()) "“{}” is out of the library" else "“{}” is deleted", gone[0].title ?: tr("That one"))
+        else tr(if (files.isEmpty()) "{} items are out of the library" else "{} items are deleted", gone.size)
         if (files.isNotEmpty() && !shelf.canRestore) return say(done)
         say(done) {
             files.forEach(shelf::restore)
@@ -317,7 +317,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
                     shelf.look(uri)?.let { Item(null, "", it.title, it.artist, it.seconds, State.Saved(uri.toString(), 0), kind = it.kind) }
                 }
             }
-            if (found.isEmpty()) return@launch say("No song or video there.")
+            if (found.isEmpty()) return@launch say(tr("No song or video there."))
             put(found.filter { new -> items.none { it.id == new.id } } + items)
             then(found)
         }
@@ -354,7 +354,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     fun share(item: Item) {
         val uri = item.uri ?: return
-        if (!has(uri)) return say("That file is no longer on this phone.")
+        if (!has(uri)) return say(tr("That file is no longer on this phone."))
         context.startActivity(shelf.share(Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -385,7 +385,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     fun items(list: Playlist) = list.items.mapNotNull(::item)
 
     fun addPlaylist(name: String, ids: List<String> = emptyList()): Playlist {
-        val clean = name.trim().ifEmpty { "Playlist" }
+        val clean = name.trim().ifEmpty { tr("Playlist") }
         val list = Playlist(Names.free(clean) { wanted -> playlists.any { it.name == wanted } }, ids)
         put(lists = playlists + list)
         return list
@@ -409,7 +409,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     fun removePlaylist(id: String) = playlists.firstOrNull { it.id == id }?.let { gone ->
         val at = playlists.indexOf(gone)
         put(lists = playlists - gone)
-        say("“${gone.name}” is deleted. What was in it stays in your library.") { put(lists = playlists.toMutableList().apply { add(at.coerceAtMost(size), gone) }) }
+        say(tr("“{}” is deleted. What was in it stays in your library.", gone.name)) { put(lists = playlists.toMutableList().apply { add(at.coerceAtMost(size), gone) }) }
     }
 
     private fun changeList(id: String, edit: (Playlist) -> Playlist) = put(lists = playlists.map { if (it.id == id) edit(it) else it })

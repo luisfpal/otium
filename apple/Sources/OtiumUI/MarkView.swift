@@ -12,17 +12,17 @@ struct MarkView: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onPaper()
-                .navigationTitle("Add to a Playlist")
+                .navigationTitle(tr("Add to a Playlist"))
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Look.ink) } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close"), systemImage: "xmark") { dismiss() }.tint(Look.ink) } }
         }
         .tint(Look.accent)
-        .alert("New Playlist", isPresented: $isNaming) {
-            TextField("Name", text: $name)
-            Button("Create") { youTube.make(name) }
-            Button("Cancel", role: .cancel) {}
+        .alert(tr("New Playlist"), isPresented: $isNaming) {
+            TextField(tr("Name"), text: $name)
+            Button(tr("Create")) { youTube.make(name) }
+            Button(tr("Cancel"), role: .cancel) {}
         }
         #if os(macOS)
         .frame(width: 400, height: 460)
@@ -34,14 +34,14 @@ struct MarkView: View {
     @ViewBuilder private var content: some View {
         if !youTube.isSignedIn {
             VStack(spacing: Look.edge) {
-                Text("Sign in to like videos and fill your YouTube playlists.").font(Look.title).foregroundStyle(Look.muted).multilineTextAlignment(.center)
-                Button { youTube.signIn() } label: { Text(youTube.isAsking ? "Waiting for Google…" : "Continue with Google").foregroundStyle(Look.onAccent) }.buttonStyle(.glassProminent).controlSize(.large)
+                Text(tr("Sign in to like videos and fill your YouTube playlists.")).font(Look.title).foregroundStyle(Look.muted).multilineTextAlignment(.center)
+                Button { youTube.signIn() } label: { Text(youTube.isAsking ? tr("Waiting for Google…") : tr("Continue with Google")).foregroundStyle(Look.onAccent) }.buttonStyle(.glassProminent).controlSize(.large)
             }
             .padding(24)
         } else if let now = youTube.marking {
             VStack(alignment: .leading, spacing: 0) {
                 if let title = now.title { Text(title).font(Look.detail).foregroundStyle(Look.muted).lineLimit(1).padding(.horizontal, 20).padding(.bottom, Look.gap) }
-                if let problem = now.problem { Text(problem).font(Look.detail).foregroundStyle(.red).padding(.horizontal, 20).padding(.bottom, Look.gap) }
+                if let problem = now.problem { Text(tr(problem)).font(Look.detail).foregroundStyle(.red).padding(.horizontal, 20).padding(.bottom, Look.gap) }
                 if let lists = now.lists {
                     ScrollView {
                         ForEach(lists) { one in
@@ -50,10 +50,10 @@ struct MarkView: View {
                         }
                     }
                     // Always in reach, however many lists he has.
-                    Button { name = ""; isNaming = true } label: { Label(now.isMaking ? "Making it…" : "New Playlist", systemImage: "plus").frame(maxWidth: .infinity) }
+                    Button { name = ""; isNaming = true } label: { Label(now.isMaking ? tr("Making it…") : tr("New Playlist"), systemImage: "plus").frame(maxWidth: .infinity) }
                         .buttonStyle(.glass).controlSize(.large).tint(Look.ink).disabled(now.isMaking).padding(.horizontal, 20).padding(.vertical, Look.gap)
                 } else {
-                    Group { if now.problem == nil { ProgressView() } else { Button("Try Again") { youTube.askLists() }.buttonStyle(.glass) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Group { if now.problem == nil { ProgressView() } else { Button(tr("Try Again")) { youTube.askLists() }.buttonStyle(.glass) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .padding(.top, Look.gap)

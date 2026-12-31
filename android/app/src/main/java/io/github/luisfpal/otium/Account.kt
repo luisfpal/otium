@@ -57,7 +57,7 @@ class Account(app: Context) {
         val page = get("https://www.youtube.com/tv", "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version")
         val script = Regex("""<script\s+id="base-js"\s+src="([^"]+)"""").find(page)?.groupValues?.get(1)
         val found = script?.let { Regex("""clientId:"([^"]+)",[^"]*?:"([^"]+)"""").find(get(URL(URL("https://www.youtube.com"), it).toString())) }
-        return found?.let { it.groupValues[1] to it.groupValues[2] }?.also { name = it } ?: throw IOException("YouTube changed its sign-in.")
+        return found?.let { it.groupValues[1] to it.groupValues[2] }?.also { name = it } ?: throw IOException(tr("YouTube changed its sign-in."))
     }
 
     /** Asks for the name before he taps, so that the browser opens at once. */
@@ -70,7 +70,7 @@ class Account(app: Context) {
         try {
             val (client, secret) = client()
             val asked = post("device/code", "client_id" to client, "scope" to "http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content")
-            val device = asked.device ?: return "Google gave no code."
+            val device = asked.device ?: return tr("Google gave no code.")
             waiting = Uri.parse("https://www.google.com/device?user_code=${asked.code}").also { open(from, it) }
             val end = SystemClock.elapsedRealtime() + asked.seconds * 1000
             while (SystemClock.elapsedRealtime() < end) {
@@ -85,8 +85,8 @@ class Account(app: Context) {
                 if (got.error == "access_denied") return null
                 if (got.error != "authorization_pending" && got.error != "slow_down") break
             }
-            return "Google did not finish the sign-in."
-        } catch (_: IOException) { return "The sign-in could not start." } finally { isAsking = false; waiting = null }
+            return tr("Google did not finish the sign-in.")
+        } catch (_: IOException) { return tr("The sign-in could not start.") } finally { isAsking = false; waiting = null }
     }
 
     /** His usual browser. It opens over the app, not beside it. */

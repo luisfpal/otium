@@ -5,6 +5,7 @@
 set -e
 cd "$(dirname "$0")"
 [ "${1:-}" = "--live" ] && export OTIUM_LIVE=1
+node scripts/words-check.mjs
 scripts/build-mac.sh
 swift test --package-path apple
 scripts/build-ipa.sh

@@ -34,6 +34,7 @@ private let patience = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 
     init() {
         _ = NSApplication.shared
         settings.set(Date.now.timeIntervalSince1970, forKey: "engineChecked")
+        settings.set("en", forKey: "language")
     }
 
     func open() throws -> Store {
@@ -50,10 +51,14 @@ private let patience = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 
 
     /// Pictures the real window, held outside the screen, into build/looks.
     func look(_ store: Store, _ player: Player? = nil, _ name: String, dark: Bool = true, place: Place = .library, size: NSSize = NSSize(width: 1080, height: 720), youTube: YouTube? = nil, updater: Updater? = nil, wait: Double = 1.5) async throws {
+        try await look(RootView(store: store, player: player ?? self.player(store), youTube: youTube ?? page(), updater: updater, place: place), name, dark: dark, size: size, wait: wait)
+    }
+
+    func look(_ view: some View, _ name: String, dark: Bool, size: NSSize, wait: Double) async throws {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentViewController = NSHostingController(rootView: RootView(store: store, player: player ?? self.player(store), youTube: youTube ?? page(), updater: updater, place: place))
+        window.contentViewController = NSHostingController(rootView: view)
         window.setContentSize(size)
         window.setFrameOrigin(NSPoint(x: -4000, y: 0))
         window.orderBack(nil)
@@ -153,6 +158,20 @@ private extension Item {
         try await desk.look(store, nil, "getting-version", size: NSSize(width: 860, height: 520), updater: updater)
         (updater.coming, updater.ready) = (nil, "99.1")
         for dark in [false, true] { try await desk.look(store, nil, "new-version", dark: dark, size: NSSize(width: 860, height: 520), updater: updater) }
+    }
+
+    @Test func theSettingsAndEveryLanguageLookRight() async throws {
+        let desk = Desk()
+        defer { Tongue.shared.choose("en"); try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store), updater = try desk.updater("99.0")
+        #expect(Tongue.shared.names.count == 6)
+        #expect(tr("Library") == "Library" && tr("“{}” is in the Trash", "A") == "“A” is in the Trash")
+        for language in ["en", "de"] {
+            Tongue.shared.choose(language)
+            #expect((tr("Library") == "Library") == (language == "en"))
+            try await desk.look(store, player, "library-\(language)", updater: updater)
+            for dark in [true, false] { try await desk.look(SettingsView(player: player, updater: updater), "settings-\(language)", dark: dark, size: NSSize(width: 460, height: 330), wait: 1) }
+        }
     }
 
     @Test func theTopFormatAppliesToEverythingNotYetStarted() async throws {
@@ -412,7 +431,7 @@ private extension Item {
 
     @Test(.enabled(if: live)) func youTubeCanBeBrowsed() async throws {
         let desk = Desk(), store = try desk.open(), player = desk.player(store), page = desk.page()
-        page.onVideo = { player.watch($0, title: $1) }
+        page.onVideo = { player.watch($0, title: $1, after: $2) }
         page.page.load(URLRequest(url: URL(string: "https://www.youtube.com/results?search_query=blender+open+movie")!))
         try await desk.look(store, player, "youtube", place: .youTube, youTube: page, wait: 9)
     }

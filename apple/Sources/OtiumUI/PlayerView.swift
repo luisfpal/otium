@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct PlayerView: View {
     let player: Player
     let youTube: YouTube
+    /// Shows a page of YouTube's.
+    let visit: (URL) -> Void
 
     /// What the line under the finger is setting.
     enum Line { case time, speed, sleep }
@@ -172,13 +174,20 @@ struct PlayerView: View {
 
     /// Over the buttons' shade, or neither eye nor finger reaches it.
     @ViewBuilder private var problem: some View {
-        if let failure = player.failure {
+        if player.asks {
             VStack(spacing: Look.edge) {
-                Text(failure).font(Look.headline).multilineTextAlignment(.center)
+                Text(tr("Are you still there?")).font(Look.headline)
+                Button { player.play(); touch() } label: { Text(tr("Keep playing")).font(Look.title).foregroundStyle(.black).padding(.horizontal, 20).frame(minHeight: Look.control + 8).background(.white, in: .capsule).contentShape(.capsule) }
+                    .buttonStyle(Press())
+            }
+            .padding(24).background(Look.overPicture, in: .rect(cornerRadius: Look.bigCorner, style: .continuous))
+        } else if let failure = player.failure {
+            VStack(spacing: Look.edge) {
+                Text(tr(failure)).font(Look.headline).multilineTextAlignment(.center)
                 if player.now?.id == nil {
                     HStack(spacing: Look.gap) {
-                        way("Try Again") { player.play() }
-                        way("Watch on YouTube") { player.watchOnYouTube() }
+                        way(tr("Try Again")) { player.play() }
+                        way(tr("Watch on YouTube")) { player.watchOnYouTube() }
                     }
                 }
             }
@@ -193,14 +202,14 @@ struct PlayerView: View {
 
     private func top(wide: Bool) -> some View {
         HStack {
-            IconButton(name: "Close", symbol: "chevron.down", size: 18) { player.isOpen = false }
+            IconButton(name: tr("Close"), symbol: "chevron.down", size: 18) { player.isOpen = false }
             if wide { names.lineLimit(1) } else { Spacer() }
-            if player.canFloat { IconButton(name: "Picture in picture", symbol: "pip.enter", size: 17) { player.float() } }
+            if player.canFloat { IconButton(name: tr("Picture in picture"), symbol: "pip.enter", size: 17) { player.float() } }
             #if os(macOS)
-            if isVideo { IconButton(name: "Full screen", symbol: "arrow.up.left.and.arrow.down.right", size: 15) { NSApp.keyWindow?.toggleFullScreen(nil) } }
+            if isVideo { IconButton(name: tr("Full screen"), symbol: "arrow.up.left.and.arrow.down.right", size: 15) { NSApp.keyWindow?.toggleFullScreen(nil) } }
             #else
             if isVideo, UIDevice.current.userInterfaceIdiom == .phone {
-                IconButton(name: wide ? "Leave full screen" : "Full screen", symbol: wide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", size: 15) { turnPhone(wide ? .portrait : .landscapeRight) }
+                IconButton(name: wide ? tr("Leave full screen") : tr("Full screen"), symbol: wide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", size: 15) { turnPhone(wide ? .portrait : .landscapeRight) }
             }
             #endif
             if isVideo, player.choices.contains(where: { $0.kind == .words }) || player.choices.count > 1 || player.now?.file != nil { ChoiceMenu(player: player, read: read) }
@@ -221,7 +230,15 @@ struct PlayerView: View {
     private var names: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(player.now?.title ?? "").font(Look.headline)
-            if let channel = player.now?.channel { Text(channel).font(Look.detail).foregroundStyle(Look.faint).lineLimit(1) }
+            if let channel = player.now?.channel {
+                // Whose video this is leads to the rest of theirs. What is saved has nothing to do with YouTube.
+                if player.now?.watched != nil, let maker = youTube.about?.maker.flatMap({ URL(string: "https://www.youtube.com/channel/\($0.id)") }) ?? player.now?.maker {
+                    Button { visit(maker.appending(path: "videos")) } label: {
+                        HStack(spacing: 4) { Text(channel).lineLimit(1); Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold) }.contentShape(.rect)
+                    }
+                    .buttonStyle(Press()).font(Look.detail).foregroundStyle(Look.faint).accessibilityLabel(tr("More from {}", channel)).help(tr("More from {}", channel))
+                } else { Text(channel).font(Look.detail).foregroundStyle(Look.faint).lineLimit(1) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -232,18 +249,18 @@ struct PlayerView: View {
             switch line {
             case .time: TimeLine(player: player) { touch() }
             case .speed:
-                ValueLine(value: player.speed, range: Player.speeds, step: 0.05, label: "\(player.speed.formatted(.number.precision(.fractionLength(0...2))))×", name: "Speed", normal: 1) { player.set(speed: $0); touch() }
+                ValueLine(value: player.speed, range: Player.speeds, step: 0.05, label: "\(player.speed.formatted(.number.precision(.fractionLength(0...2))))×", name: tr("Speed"), normal: 1) { player.set(speed: $0); touch() }
             case .sleep:
                 let place = wide ? AnyLayout(HStackLayout(spacing: Look.edge)) : AnyLayout(VStackLayout(spacing: Look.gap))
                 place {
-                    ValueLine(value: player.sleepMinutes, range: 0...Player.farthestSleep, step: 5, label: player.sleepMinutes == 0 ? "Off" : "\(Int(player.sleepMinutes)) min", name: "Sleep after", normal: 0) { minutes in
+                    ValueLine(value: player.sleepMinutes, range: 0...Player.farthestSleep, step: 5, label: player.sleepMinutes == 0 ? tr("Off") : tr("{} min", Int(player.sleepMinutes)), name: tr("Sleep after"), normal: 0) { minutes in
                         player.set(sleep: minutes < 1 ? nil : .at(.now.addingTimeInterval(minutes * 60)))
                         touch()
                     }
                     .opacity(player.sleep == .endOfThis ? 0.4 : 1)
                     let isEnd = player.sleep == .endOfThis
                     Button { player.set(sleep: isEnd ? nil : .endOfThis); touch() } label: {
-                        Text("At the end of this one").font(.system(size: 15, weight: .semibold)).foregroundStyle(isEnd ? .black : .white).fixedSize()
+                        Text(tr("At the end of this one")).font(.system(size: 15, weight: .semibold)).foregroundStyle(isEnd ? .black : .white).fixedSize()
                             .padding(.horizontal, 20).frame(height: 44).background(isEnd ? AnyShapeStyle(Look.accent) : AnyShapeStyle(.white.opacity(0.14)), in: .capsule)
                     }
                     .buttonStyle(Press()).accessibilityAddTraits(isEnd ? .isSelected : [])
@@ -251,20 +268,20 @@ struct PlayerView: View {
                 .padding(.bottom, wide ? 0 : Look.gap)
             }
             HStack {
-                IconButton(name: "Previous", symbol: "backward.fill", size: 20) { player.previous(); touch() }.frame(maxWidth: .infinity)
-                IconButton(name: "Back 15 seconds", symbol: "15.arrow.trianglehead.counterclockwise", size: 22) { player.skip(-15); touch() }.frame(maxWidth: .infinity)
+                IconButton(name: tr("Previous"), symbol: "backward.fill", size: 20) { player.previous(); touch() }.frame(maxWidth: .infinity)
+                IconButton(name: tr("Back 15 seconds"), symbol: "15.arrow.trianglehead.counterclockwise", size: 22) { player.skip(-15); touch() }.frame(maxWidth: .infinity)
                 Button { player.toggle(); touch() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26)).foregroundStyle(.black)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 64, height: 64).background(.white, in: .circle)
                 }
-                .buttonStyle(Press()).accessibilityLabel(player.isPlaying ? "Pause" : "Play").frame(maxWidth: .infinity)
-                IconButton(name: "Forward 15 seconds", symbol: "15.arrow.trianglehead.clockwise", size: 22) { player.skip(15); touch() }.frame(maxWidth: .infinity)
-                IconButton(name: "Next", symbol: "forward.fill", size: 20) { player.next(); touch() }.frame(maxWidth: .infinity)
+                .buttonStyle(Press()).accessibilityLabel(player.isPlaying ? tr("Pause") : tr("Play")).frame(maxWidth: .infinity)
+                IconButton(name: tr("Forward 15 seconds"), symbol: "15.arrow.trianglehead.clockwise", size: 22) { player.skip(15); touch() }.frame(maxWidth: .infinity)
+                IconButton(name: tr("Next"), symbol: "forward.fill", size: 20) { player.next(); touch() }.frame(maxWidth: .infinity)
                     .disabled(!player.hasNext).opacity(player.hasNext ? 1 : 0.3)
             }
             HStack {
-                chip("Speed", on: player.speed != 1 || line == .speed, action: { turn(.speed) }) {
+                chip(tr("Speed"), on: player.speed != 1 || line == .speed, action: { turn(.speed) }) {
                     Text("\(player.speed.formatted(.number.precision(.fractionLength(0...2))))×").font(.system(size: 15, weight: .semibold)).monospacedDigit()
                 }
                 chip(repeatName, on: player.queue.repeat != .off, action: { player.turnRepeat(); touch() }) {
@@ -273,8 +290,9 @@ struct PlayerView: View {
                 sleepChip
                 if player.qualities.count > 1 {
                     QualityMenu(player: player, read: read).frame(maxWidth: .infinity)
-                } else if player.queue.items.contains(where: { $0 != player.queue.now }) {
-                    chip("Up next", on: false, action: { showsQueue = true }) { Text("Up next").font(.system(size: 15, weight: .semibold)).fixedSize() }
+                }
+                if player.films.count > 1 || player.queue.items.contains(where: { $0 != player.queue.now }) {
+                    chip(tr("Up next"), on: false, action: { showsQueue = true }) { Image(systemName: "list.bullet").font(.system(size: 17, weight: .medium)) }
                 }
             }
         }
@@ -285,8 +303,8 @@ struct PlayerView: View {
         let maker = youTube.about?.maker
         if maker != nil || !youTube.isSignedIn {
             let isOn = maker?.isOn == true
-            Button { touch(); if youTube.isSignedIn { youTube.follow() } else { youTube.mark(link, title: player.now?.title) } } label: {
-                Text(isOn ? "Subscribed" : "Subscribe").font(.system(size: 14, weight: .semibold)).foregroundStyle(isOn ? .white : .black).fixedSize()
+            Button { touch(); if youTube.isSignedIn { youTube.follow(); if isOn, let maker { player.store.say(tr("Unsubscribed from {}", maker.title)) { youTube.follow() } } } else { youTube.mark(link, title: player.now?.title) } } label: {
+                Text(isOn ? tr("Subscribed") : tr("Subscribe")).font(.system(size: 14, weight: .semibold)).foregroundStyle(isOn ? .white : .black).fixedSize()
                     .padding(.horizontal, 14).frame(height: 34).background(.white.opacity(isOn ? 0.16 : 1), in: .capsule).contentShape(.capsule)
             }
             .buttonStyle(Press()).accessibilityAddTraits(isOn ? .isSelected : [])
@@ -300,11 +318,11 @@ struct PlayerView: View {
         return HStack(spacing: wide ? 4 : 0) {
             if wide { follow(link); Spacer() }
             Group {
-                IconButton(name: like == "LIKE" ? "Take the like back" : "Like", symbol: like == "LIKE" ? "hand.thumbsup.fill" : "hand.thumbsup", on: like == "LIKE") { rate("LIKE") }
-                IconButton(name: like == "DISLIKE" ? "Take the dislike back" : "Dislike", symbol: like == "DISLIKE" ? "hand.thumbsdown.fill" : "hand.thumbsdown", on: like == "DISLIKE") { rate("DISLIKE") }
-                IconButton(name: "Add to a YouTube playlist", symbol: "bookmark") { read(); youTube.mark(link, title: player.now?.title) }
+                IconButton(name: like == "LIKE" ? tr("Take the like back") : tr("Like"), symbol: like == "LIKE" ? "hand.thumbsup.fill" : "hand.thumbsup", on: like == "LIKE") { rate("LIKE") }
+                IconButton(name: like == "DISLIKE" ? tr("Take the dislike back") : tr("Dislike"), symbol: like == "DISLIKE" ? "hand.thumbsdown.fill" : "hand.thumbsdown", on: like == "DISLIKE") { rate("DISLIKE") }
+                IconButton(name: tr("Add to a YouTube playlist"), symbol: "bookmark") { read(); youTube.mark(link, title: player.now?.title) }
                 ShareLink(item: link) { Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
-                    .buttonStyle(Press()).accessibilityLabel("Share").help("Share")
+                    .buttonStyle(Press()).accessibilityLabel(tr("Share")).help(tr("Share"))
                     .simultaneousGesture(TapGesture().onEnded(read))
             }
             .frame(maxWidth: wide ? nil : .infinity)
@@ -312,17 +330,17 @@ struct PlayerView: View {
     }
 
     private var sleepChip: some View {
-        chip("Sleep timer", on: player.sleep != nil || line == .sleep, action: { turn(.sleep) }) {
+        chip(tr("Sleep timer"), on: player.sleep != nil || line == .sleep, action: { turn(.sleep) }) {
             HStack(spacing: 4) {
                 Image(systemName: player.sleep == nil ? "moon" : "moon.fill").font(.system(size: 17, weight: .medium))
-                if player.sleep == .endOfThis { Text("End") } else if player.sleep != nil { TimelineView(.everyMinute) { _ in Text("\(Int(player.sleepMinutes))") } }
+                if player.sleep == .endOfThis { Text(tr("End")) } else if player.sleep != nil { TimelineView(.everyMinute) { _ in Text("\(Int(player.sleepMinutes))") } }
             }
             .font(.system(size: 15, weight: .semibold)).monospacedDigit()
         }
     }
 
     private var repeatName: String {
-        switch player.queue.repeat { case .off: "Repeat, off"; case .all: "Repeat all"; case .one: "Repeat this one" }
+        switch player.queue.repeat { case .off: tr("Repeat, off"); case .all: tr("Repeat all"); case .one: tr("Repeat this one") }
     }
 
     private func turn(_ to: Line) {
@@ -370,20 +388,20 @@ private struct QualityMenu: View {
 
     var body: some View {
         Menu {
-            Section("Quality") {
-                Toggle(player.quality == nil ? player.height.map { "Auto (\($0)p)" } ?? "Auto" : "Auto", isOn: Binding { player.quality == nil } set: { _ in player.set(quality: nil) })
+            Section(tr("Quality")) {
+                Toggle(player.quality == nil ? player.height.map { tr("Auto") + " (\($0)p)" } ?? tr("Auto") : tr("Auto"), isOn: Binding { player.quality == nil } set: { _ in player.set(quality: nil) })
                 ForEach(player.qualities, id: \.self) { height in
                     Toggle(Self.name(height), isOn: Binding { player.quality == height } set: { _ in player.set(quality: height) })
                 }
             }
             .onAppear(perform: read)
         } label: {
-            Text(player.quality.map(Self.name) ?? "Auto").font(.system(size: 15, weight: .semibold)).fixedSize()
+            Text(player.quality.map(Self.name) ?? tr("Auto")).font(.system(size: 15, weight: .semibold)).fixedSize()
                 .foregroundStyle(player.quality == nil ? AnyShapeStyle(Look.faint) : AnyShapeStyle(Look.accent))
                 .frame(minWidth: 56, minHeight: 44).contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .accessibilityLabel("Quality").help("Quality")
+        .accessibilityLabel(tr("Quality")).help(tr("Quality"))
     }
 
     static func name(_ height: Int) -> String { height == 2160 ? "4K" : "\(height)p" }
@@ -400,7 +418,7 @@ private struct SaveMenu: View {
     var body: some View {
         Menu {
             ForEach(Format.Kind.allCases, id: \.self) { kind in
-                Section(kind == .video ? "Video" : "Audio") {
+                Section(kind == .video ? tr("Video") : tr("Audio")) {
                     ForEach(player.store.shared.formats(of: kind)) { format in
                         Button(format.label) { player.store.save(link, title: player.now?.title, channel: player.now?.channel, as: format) }
                     }
@@ -416,7 +434,7 @@ private struct SaveMenu: View {
             .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .accessibilityLabel("Save").help("Save")
+        .accessibilityLabel(tr("Save")).help(tr("Save"))
     }
 }
 
@@ -430,16 +448,16 @@ private struct OwnMenu: View {
 
     var body: some View {
         Menu {
-            Section("Add to Playlist") {
+            Section(tr("Add to Playlist")) {
                 ForEach(store.playlists) { list in
                     Toggle(list.name, isOn: Binding { list.items.contains(item.id) } set: { $0 ? store.put([item.id], in: list.id) : store.take([item.id], from: list.id) })
                 }
-                Button("New Playlist", systemImage: "plus") { name = ""; isNaming = true }
+                Button(tr("New Playlist"), systemImage: "plus") { name = ""; isNaming = true }
             }
             .onAppear(perform: read)
             Section {
-                if let link = item.link { ShareLink("Share Link", item: link) }
-                if let file = item.file { ShareLink("Share File", item: file) }
+                if let link = item.link { ShareLink(tr("Share Link"), item: link) }
+                if let file = item.file { ShareLink(tr("Share File"), item: file) }
                 #if os(macOS)
                 if let file = item.file { Button(Device.showName, systemImage: "folder") { Device.show([file]) } }
                 #endif
@@ -448,11 +466,11 @@ private struct OwnMenu: View {
             Image(systemName: "ellipsis.circle").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .accessibilityLabel("More").help("More")
-        .alert("New Playlist", isPresented: $isNaming) {
-            TextField("Name", text: $name)
-            Button("Create") { store.addPlaylist(name, with: [item.id]) }
-            Button("Cancel", role: .cancel) {}
+        .accessibilityLabel(tr("More")).help(tr("More"))
+        .alert(tr("New Playlist"), isPresented: $isNaming) {
+            TextField(tr("Name"), text: $name)
+            Button(tr("Create")) { store.addPlaylist(name, with: [item.id]) }
+            Button(tr("Cancel"), role: .cancel) {}
         }
     }
 }
@@ -466,16 +484,16 @@ private struct ChoiceMenu: View {
     var body: some View {
         let words = player.choices.filter { $0.kind == .words }, sounds = player.choices.filter { $0.kind == .sound }
         Menu {
-            Section("Subtitles") {
+            Section(tr("Subtitles")) {
                 if !words.isEmpty {
-                    Toggle("Off", isOn: Binding { !words.contains(where: \.isOn) } set: { _ in player.choose(nil, .words) })
+                    Toggle(tr("Off"), isOn: Binding { !words.contains(where: \.isOn) } set: { _ in player.choose(nil, .words) })
                     ForEach(words) { choice in Toggle(choice.name, isOn: Binding { choice.isOn } set: { _ in player.choose(choice.id, .words) }) }
                 }
-                if player.now?.file != nil { Button("From a File", systemImage: "folder") { isPicking = true } }
+                if player.now?.file != nil { Button(tr("From a File"), systemImage: "folder") { isPicking = true } }
             }
             .onAppear(perform: read)
             if sounds.count > 1 {
-                Section("Language") {
+                Section(tr("Language")) {
                     ForEach(sounds) { choice in Toggle(choice.name, isOn: Binding { choice.isOn } set: { _ in player.choose(choice.id, .sound) }) }
                 }
             }
@@ -484,7 +502,7 @@ private struct ChoiceMenu: View {
                 .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .accessibilityLabel("Subtitles and language").help("Subtitles and language")
+        .accessibilityLabel(tr("Subtitles and language")).help(tr("Subtitles and language"))
         .fileImporter(isPresented: $isPicking, allowedContentTypes: ["srt", "ass", "ssa", "vtt"].compactMap { UTType(filenameExtension: $0) }) { result in
             if case .success(let file) = result { player.add(subtitles: file) }
         }
@@ -534,10 +552,10 @@ private struct TimeLine: View {
         let time = dragged ?? player.time
         HStack(spacing: Look.gap) {
             if player.isLive {
-                Text("Live").foregroundStyle(Look.accent).frame(height: 44)
+                Text(tr("Live")).foregroundStyle(Look.accent).frame(height: 44)
             } else {
                 Text(Look.clock(time)).frame(minWidth: 44, alignment: .leading)
-                Slide(fraction: player.length > 0 ? time / player.length : 0, name: "Position", value: "\(Look.clock(time)) of \(Look.clock(player.length))") { fraction, done in
+                Slide(fraction: player.length > 0 ? time / player.length : 0, name: tr("Position"), value: tr("{} of {}", Look.clock(time), Look.clock(player.length))) { fraction, done in
                     touch()
                     dragged = done ? nil : fraction * player.length
                     if done { player.seek(to: fraction * player.length) }
@@ -562,11 +580,11 @@ private struct ValueLine: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            IconButton(name: "Less", symbol: "minus", size: 16) { change(-step) }.buttonRepeatBehavior(.enabled)
+            IconButton(name: tr("Less"), symbol: "minus", size: 16) { change(-step) }.buttonRepeatBehavior(.enabled)
             Slide(fraction: (value - range.lowerBound) / (range.upperBound - range.lowerBound), name: name, value: label) { fraction, _ in
                 put(range.lowerBound + fraction * (range.upperBound - range.lowerBound))
             }
-            IconButton(name: "More", symbol: "plus", size: 16) { change(step) }.buttonRepeatBehavior(.enabled)
+            IconButton(name: tr("More"), symbol: "plus", size: 16) { change(step) }.buttonRepeatBehavior(.enabled)
             Text(label).font(.system(size: 13, weight: .semibold)).monospacedDigit().frame(minWidth: 56, alignment: .trailing)
                 .onTapGesture(count: 2) { set(normal) }
         }
@@ -581,28 +599,48 @@ struct QueueView: View {
     let player: Player
     @Environment(\.dismiss) private var dismiss
 
+    /// The videos that stood below the one he picked.
+    private var films: some View {
+        List {
+            GoesOn(player: player).listRowSeparator(.hidden).listRowBackground(Color.clear)
+            ForEach(Array(player.films.enumerated()).dropFirst(player.at), id: \.element.link) { at, film in
+                Button { player.see(at, opens: true); dismiss() } label: {
+                    HStack(spacing: Look.gap) {
+                        Cover(Now(link: film.link, title: film.title, kind: .video), player.store.covers).frame(width: Look.cover.width, height: Look.cover.height).clipShape(.rect(cornerRadius: Look.corner, style: .continuous))
+                        Text(film.title.isEmpty ? "YouTube" : film.title).font(Look.title).foregroundStyle(at == player.at ? Look.accent : Look.ink).lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain).listRowSeparator(.hidden).listRowBackground(Color.clear)
+            }
+        }
+        .listStyle(.plain)
+        .onPaper()
+    }
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { scroll in
-                List(player.queue.items.compactMap(player.store.item)) { item in
+                if player.films.count > 1 { films } else { List(player.queue.items.compactMap(player.store.item)) { item in
                     Row(item: item, progress: nil, isNow: item.id == player.now?.id, isPlaying: player.isPlaying, store: player.store) { player.play(queued: item.id) }
                         .listRowSeparator(.hidden).listRowBackground(Color.clear).id(item.id)
                 }
                 .listStyle(.plain)
                 .onPaper()
-                .onAppear { if let id = player.now?.id { scroll.scrollTo(id, anchor: .top) } }
+                .onAppear { if let id = player.now?.id { scroll.scrollTo(id, anchor: .top) } } }
             }
-            .navigationTitle("Up Next")
+            .navigationTitle(tr("Up Next"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Look.ink) }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Shuffle", systemImage: "shuffle") { player.shuffle(!player.queue.isShuffled) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Close"), systemImage: "xmark") { dismiss() }.tint(Look.ink) }
+                if player.films.count < 2 { ToolbarItem(placement: .primaryAction) {
+                    Button(tr("Shuffle"), systemImage: "shuffle") { player.shuffle(!player.queue.isShuffled) }
                         .tint(player.queue.isShuffled ? Look.accent : Look.ink)
                         .accessibilityAddTraits(player.queue.isShuffled ? .isSelected : [])
-                }
+                } }
             }
         }
         .tint(Look.accent)

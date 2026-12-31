@@ -2,6 +2,7 @@
 import * as Keychain from 'expo-secure-store';
 import * as Browser from 'expo-web-browser';
 import { say, setSignedIn } from './store';
+import { tr } from './tongue';
 
 type Client = { client_id: string; client_secret: string };
 type Pass = Client & { refresh: string; access: string; until: number };
@@ -25,7 +26,7 @@ async function client(): Promise<Client> {
   const page = await (await fetch('https://www.youtube.com/tv', { headers: { 'User-Agent': 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version' } })).text();
   const script = page.match(/<script\s+id="base-js"\s+src="([^"]+)"/)?.[1];
   const found = script && (await (await fetch(new URL(script, 'https://www.youtube.com').href)).text()).match(/clientId:"([^"]+)",[^"]*?:"([^"]+)"/);
-  if (!found) throw new Error('YouTube changed its sign-in.');
+  if (!found) throw new Error(tr('YouTube changed its sign-in.'));
   return (named = { client_id: found[1], client_secret: found[2] });
 }
 /** Asks for the name before he taps, so that the browser opens at once. */
@@ -36,7 +37,7 @@ export async function signIn() {
   isAsking = true;
   try {
     const who = await client(), code = await post('device/code', { client_id: who.client_id, scope: 'http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content' });
-    if (!code.device_code) throw new Error('Google gave no code.');
+    if (!code.device_code) throw new Error(tr('Google gave no code.'));
     let left = Infinity;
     // He may have allowed it and closed the page before we asked, so the asking goes on a little while the button is free again.
     const closed = Browser.openAuthSessionAsync(`https://www.google.com/device?user_code=${code.user_code}`).then(() => { left = 6; });
@@ -45,12 +46,12 @@ export async function signIn() {
         await pause(left < 6 ? 2000 : code.interval * 1000); // Google answers about every five seconds, and calls anything sooner too soon.
         const got = await post('token', { ...who, device_code: code.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }).catch(() => ({ error: 'authorization_pending' }));
         if (got.access_token) { keep({ ...who, refresh: got.refresh_token, access: got.access_token, until: Date.now() + got.expires_in * 1000 }); Browser.dismissAuthSession(); return; }
-        if (got.error !== 'authorization_pending' && got.error !== 'slow_down') { Browser.dismissAuthSession(); if (got.error !== 'access_denied') say('Google did not finish the sign-in.'); return; }
+        if (got.error !== 'authorization_pending' && got.error !== 'slow_down') { Browser.dismissAuthSession(); if (got.error !== 'access_denied') say(tr('Google did not finish the sign-in.')); return; }
       }
     };
     await Promise.race([asking(), closed]);
   } catch (error) {
-    say(/network/i.test(String(error)) ? 'No connection.' : 'The sign-in could not start.');
+    say(/network/i.test(String(error)) ? tr('No connection.') : tr('The sign-in could not start.'));
   } finally { isAsking = false; }
 }
 
@@ -63,7 +64,7 @@ export function access(isStale = false): Promise<string | null> {
     try {
       const got = await post('token', { client_id, client_secret, refresh_token: refresh, grant_type: 'refresh_token' });
       if (got.access_token && pass) { keep({ ...pass, access: got.access_token, until: Date.now() + got.expires_in * 1000 }); return got.access_token as string; }
-      if (got.error === 'invalid_grant') { keep(null); say('Sign in to YouTube again.'); } // He took the permission back.
+      if (got.error === 'invalid_grant') { keep(null); say(tr('Sign in to YouTube again.')); } // He took the permission back.
     } catch { /* No connection: he stays signed in. */ }
     return null;
   })().finally(() => { fresh = null; }));

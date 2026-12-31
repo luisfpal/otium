@@ -10,4 +10,5 @@
     <AssemblyName>Otium.AppTests</AssemblyName>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../App/Otium.csproj" /></ItemGroup>
+  <ItemGroup><Using Include="Otium.Tongue" Static="true" /></ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><RootNamespace>Otium</RootNamespace></PropertyGroup>
+  <ItemGroup><Using Include="Otium.Tongue" Static="true" /></ItemGroup>
 </Project>

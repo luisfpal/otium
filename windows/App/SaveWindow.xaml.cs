@@ -19,8 +19,8 @@ public partial class SaveWindow : Window
     {
         (this.store, this.covers) = (store, covers);
         InitializeComponent();
-        FirstPaste.Content = Look.Labelled("paste", "Paste");
-        System.Windows.Automation.AutomationProperties.SetName(rows, "To save");
+        FirstPaste.Content = Look.Labelled("paste", tr("Paste"));
+        System.Windows.Automation.AutomationProperties.SetName(rows, tr("Save"));
         Room.Child = rows;
         rows.Chosen += id => { if (store.Item(id) is { } item) Ask(item, rows); };
         rows.Asked += (id, at) => { if (store.Item(id) is { } item) Ask(item, at); };
@@ -38,17 +38,17 @@ public partial class SaveWindow : Window
         var isEmpty = ready.Count == 0 && readings.Count == 0;
         (Empty.Visibility, Full.Visibility) = isEmpty ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
         Head.Visibility = ready.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        CountText.Text = $"{ready.Count} to save";
+        CountText.Text = tr("{} to save", ready.Count);
         if (!readings.SequenceEqual(shown))
         {
             shown = readings;
             ReadingRoom.Children.Clear();
             foreach (var one in readings) ReadingRoom.Children.Add(Line(one));
         }
-        (SaveButton.Content, SaveButton.IsEnabled) = (ready.Count > 1 ? $"Save {ready.Count}" : "Save", ready.Count > 0);
+        (SaveButton.Content, SaveButton.IsEnabled) = (ready.Count > 1 ? tr("Save {}", ready.Count) : tr("Save"), ready.Count > 0);
         (VideoHalf.IsChecked, SoundHalf.IsChecked) = (store.Format.Kind == Kind.Video, store.Format.Kind == Kind.Audio);
-        QualityButton.Content = WithArrow(store.Format.Label);
-        System.Windows.Automation.AutomationProperties.SetName(QualityButton, $"Quality, {store.Format.Label}");
+        QualityButton.Content = Look.WithArrow(store.Format.Label);
+        System.Windows.Automation.AutomationProperties.SetName(QualityButton, $"{tr("Quality")}, {store.Format.Label}");
         if (ready.Count > 0) Say("");
         rows.Show(ready, store, null, covers, item => at => { if (store.Item(item.Id) is { } now) Ask(now, at); });
     }
@@ -60,27 +60,19 @@ public partial class SaveWindow : Window
         sign.VerticalAlignment = VerticalAlignment.Center;
         sign.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, one.Outcome == Outcome.Failed ? "Soft" : "Accent");
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = one.Title ?? "Playlist", Style = Look.Style("Title"), TextTrimming = TextTrimming.CharacterEllipsis });
-        words.Children.Add(new TextBlock { Text = one.IsRunning ? "Finding its videos" : one.Why ?? "You already have all of it", Style = Look.Style("Detail"), TextWrapping = TextWrapping.Wrap });
+        words.Children.Add(new TextBlock { Text = one.Title ?? tr("Playlist"), Style = Look.Style("Title"), TextTrimming = TextTrimming.CharacterEllipsis });
+        words.Children.Add(new TextBlock { Text = one.IsRunning ? tr("Finding its videos") : tr(one.Why ?? "You already have all of it"), Style = Look.Style("Detail"), TextWrapping = TextWrapping.Wrap });
         var line = new DockPanel { Margin = new(0, 8, 0, 8) };
         DockPanel.SetDock(sign, Dock.Left);
         line.Children.Add(sign);
         if (one.Outcome == Outcome.Failed)
         {
-            var again = new Button { Content = "Try again", Style = Look.Style("Capsule"), Margin = new(12, 0, 0, 0) };
+            var again = new Button { Content = tr("Try again"), Style = Look.Style("Capsule"), Margin = new(12, 0, 0, 0) };
             again.Click += (_, _) => _ = store.Read(one.Link);
             DockPanel.SetDock(again, Dock.Right);
             line.Children.Add(again);
         }
         line.Children.Add(words);
-        return line;
-    }
-
-    private static StackPanel WithArrow(string text)
-    {
-        var line = new StackPanel { Orientation = Orientation.Horizontal };
-        line.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-        line.Children.Add(new Icon { Is = "expand", Size = 20 });
         return line;
     }
 
@@ -90,7 +82,7 @@ public partial class SaveWindow : Window
     {
         // Another program may be holding the clipboard at that moment.
         try { _ = store.Add(Clipboard.GetText()); }
-        catch (COMException) { Say("Windows is busy with the clipboard. Paste again."); }
+        catch (COMException) { Say(tr("Windows is busy with the clipboard. Paste again.")); }
     }
 
     /// <summary>A link he has just copied is already there when the window opens.</summary>
@@ -106,9 +98,9 @@ public partial class SaveWindow : Window
 
     private void Ask(Item item, UIElement at) => Look.Open(Look.Menu(
         [
-            Look.Heading("Video"), .. Formats(Kind.Video, item.FormatId, format => store.Choose(format, item.Id)),
-            Look.Heading("Only sound"), .. Formats(Kind.Audio, item.FormatId, format => store.Choose(format, item.Id)),
-            new Separator(), Look.Do("Leave out", () => store.Remove([item.Id])),
+            Look.Heading(tr("Video")), .. Formats(Kind.Video, item.FormatId, format => store.Choose(format, item.Id)),
+            Look.Heading(tr("Only sound")), .. Formats(Kind.Audio, item.FormatId, format => store.Choose(format, item.Id)),
+            new Separator(), Look.Do(tr("Leave out"), () => store.Remove([item.Id])),
         ]), at);
 
     private IEnumerable<MenuItem> Formats(Kind kind, string chosen, Action<Format> choose) =>

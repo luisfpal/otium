@@ -65,7 +65,7 @@ private enum class Order(val label: String) { Newest("Newest"), Title("Title"), 
 
 /** Everything he has, or one playlist of it. */
 @Composable
-fun Library(store: Store, player: Player, listId: String?, openList: (String?) -> Unit, update: AppUpdate, onLinks: () -> Unit) {
+fun Library(store: Store, player: Player, listId: String?, openList: (String?) -> Unit, update: AppUpdate, onSettings: () -> Unit, onLinks: () -> Unit) {
     val memory = LocalContext.current.getSharedPreferences("library", Context.MODE_PRIVATE)
     var show by remember { mutableStateOf(Show.entries.firstOrNull { it.name == memory.getString("show", null) } ?: Show.All) }
     var order by remember { mutableStateOf(Order.entries.firstOrNull { it.name == memory.getString("order", null) } ?: Order.Newest) }
@@ -105,53 +105,46 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = if (list == null) Look.edge else 4.dp, end = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             if (picked.isNotEmpty()) {
-                RoundButton(R.drawable.ic_close, "Stop picking") { picked = emptyList() }
+                RoundButton(R.drawable.ic_close, tr("Stop picking")) { picked = emptyList() }
                 Text("${chosen.size}", Modifier.weight(1f).padding(start = 4.dp), style = Look.headline, color = colors.onBackground)
-                if (chosen.any { it.uri != null }) RoundButton(R.drawable.ic_playlist, "Play next") { player.playNext(chosen); picked = emptyList() }
-                MenuButton(R.drawable.ic_list_add, "Add to playlist") { close ->
-                    MenuTitle("Add to playlist")
+                if (chosen.any { it.uri != null }) RoundButton(R.drawable.ic_playlist, tr("Play next")) { player.playNext(chosen); picked = emptyList() }
+                MenuButton(R.drawable.ic_list_add, tr("Add to playlist")) { close ->
+                    MenuTitle(tr("Add to playlist"))
                     store.playlists.filter { it.id != listId }.forEach { MenuRow(it.name, icon = R.drawable.ic_playlist) { close(); store.put(chosen.map { one -> one.id }, it.id); picked = emptyList() } }
-                    MenuRow("New playlist", icon = R.drawable.ic_add) { close(); filling = chosen.map { it.id }; picked = emptyList() }
+                    MenuRow(tr("New playlist"), icon = R.drawable.ic_add) { close(); filling = chosen.map { it.id }; picked = emptyList() }
                 }
-                MenuButton(R.drawable.ic_delete, "Delete") { close ->
-                    if (list != null) MenuRow("Take out of playlist") { close(); chosen.forEach { store.take(it.id, list.id) }; picked = emptyList() }
-                    MenuRow("Remove from library") { close(); store.discard(picked.toSet(), withFiles = false); picked = emptyList() }
-                    if (chosen.any(store::isOurs)) MenuRow(if (chosen.size == 1) "Delete file" else "Delete files", colors.error) { close(); store.discard(picked.toSet(), withFiles = true); picked = emptyList() }
+                MenuButton(R.drawable.ic_delete, tr("Delete")) { close ->
+                    if (list != null) MenuRow(tr("Take out of playlist")) { close(); chosen.forEach { store.take(it.id, list.id) }; picked = emptyList() }
+                    MenuRow(tr("Remove from library")) { close(); store.discard(picked.toSet(), withFiles = false); picked = emptyList() }
+                    if (chosen.any(store::isOurs)) MenuRow(if (chosen.size == 1) tr("Delete file") else tr("Delete files"), colors.error) { close(); store.discard(picked.toSet(), withFiles = true); picked = emptyList() }
                 }
                 return@Row
             }
-            if (list != null) RoundButton(R.drawable.ic_return, "Back") { openList(null) }
+            if (list != null) RoundButton(R.drawable.ic_return, tr("Back")) { openList(null) }
             if (search != null) {
                 val focus = remember { FocusRequester() }
                 BasicTextField(search!!, { search = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(focus), textStyle = Look.headline.copy(color = colors.onBackground), singleLine = true, cursorBrush = SolidColor(colors.primary))
                 LaunchedEffect(Unit) { focus.requestFocus() }
-                RoundButton(R.drawable.ic_close, "Close search") { search = null }
+                RoundButton(R.drawable.ic_close, tr("Close search")) { search = null }
                 return@Row
             }
             if (list != null) Text(list.name, Modifier.weight(1f), style = Look.large, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else Column(Modifier.weight(1f)) {
-                Text("Library", style = Look.large, color = colors.onBackground, maxLines = 1)
-                // Which Otium this is, and whether there is a newer one. A tap looks at once.
-                Text(
-                    if (update.ready == null && update.coming == null) "Otium ${update.installed} · ${update.says}" else "Otium ${update.installed}",
-                    Modifier.clip(Look.badgeShape).clickable(onClickLabel = "Check for a newer version", role = Role.Button, onClick = update::lookNow),
-                    style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            else Text(tr("Library"), Modifier.weight(1f), style = Look.large, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (everything.isNotEmpty()) {
-                RoundButton(R.drawable.ic_search, "Search") { search = "" }
-                if (list == null) MenuButton(R.drawable.ic_filter, "Order") { close ->
-                    Order.entries.forEach { MenuRow(it.label, if (it == order) colors.primary else colors.onSurface) { close(); order = it; memory.edit { putString("order", it.name) } } }
+                RoundButton(R.drawable.ic_search, tr("Search")) { search = "" }
+                if (list == null) MenuButton(R.drawable.ic_filter, tr("Order")) { close ->
+                    Order.entries.forEach { MenuRow(tr(it.label), if (it == order) colors.primary else colors.onSurface) { close(); order = it; memory.edit { putString("order", it.name) } } }
                 }
             }
-            if (list != null) MenuButton(R.drawable.ic_more, "Playlist") { close ->
-                MenuRow("Rename playlist") { close(); renamingList = list }
-                MenuRow("Delete playlist", colors.error) { close(); openList(null); store.removePlaylist(list.id) }
-            } else MenuButton(R.drawable.ic_add, "Add") { close ->
-                MenuRow("YouTube links", icon = R.drawable.ic_youtube) { close(); onLinks() }
-                MenuRow("Files on this phone", icon = R.drawable.ic_song) { close(); pick.launch(arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream")) }
-                MenuRow("New playlist", icon = R.drawable.ic_playlist) { close(); filling = emptyList() }
+            if (list != null) MenuButton(R.drawable.ic_more, tr("Playlist")) { close ->
+                MenuRow(tr("Rename playlist")) { close(); renamingList = list }
+                MenuRow(tr("Delete playlist"), colors.error) { close(); openList(null); store.removePlaylist(list.id) }
+            } else MenuButton(R.drawable.ic_add, tr("Add")) { close ->
+                MenuRow(tr("YouTube links"), icon = R.drawable.ic_youtube) { close(); onLinks() }
+                MenuRow(tr("Files on this phone"), icon = R.drawable.ic_song) { close(); pick.launch(arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream")) }
+                MenuRow(tr("New playlist"), icon = R.drawable.ic_playlist) { close(); filling = emptyList() }
             }
+            if (list == null) RoundButton(R.drawable.ic_settings, tr("Settings"), action = onSettings)
         }
         NewVersion(update)
         if (everything.isEmpty() && (list != null || store.playlists.isEmpty())) return@Column Empty(list != null, onLinks)
@@ -160,8 +153,8 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                 LazyRow(contentPadding = PaddingValues(start = Look.edge, end = Look.edge, bottom = Look.gap), horizontalArrangement = Arrangement.spacedBy(Look.gap)) {
                     items(store.playlists, key = { it.id }) { one ->
                         Tile(one, store, { openList(one.id) }) { close ->
-                            MenuRow("Rename playlist") { close(); renamingList = one }
-                            MenuRow("Delete playlist", colors.error) { close(); store.removePlaylist(one.id) }
+                            MenuRow(tr("Rename playlist")) { close(); renamingList = one }
+                            MenuRow(tr("Delete playlist"), colors.error) { close(); store.removePlaylist(one.id) }
                         }
                     }
                 }
@@ -172,20 +165,20 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                         Show.entries.forEach { one -> Segment(one.label, one == show) { show = one; memory.edit { putString("show", one.name) } } }
                     }
                     if (shown.count { it.uri != null } > 1) {
-                        RoundButton(R.drawable.ic_shuffle, "Shuffle", colors.primary) { player.playAll(shown, shuffled = true) }
-                        RoundButton(R.drawable.ic_play, "Play all", colors.primary, 28.dp) { player.playAll(shown) }
+                        RoundButton(R.drawable.ic_shuffle, tr("Shuffle"), colors.primary) { player.playAll(shown, shuffled = true) }
+                        RoundButton(R.drawable.ic_play, tr("Play all"), colors.primary, 28.dp) { player.playAll(shown) }
                     }
                 }
             }
             else if (shown.count { it.uri != null } > 1) item(key = "play") {
                 Row(Modifier.padding(horizontal = Look.edge, vertical = Look.gap), Arrangement.spacedBy(Look.gap)) {
-                    PlayAll(R.drawable.ic_play, "Play") { player.playAll(shown) }
-                    PlayAll(R.drawable.ic_shuffle, "Shuffle") { player.playAll(shown, shuffled = true) }
+                    PlayAll(R.drawable.ic_play, tr("Play")) { player.playAll(shown) }
+                    PlayAll(R.drawable.ic_shuffle, tr("Shuffle")) { player.playAll(shown, shuffled = true) }
                 }
             }
             itemsIndexed(shown, key = { _, item -> item.id }) { at, item ->
                 if (byChannel && item.channel != shown.getOrNull(at - 1)?.channel || byChannel && at == 0) Text(
-                    item.channel ?: "Others", Modifier.padding(start = Look.edge, end = Look.edge, top = 20.dp, bottom = 4.dp).semantics { heading() },
+                    item.channel ?: tr("Others"), Modifier.padding(start = Look.edge, end = Look.edge, top = 20.dp, bottom = 4.dp).semantics { heading() },
                     style = Look.action, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 ItemRow(item, store, player, Modifier.animateItem(), namesChannel = !byChannel, isPicked = if (picked.isEmpty()) null else item.id in picked, hold = { turn(item.id) }, act = {
@@ -196,29 +189,29 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
                         else -> Unit
                     }
                 }) { close ->
-                    if (item.uri != null) MenuRow("Play next") { close(); player.playNext(listOf(item)) }
-                    MenuRow("Rename") { close(); renaming = item }
-                    MenuTitle("Add to playlist")
+                    if (item.uri != null) MenuRow(tr("Play next")) { close(); player.playNext(listOf(item)) }
+                    MenuRow(tr("Rename")) { close(); renaming = item }
+                    MenuTitle(tr("Add to playlist"))
                     store.playlists.filter { it.id != listId }.forEach { MenuRow(it.name, icon = R.drawable.ic_playlist) { close(); store.put(listOf(item.id), it.id) } }
-                    MenuRow("New playlist", icon = R.drawable.ic_add) { close(); filling = listOf(item.id) }
+                    MenuRow(tr("New playlist"), icon = R.drawable.ic_add) { close(); filling = listOf(item.id) }
                     HorizontalDivider(color = colors.outlineVariant)
                     if (list != null) {
-                        if (list.items.first() != item.id) MenuRow("Move up") { close(); store.move(item.id, list.id, -1) }
-                        if (list.items.last() != item.id) MenuRow("Move down") { close(); store.move(item.id, list.id, 1) }
-                        MenuRow("Take out of playlist") { close(); store.take(item.id, list.id) }
+                        if (list.items.first() != item.id) MenuRow(tr("Move up")) { close(); store.move(item.id, list.id, -1) }
+                        if (list.items.last() != item.id) MenuRow(tr("Move down")) { close(); store.move(item.id, list.id, 1) }
+                        MenuRow(tr("Take out of playlist")) { close(); store.take(item.id, list.id) }
                     }
-                    item.link?.let { link -> MenuRow("Share link") { close(); store.share(link) } }
-                    if (item.uri != null) MenuRow("Share file") { close(); store.share(item) }
-                    MenuRow("Remove from library") { close(); store.discard(setOf(item.id), withFiles = false) }
-                    if (store.isOurs(item)) MenuRow("Delete file", colors.error) { close(); store.delete(item) }
+                    item.link?.let { link -> MenuRow(tr("Share link")) { close(); store.share(link) } }
+                    if (item.uri != null) MenuRow(tr("Share file")) { close(); store.share(item) }
+                    MenuRow(tr("Remove from library")) { close(); store.discard(setOf(item.id), withFiles = false) }
+                    if (store.isOurs(item)) MenuRow(tr("Delete file"), colors.error) { close(); store.delete(item) }
                 }
             }
         }
     }
 
-    renaming?.let { item -> NameDialog("Rename", item.title.orEmpty(), "Rename", { renaming = null }) { store.rename(item.id, it) } }
-    renamingList?.let { old -> NameDialog("Rename playlist", old.name, "Rename", { renamingList = null }) { store.renamePlaylist(old.id, it) } }
-    filling?.let { ids -> NameDialog("New playlist", "", "Create", { filling = null }) { store.addPlaylist(it, ids) } }
+    renaming?.let { item -> NameDialog(tr("Rename"), item.title.orEmpty(), tr("Rename"), { renaming = null }) { store.rename(item.id, it) } }
+    renamingList?.let { old -> NameDialog(tr("Rename playlist"), old.name, tr("Rename"), { renamingList = null }) { store.renamePlaylist(old.id, it) } }
+    filling?.let { ids -> NameDialog(tr("New playlist"), "", tr("Create"), { filling = null }) { store.addPlaylist(it, ids) } }
 }
 
 @Composable
@@ -226,8 +219,8 @@ private fun Empty(inList: Boolean, add: () -> Unit) = Column(
     Modifier.fillMaxSize().padding(horizontal = 40.dp), Arrangement.spacedBy(Look.edge, Alignment.CenterVertically), Alignment.CenterHorizontally,
 ) {
     Icon(painterResource(R.drawable.ic_mark), null, Modifier.size(56.dp), tint = colors.primary)
-    Text(if (inList) "Add items from the library" else "Your songs and videos, offline", style = Look.headline, color = colors.onBackground, textAlign = TextAlign.Center)
-    if (!inList) Capsule(colors.primary, add, Modifier.width(160.dp)) { Text("Add", style = Look.action, color = colors.onPrimary) }
+    Text(if (inList) tr("Add items from the library") else tr("Your songs and videos, offline"), style = Look.headline, color = colors.onBackground, textAlign = TextAlign.Center)
+    if (!inList) Capsule(colors.primary, add, Modifier.width(160.dp)) { Text(tr("Add"), style = Look.action, color = colors.onPrimary) }
 }
 
 /** One of the few ways to see the list, all in sight. */
@@ -248,7 +241,7 @@ private fun Tile(list: Playlist, store: Store, open: () -> Unit, menu: @Composab
     var isAsked by remember { mutableStateOf(false) }
     val first = store.items(list).firstOrNull()
     Column(
-        Modifier.width(144.dp).clip(Look.thumbnailShape).combinedClickable(role = Role.Button, onLongClickLabel = "Rename or delete", onLongClick = { isAsked = true }, onClick = open),
+        Modifier.width(144.dp).clip(Look.thumbnailShape).combinedClickable(role = Role.Button, onLongClickLabel = tr("Rename or delete"), onLongClick = { isAsked = true }, onClick = open),
         Arrangement.spacedBy(6.dp),
     ) {
         Cover(first?.thumbnail, first?.uri, first?.kind ?: Format.Kind.Audio, Modifier.size(144.dp, 81.dp).clip(Look.thumbnailShape))
@@ -266,16 +259,16 @@ fun ItemRow(item: Item, store: Store, player: Player, modifier: Modifier, act: (
     Row(
         modifier.fillMaxWidth().background(if (isPicked == true) colors.surfaceContainer else Color.Transparent)
             .then(if (isPicked == null) Modifier else Modifier.semantics { selected = isPicked })
-            .combinedClickable(onLongClickLabel = "Pick", onLongClick = hold, onClick = act).padding(start = Look.edge, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .combinedClickable(onLongClickLabel = tr("Pick"), onLongClick = hold, onClick = act).padding(start = Look.edge, end = 4.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(Look.gap), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(Look.thumbnailWidth, Look.thumbnailHeight).clip(Look.thumbnailShape)) {
             Cover(item.thumbnail, item.uri, item.kind, Modifier.fillMaxSize())
-            if (isPicked == true) Box(Modifier.fillMaxSize().background(colors.primary.copy(alpha = 0.85f)), Alignment.Center) { Icon(painterResource(R.drawable.ic_done), "Picked", tint = colors.onPrimary) }
-            else if (isNow) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), Alignment.Center) { Icon(painterResource(if (player.isPlaying) R.drawable.ic_wave else R.drawable.ic_pause), "Playing", tint = Color.White) }
+            if (isPicked == true) Box(Modifier.fillMaxSize().background(colors.primary.copy(alpha = 0.85f)), Alignment.Center) { Icon(painterResource(R.drawable.ic_done), tr("Picked"), tint = colors.onPrimary) }
+            else if (isNow) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), Alignment.Center) { Icon(painterResource(if (player.isPlaying) R.drawable.ic_wave else R.drawable.ic_pause), tr("Playing"), tint = Color.White) }
             item.seconds?.let { seconds ->
                 Row(Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Look.overPicture, Look.badgeShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (item.kind == Format.Kind.Audio) Icon(painterResource(R.drawable.ic_song), "Song", Modifier.size(12.dp), tint = Color.White)
+                    if (item.kind == Format.Kind.Audio) Icon(painterResource(R.drawable.ic_song), tr("Song"), Modifier.size(12.dp), tint = Color.White)
                     Text(clock(seconds * 1000L), style = Look.badge, color = Color.White)
                 }
                 if (item.position > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((item.position / (seconds * 1000f)).coerceIn(0f, 1f)).height(3.dp).background(colors.primary))
@@ -290,10 +283,10 @@ fun ItemRow(item: Item, store: Store, player: Player, modifier: Modifier, act: (
             when (state) {
                 State.Waiting, State.Saving -> StopButton(store.progress[item.id], state == State.Waiting) { store.stop(item.id) }
                 is State.Failed -> Row {
-                    RoundButton(R.drawable.ic_retry, "Try again", colors.primary) { store.download(item.id) }
-                    if (menu != null) RoundButton(R.drawable.ic_more, "More", colors.onSurfaceVariant) { open = true }
+                    RoundButton(R.drawable.ic_retry, tr("Try again"), colors.primary) { store.download(item.id) }
+                    if (menu != null) RoundButton(R.drawable.ic_more, tr("More"), colors.onSurfaceVariant) { open = true }
                 }
-                else -> if (menu != null) RoundButton(R.drawable.ic_more, "More", colors.onSurfaceVariant) { open = true }
+                else -> if (menu != null) RoundButton(R.drawable.ic_more, tr("More"), colors.onSurfaceVariant) { open = true }
             }
             if (menu != null) Menu(open, { open = false }) { menu { open = false } }
         }
@@ -303,16 +296,16 @@ fun ItemRow(item: Item, store: Store, player: Player, modifier: Modifier, act: (
 private fun detail(item: Item, store: Store): String {
     val format = if (item.formatId.isEmpty()) null else store.shared.format(item.formatId).label
     return when (val state = item.state) {
-        is State.Failed -> state.message
-        State.Waiting -> "Waiting · $format"
-        State.Saving -> (store.progress[item.id]?.let { "${(it * 100).toInt()}%" } ?: "Starting") + " · $format"
+        is State.Failed -> tr(state.message)
+        State.Waiting -> tr("Waiting") + " · $format"
+        State.Saving -> (store.progress[item.id]?.let { "${(it * 100).toInt()}%" } ?: tr("Starting")) + " · $format"
         else -> item.channel.orEmpty()
     }
 }
 
 /** What happens with the newer version, from its first byte. It also goes in by itself when he leaves the app: the button is for him who does not want to wait. */
 @Composable
-private fun NewVersion(update: AppUpdate) {
+internal fun NewVersion(update: AppUpdate) {
     val coming = update.coming
     val version = coming?.version ?: update.ready ?: return
     val canInstall = coming == null && !update.isInstalling
@@ -323,10 +316,10 @@ private fun NewVersion(update: AppUpdate) {
     ) {
         if (canInstall) Icon(painterResource(R.drawable.ic_save), null, tint = colors.primary) else Ring(coming?.part, track = colors.onSurface.copy(alpha = 0.12f))
         Column(Modifier.weight(1f)) {
-            Text(if (coming != null) "Getting Otium $version" else if (update.isInstalling) "Updating to $version" else "Otium $version is here", style = Look.title, color = colors.onSurface)
-            if (update.isInstalling) Text("Otium closes for a moment", style = Look.detail, color = colors.onSurfaceVariant)
+            Text(if (coming != null) tr("Getting {}", "Otium $version") else if (update.isInstalling) tr("Updating to {}", version) else tr("Otium {} is here", version), style = Look.title, color = colors.onSurface)
+            if (update.isInstalling) Text(tr("Otium closes for a moment"), style = Look.detail, color = colors.onSurfaceVariant)
         }
         if (coming != null) Text("${(coming.part * 100).toInt()}%", style = Look.action, color = colors.onSurfaceVariant)
-        else if (canInstall) Text("Update", style = Look.action, color = colors.primary)
+        else if (canInstall) Text(tr("Update"), style = Look.action, color = colors.primary)
     }
 }

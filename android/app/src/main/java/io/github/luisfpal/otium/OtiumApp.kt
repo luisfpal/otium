@@ -18,7 +18,7 @@ class OtiumApp : Application() {
     lateinit var update: AppUpdate
         private set
     val youTube by lazy {
-        YouTube(this, { link, title -> player.watch(link, title) }, { link, title -> store.turn(link, title) }) { link, title -> store.add(link, title); isAdding = true }
+        YouTube(this, { link, title, after -> player.watch(link, title, after) }, { link, title -> store.turn(link, title) }) { link, title -> store.add(link, title); isAdding = true }
     }
 
     /** The sheet for links is showing. */
@@ -26,6 +26,7 @@ class OtiumApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Tongue.open(this)
         start()
     }
 
@@ -36,6 +37,8 @@ class OtiumApp : Application() {
             store = Store(this, it)
             store.readSignedIn = { list -> youTube.read(list) }
             player = Player(this, store, it)
+            player.onWatch = { link -> youTube.lookAt(link) }
+            player.suggest = { link -> youTube.about?.takeIf { about -> about.id == Links.videoId(link) }?.next }
             update = AppUpdate(this, it) { player.isOn || store.unfinished > 0 }.also(AppUpdate::start)
         }
     }

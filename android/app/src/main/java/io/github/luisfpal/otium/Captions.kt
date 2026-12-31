@@ -16,7 +16,7 @@ data class Caption(val language: String, val name: String?, val address: String,
     val root get() = language.substringBefore('-')
     val label: String get() {
         val plain = Locale.forLanguageTag(language).displayName.ifEmpty { name ?: language }
-        return if (isAutomatic) "$plain, automatic" else plain
+        return if (isAutomatic) tr("{}, automatic", plain) else plain
     }
 
     /** The words and when they are said, or nothing without a connection. */

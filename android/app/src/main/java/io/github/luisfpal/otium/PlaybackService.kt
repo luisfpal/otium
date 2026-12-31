@@ -57,8 +57,8 @@ class PlaybackService : MediaSessionService() {
         override fun getState(): State {
             val state = State.Builder().setAvailableCommands(commands)
             val now = player.now ?: return state.setPlaybackState(STATE_IDLE).build()
-            val before = player.queue.previous()?.let { entry("before $it", MediaMetadata.EMPTY, 0) }
-            val after = player.queue.next(auto = false)?.let { entry("after $it", MediaMetadata.EMPTY, 0) }
+            val before = if (player.hasPrevious) entry("before", MediaMetadata.EMPTY, 0) else null
+            val after = if (player.hasNext) entry("after", MediaMetadata.EMPTY, 0) else null
             val words = MediaMetadata.Builder().setTitle(now.title).setArtist(now.channel).setArtworkUri(now.thumbnail?.let(Uri::parse)).build()
             val current = entry("now ${now.id ?: now.link ?: now.uri}", words, player.length)
             return state
@@ -83,11 +83,11 @@ class PlaybackService : MediaSessionService() {
             when {
                 index == here || index == C.INDEX_UNSET -> player.seek(if (position == C.TIME_UNSET) 0 else position)
                 index > here -> player.next()
-                else -> player.queue.previous()?.let(player::playQueued)
+                else -> player.before()
             }
         }
 
-        private fun done(act: () -> Unit): ListenableFuture<*> { act(); return Futures.immediateVoidFuture() }
+        private fun done(act: () -> Unit): ListenableFuture<*> { player.touch(); act(); return Futures.immediateVoidFuture() }
     }
 
     companion object {

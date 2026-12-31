@@ -8,7 +8,8 @@ import { Capsule, IconButton, space, type, useEdges, useLook } from './look';
 import { type About, type Mark, heardAbout, arrived as marksArrived, heard, mark as markVideo, page as marksPage } from './marks';
 import { watch } from './player';
 import { Welcome } from './Welcome';
-import { type Channel, add, his, keepChannels, now, turn, useStore } from './store';
+import { type Channel, add, his, keepChannels, now, say, turn, useStore } from './store';
+import { allWords, language, tr } from './tongue';
 
 const bridge = `window.otium={postMessage:t=>window.ReactNativeWebView.postMessage(t)};\n${script}\n;true;`;
 const isPad = Platform.OS === 'ios' && Platform.isPad;
@@ -18,7 +19,7 @@ export const home = isPad ? 'https://www.youtube.com/?app=desktop&persist_app=1'
 /** The browser's own name with ours at the end. */
 const name = `Mozilla/5.0 (${isPad ? 'Macintosh; Intel Mac OS X 10_15_7' : 'iPhone; CPU iPhone OS 18_7 like Mac OS X'}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${Platform.Version} ${isPad ? 'Safari/605.1.15' : 'Mobile/15E148 Safari/604.1'} Otium`;
 export type YouTubeHandle = { show: (link: string) => void; home: () => void };
-type Heard = { menu?: boolean; about?: About; mark?: string; marks?: { id: string; lists?: Mark[]; problem?: string }; link?: string; keep?: string; list?: string; title?: string; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
+type Heard = { menu?: boolean; about?: About; mark?: string; marks?: { id: string; lists?: Mark[]; problem?: string }; link?: string; keep?: string; list?: string; title?: string; say?: string; after?: { link: string; title: string }[]; channels?: Channel[]; stale?: boolean; read?: string; items?: { link: string; title: string }[] };
 
 export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolean; below: number; openMenu: () => void; openAdd: () => void }>(function YouTube({ first, isWide, below, openMenu, openAdd }, ref) {
   const look = useLook(), edges = useEdges(), store = useStore(), page = useRef<WebView<object>>(null), asked = useRef(0), isThere = useRef(false), moved = useRef({ url: '', at: 0 }), waiting = useRef<((list: Awaited<ReturnType<NonNullable<typeof his.read>>>) => void) | null>(null);
@@ -32,6 +33,8 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
   const had = JSON.stringify(store.items.filter(one => one.link && ['waiting', 'running', 'saved'].includes(one.state)).map(one => videoID(one.link!)));
   const mark = () => run(`window.otiumPage?.keep(${kept},${had});window.otiumPage?.busy(${busy})`);
   useEffect(mark, [kept, had, busy]);
+  const talk = () => run(`window.otiumPage?.speak(${JSON.stringify(language())},${JSON.stringify(allWords())})`);
+  useEffect(talk, [store.habits.language]);
 
   /** The page is given his pass whenever it is new, and draws his own things with it. */
   const introduce = async (isStale = false) => {
@@ -59,7 +62,8 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
     let said: Heard; try { said = JSON.parse(text); } catch { return; }
     const clean = (link?: string) => (link ? find(link)[0] : undefined), title = said.title || undefined;
     const link = clean(said.link), keep = clean(said.keep), list = clean(said.list);
-    if (link) watch(link, title);
+    if (link) watch(link, title, said.after?.flatMap(one => { const other = clean(one.link); return other ? [{ link: other, title: one.title }] : []; }));
+    if (said.say) say(tr(said.say));
     if (keep) turn(keep, title);
     const marked = clean(said.mark); if (marked) markVideo(marked, title);
     if (said.marks) heard(said.marks);
@@ -85,20 +89,20 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
     return url === 'about:blank' || /(^|\.)(youtube\.com|google\.com|youtu\.be)$/.test(host) || host.includes('.google.');
   };
   const arrived = ({ url }: WebViewNavigation | { url: string }) => {
-    if (/^https:\/\/(www|m)\.youtube\.com\//.test(url)) { isThere.current = true; mark(); void introduce(); }
+    if (/^https:\/\/(www|m)\.youtube\.com\//.test(url)) { isThere.current = true; talk(); mark(); void introduce(); }
   };
   const list = find(address)[0], ready = store.items.filter(one => one.state === 'ready').length;
 
   return (
     <View style={{ flex: 1, paddingTop: edges.top, backgroundColor: look.paper }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', height: 52, paddingHorizontal: 6 }}>
-        {!isWide && <IconButton name="Your YouTube" icon="line.3.horizontal" onPress={openMenu} />}
-        <IconButton name="Back" icon="chevron.left" disabled={!canGoBack} onPress={() => page.current?.goBack()} />
-        {isWide && <IconButton name="Home" icon="house" onPress={() => go(home)} />}
+        {!isWide && <IconButton name={tr('Your YouTube')} icon="line.3.horizontal" onPress={openMenu} />}
+        <IconButton name={tr('Back')} icon="chevron.left" disabled={!canGoBack} onPress={() => page.current?.goBack()} />
+        {isWide && <IconButton name={tr('Home')} icon="house" onPress={() => go(home)} />}
         <View style={{ flex: 1 }} />
         <View style={{ flexDirection: 'row', gap: 8, paddingRight: 8 }}>
-          {list && isList(list) && <Capsule label="Save everything on this page" onPress={() => { add(list, pageTitle); openAdd(); }}>Save all</Capsule>}
-          {ready > 0 && <Capsule isMain onPress={openAdd}>{`Save ${ready}`}</Capsule>}
+          {list && isList(list) && <Capsule label={tr('Save everything on this page')} onPress={() => { add(list, pageTitle); openAdd(); }}>{tr('Save all')}</Capsule>}
+          {ready > 0 && <Capsule isMain onPress={openAdd}>{tr('Save {}', ready)}</Capsule>}
         </View>
       </View>
       <View style={{ flex: 1 }}>
@@ -111,8 +115,8 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
           contentInset={{ bottom: below }} style={{ backgroundColor: look.paper }} />
         {failure && (
           <View style={{ position: 'absolute', inset: 0, backgroundColor: look.paper, alignItems: 'center', justifyContent: 'center', gap: space.edge, padding: 24 }}>
-            <Text style={[type.headline, { color: look.ink, textAlign: 'center' }]}>{failure}</Text>
-            <Capsule isMain onPress={() => { setFailure(null); page.current?.reload(); }}>Try again</Capsule>
+            <Text style={[type.headline, { color: look.ink, textAlign: 'center' }]}>{tr(failure)}</Text>
+            <Capsule isMain onPress={() => { setFailure(null); page.current?.reload(); }}>{tr('Try again')}</Capsule>
           </View>
         )}
         {!store.isIn && !store.skipsSignIn && !isSent && <Welcome below={below} />}

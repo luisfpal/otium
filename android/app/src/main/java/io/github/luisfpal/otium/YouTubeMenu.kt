@@ -3,6 +3,7 @@ package io.github.luisfpal.otium
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,28 +45,35 @@ private val hisPlaces = listOf(
 
 /** His places on YouTube and the channels he follows, behind the button at the left. */
 @Composable
-fun YouTubeMenu(youTube: YouTube, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Look.gap, vertical = Look.edge)) {
-    item { Line("Home", R.drawable.ic_home) { close(); youTube.goHome() } }
+fun YouTubeMenu(youTube: YouTube, store: Store, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Look.gap, vertical = Look.edge)) {
+    item { Line(tr("Home"), R.drawable.ic_home) { close(); youTube.goHome() } }
     if (!youTube.isSignedIn) {
-        item { Line("Sign in to YouTube", R.drawable.ic_person) { close(); youTube.signIn() } }
+        item { Line(tr("Sign in to YouTube"), R.drawable.ic_person) { close(); youTube.signIn() } }
     } else {
-        items(hisPlaces) { place -> Line(place.name, place.icon) { close(); youTube.show(place.link) } }
+        items(hisPlaces) { place -> Line(tr(place.name), place.icon) { close(); youTube.show(place.link) } }
         if (youTube.channels.isNotEmpty()) item {
             Row(
                 Modifier.padding(top = Look.gap).fillMaxWidth().height(Look.touch).clip(Look.thumbnailShape)
-                    .clickable(onClickLabel = if (youTube.showsChannels) "Fold" else "Unfold", role = Role.Button) { youTube.showsChannels = !youTube.showsChannels }.padding(horizontal = Look.gap),
+                    .clickable(onClickLabel = if (youTube.showsChannels) tr("Fold") else tr("Unfold"), role = Role.Button) { youTube.showsChannels = !youTube.showsChannels }.padding(horizontal = Look.gap),
                 Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
             ) {
-                Text("Channels", Modifier.semantics { heading() }, style = Look.small, color = colors.onSurfaceVariant)
+                Text(tr("Channels"), Modifier.semantics { heading() }, style = Look.small, color = colors.onSurfaceVariant)
                 Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp).rotate(if (youTube.showsChannels) 0f else -90f), tint = colors.onSurfaceVariant)
             }
         }
-        if (youTube.showsChannels) items(youTube.channels) { channel ->
-            Line(channel.title, { close(); youTube.show(channel.link) }) {
-                AsyncImage(channel.picture, null, Modifier.size(28.dp).clip(CircleShape).background(colors.surfaceContainer), contentScale = ContentScale.Crop)
+        if (youTube.showsChannels) items(youTube.channels, key = { it.link }) { channel ->
+            // Held, it offers to leave the channel.
+            var open by remember(channel.link) { mutableStateOf(false) }
+            Box(Modifier.animateItem()) {
+                Line(channel.title, { close(); youTube.show(channel.link + "/videos") }, onHold = { open = true }) {
+                    AsyncImage(channel.picture, null, Modifier.size(28.dp).clip(CircleShape).background(colors.surfaceContainer), contentScale = ContentScale.Crop)
+                }
+                Menu(open, { open = false }) {
+                    MenuRow(tr("Unsubscribe"), colors.error) { open = false; youTube.follow(channel, false); store.say(tr("Unsubscribed from {}", channel.title)) { youTube.follow(channel, true) } }
+                }
             }
         }
-        item { Line("Sign out", R.drawable.ic_leave, Modifier.padding(top = Look.gap)) { close(); youTube.signOut() } }
+        item { Line(tr("Sign out"), R.drawable.ic_leave, Modifier.padding(top = Look.gap)) { close(); youTube.signOut() } }
     }
 }
 
@@ -70,8 +82,8 @@ private fun Line(name: String, @DrawableRes icon: Int, modifier: Modifier = Modi
     Line(name, go, modifier) { Icon(painterResource(icon), null, tint = colors.primary) }
 
 @Composable
-private fun Line(name: String, go: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) = Row(
-    modifier.fillMaxWidth().height(Look.touch).clip(Look.thumbnailShape).clickable(role = Role.Button, onClick = go).padding(horizontal = Look.gap),
+private fun Line(name: String, go: () -> Unit, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, icon: @Composable () -> Unit) = Row(
+    modifier.fillMaxWidth().height(Look.touch).clip(Look.thumbnailShape).combinedClickable(role = Role.Button, onLongClickLabel = onHold?.let { tr("Unsubscribe") }, onLongClick = onHold, onClick = go).padding(horizontal = Look.gap),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.size(28.dp), Alignment.Center) { icon() }

@@ -32,7 +32,7 @@ struct LibraryView: View {
 
     private var makers: [(name: String, items: [Item])] {
         shown.reduce(into: []) { all, item in
-            let name = item.channel ?? "Others"
+            let name = item.channel ?? tr("Others")
             if all.last?.name == name { all[all.count - 1].items.append(item) } else { all.append((name, [item])) }
         }
     }
@@ -50,7 +50,7 @@ struct LibraryView: View {
 
     var body: some View {
         content.onPaper()
-            .navigationTitle(list?.name ?? "Library")
+            .navigationTitle(list?.name ?? tr("Library"))
             .toolbar { bar }
             .sheet(isPresented: $isAdding, onDismiss: store.forgetReadings) { AddView(store: store) }
             .fileImporter(isPresented: $isPicking, allowedContentTypes: [.movie, .audio, .folder, .data], allowsMultipleSelection: true) { result in
@@ -62,20 +62,20 @@ struct LibraryView: View {
                 if !links.isEmpty { store.add(links.map(\.absoluteString).joined(separator: "\n")); isAdding = true }
                 return true
             }
-            .alert("Rename", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { item in
-                TextField("Title", text: $newName)
-                Button("Rename") { store.rename(item.id, to: newName) }
-                Button("Cancel", role: .cancel) {}
+            .alert(tr("Rename"), isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { item in
+                TextField(tr("Title"), text: $newName)
+                Button(tr("Rename")) { store.rename(item.id, to: newName) }
+                Button(tr("Cancel"), role: .cancel) {}
             }
-            .alert("Rename Playlist", isPresented: Binding { renamingList != nil } set: { if !$0 { renamingList = nil } }, presenting: renamingList) { list in
-                TextField("Name", text: $newName)
-                Button("Rename") { store.rename(playlist: list.id, to: newName) }
-                Button("Cancel", role: .cancel) {}
+            .alert(tr("Rename Playlist"), isPresented: Binding { renamingList != nil } set: { if !$0 { renamingList = nil } }, presenting: renamingList) { list in
+                TextField(tr("Name"), text: $newName)
+                Button(tr("Rename")) { store.rename(playlist: list.id, to: newName) }
+                Button(tr("Cancel"), role: .cancel) {}
             }
-            .alert("New Playlist", isPresented: Binding { filling != nil } set: { if !$0 { filling = nil } }, presenting: filling) { ids in
-                TextField("Name", text: $newName)
-                Button("Create") { store.addPlaylist(newName, with: shown.map(\.id).filter(ids.contains)) }
-                Button("Cancel", role: .cancel) {}
+            .alert(tr("New Playlist"), isPresented: Binding { filling != nil } set: { if !$0 { filling = nil } }, presenting: filling) { ids in
+                TextField(tr("Name"), text: $newName)
+                Button(tr("Create")) { store.addPlaylist(newName, with: shown.map(\.id).filter(ids.contains)) }
+                Button(tr("Cancel"), role: .cancel) {}
             }
     }
 
@@ -90,9 +90,9 @@ struct LibraryView: View {
     private var empty: some View {
         VStack(spacing: Look.edge) {
             Mark().frame(width: 56, height: 56).foregroundStyle(Look.accent)
-            Text(playlist == nil ? "Your songs and videos, offline" : "Add items from the library").font(Look.headline)
+            Text(playlist == nil ? tr("Your songs and videos, offline") : tr("Add items from the library")).font(Look.headline)
             if playlist == nil {
-                Button("Add") { isAdding = true }.buttonStyle(.glassProminent).controlSize(.large).foregroundStyle(Look.onAccent)
+                Button(tr("Add")) { isAdding = true }.buttonStyle(.glassProminent).controlSize(.large).foregroundStyle(Look.onAccent)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -129,11 +129,11 @@ struct LibraryView: View {
                 if playlist == nil {
                     Button(Device.deleteName, systemImage: "trash", role: .destructive) { store.discard([item.id], withFiles: true) }
                 } else {
-                    Button("Take Out", systemImage: "minus.circle", role: .destructive) { store.take([item.id], from: playlist!) }
+                    Button(tr("Take Out"), systemImage: "minus.circle", role: .destructive) { store.take([item.id], from: playlist!) }
                 }
             }
             .swipeActions(edge: .leading) {
-                Button("Rename", systemImage: "pencil") { ask(item) }.tint(Look.accent)
+                Button(tr("Rename"), systemImage: "pencil") { ask(item) }.tint(Look.accent)
             }
     }
 
@@ -151,8 +151,8 @@ struct LibraryView: View {
                         }
                         .buttonStyle(Press())
                         .contextMenu {
-                            Button("Rename Playlist", systemImage: "pencil") { newName = list.name; renamingList = list }
-                            Button("Delete Playlist", systemImage: "trash", role: .destructive) { store.remove(playlist: list.id) }
+                            Button(tr("Rename Playlist"), systemImage: "pencil") { newName = list.name; renamingList = list }
+                            Button(tr("Delete Playlist"), systemImage: "trash", role: .destructive) { store.remove(playlist: list.id) }
                         }
                     }
                 }
@@ -184,12 +184,12 @@ struct LibraryView: View {
     @ViewBuilder private func menu(_ clicked: Set<Item.ID>) -> some View {
         let ids = clicked.isSubset(of: selection) ? selection : clicked
         let files = store.files(ids)
-        if !files.isEmpty { Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(shown.filter { ids.contains($0.id) }) } }
+        if !files.isEmpty { Button(tr("Play Next"), systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(shown.filter { ids.contains($0.id) }) } }
         if ids.count == 1, let item = ids.first.flatMap(store.item) {
-            Button("Rename", systemImage: "pencil") { ask(item) }
+            Button(tr("Rename"), systemImage: "pencil") { ask(item) }
         }
-        Menu("Add to Playlist", systemImage: "text.badge.plus") {
-            Button("New Playlist", systemImage: "plus") { newName = ""; filling = ids }
+        Menu(tr("Add to Playlist"), systemImage: "text.badge.plus") {
+            Button(tr("New Playlist"), systemImage: "plus") { newName = ""; filling = ids }
             ForEach(store.playlists.filter { $0.id != playlist }) { list in
                 Button(list.name) { store.put(shown.map(\.id).filter(ids.contains), in: list.id) }
             }
@@ -198,13 +198,13 @@ struct LibraryView: View {
             #if os(macOS)
             Button(Device.showName, systemImage: "folder") { Device.show(files) }
             #endif
-            ShareLink("Share File", items: files)
+            ShareLink(tr("Share File"), items: files)
         }
         let links = shown.filter { ids.contains($0.id) }.compactMap(\.link)
-        if !links.isEmpty { ShareLink("Share Link", items: links) }
+        if !links.isEmpty { ShareLink(tr("Share Link"), items: links) }
         Divider()
-        if let playlist { Button("Take Out of Playlist", systemImage: "minus.circle") { store.take(ids, from: playlist) } }
-        Button("Remove from Library", systemImage: "eye.slash") { store.discard(ids, withFiles: false) }
+        if let playlist { Button(tr("Take Out of Playlist"), systemImage: "minus.circle") { store.take(ids, from: playlist) } }
+        Button(tr("Remove from Library"), systemImage: "eye.slash") { store.discard(ids, withFiles: false) }
         if !files.isEmpty { Button(Device.deleteName, systemImage: "trash", role: .destructive) { store.discard(ids, withFiles: true) } }
     }
 
@@ -219,29 +219,29 @@ struct LibraryView: View {
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         if isMixed {
             ToolbarItem(placement: .principal) {
-                Picker("Show", selection: $show) { ForEach(Show.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                Picker(tr("Show"), selection: $show) { ForEach(Show.allCases, id: \.self) { Text(tr($0.rawValue)) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
         }
         ToolbarItemGroup(placement: side) {
             if !shown.isEmpty {
-                Button("Play All", systemImage: "play.fill") { player.playAll(shown) }.tint(Look.ink)
-                Button("Shuffle", systemImage: "shuffle") { player.playAll(shown, shuffled: true) }.tint(Look.ink)
+                Button(tr("Play All"), systemImage: "play.fill") { player.playAll(shown) }.tint(Look.ink)
+                Button(tr("Shuffle"), systemImage: "shuffle") { player.playAll(shown, shuffled: true) }.tint(Look.ink)
             }
-            Menu(playlist == nil ? "Order" : "Playlist", systemImage: playlist == nil ? "line.3.horizontal.decrease" : "ellipsis") {
-                if playlist == nil { Picker("Order", selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.inline) }
+            Menu(playlist == nil ? tr("Order") : tr("Playlist"), systemImage: playlist == nil ? "line.3.horizontal.decrease" : "ellipsis") {
+                if playlist == nil { Picker(tr("Order"), selection: $order) { ForEach(Order.allCases, id: \.self) { Text(tr($0.rawValue)) } }.pickerStyle(.inline) }
                 if let list {
-                    Button("Rename Playlist", systemImage: "pencil") { newName = list.name; renamingList = list }
-                    Button("Delete Playlist", systemImage: "trash", role: .destructive) { store.remove(playlist: list.id) }
+                    Button(tr("Rename Playlist"), systemImage: "pencil") { newName = list.name; renamingList = list }
+                    Button(tr("Delete Playlist"), systemImage: "trash", role: .destructive) { store.remove(playlist: list.id) }
                 }
             }
             .tint(Look.ink)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
-            Menu("Add", systemImage: "plus") {
-                Button("YouTube Links", systemImage: "link") { isAdding = true }
-                Button("Files", systemImage: "folder") { isPicking = true }
-                Button("New Playlist", systemImage: "music.note.list") { newName = ""; filling = [] }
+            Menu(tr("Add"), systemImage: "plus") {
+                Button(tr("YouTube Links"), systemImage: "link") { isAdding = true }
+                Button(tr("Files"), systemImage: "folder") { isPicking = true }
+                Button(tr("New Playlist"), systemImage: "music.note.list") { newName = ""; filling = [] }
             }
             .tint(Look.ink)
         }
@@ -316,7 +316,7 @@ struct Row: View {
             .overlay(alignment: .bottomTrailing) {
                 if let seconds = item.seconds {
                     HStack(spacing: 3) {
-                        if item.kind == .audio { Image(systemName: "music.note").accessibilityLabel("Song") }
+                        if item.kind == .audio { Image(systemName: "music.note").accessibilityLabel(tr("Song")) }
                         Text(Look.clock(Double(seconds)))
                     }
                     .font(Look.badge).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2)
@@ -328,9 +328,9 @@ struct Row: View {
 
     private var detail: String {
         switch item.state {
-        case .failed(let message): message
-        case .waiting: facts(["Waiting", store.shared.format(item.formatID).label])
-        case .saving: facts([progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "Starting", store.shared.format(item.formatID).label])
+        case .failed(let message): tr(message)
+        case .waiting: facts([tr("Waiting"), store.shared.format(item.formatID).label])
+        case .saving: facts([progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? tr("Starting"), store.shared.format(item.formatID).label])
         case .saved, .ready: namesChannel ? item.channel ?? item.file?.pathExtension.uppercased() ?? "" : ""
         }
     }
@@ -341,9 +341,9 @@ struct Row: View {
         switch item.state {
         case .waiting, .saving:
             Button { store.stop(item.id) } label: { Ring(progress: item.state == .waiting ? 0 : progress).frame(minWidth: Look.control, minHeight: Look.control).contentShape(.rect) }
-                .buttonStyle(Press()).accessibilityLabel("Stop").help("Stop")
+                .buttonStyle(Press()).accessibilityLabel(tr("Stop")).help(tr("Stop"))
         case .failed:
-            IconButton(name: "Try again", symbol: "arrow.clockwise", size: 15) { store.download(item.id) }
+            IconButton(name: tr("Try again"), symbol: "arrow.clockwise", size: 15) { store.download(item.id) }
         case .saved, .ready: EmptyView()
         }
     }
@@ -369,7 +369,7 @@ struct Ring: View {
             }
         }
         .frame(width: 22, height: 22)
-        .accessibilityValue(progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "Starting")
+        .accessibilityValue(progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? tr("Starting"))
     }
 }
 

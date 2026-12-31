@@ -7,6 +7,7 @@ public extension Store {
     static func mac(resources: URL, support: URL = .applicationSupportDirectory.appending(path: "Otium"), shelf: Shelf = .standard, settings: UserDefaults = .standard) throws -> Store {
         let tools = resources.appending(path: "engine")
         let shared = try Shared(folder: resources.appending(path: "shared"))
+        Tongue.shared.open(resources.appending(path: "shared/words.json"), settings: settings)
         let version = try String(contentsOf: tools.appending(path: "yt-dlp/VERSION"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         let update = EngineUpdate(bundled: tools.appending(path: "yt-dlp/yt-dlp_macos"), bundledVersion: version, folder: support.appending(path: "engine"))
         let engine = Engine(tools: .init(quickjs: tools.appending(path: "qjs"), ffmpeg: tools.appending(path: "ffmpeg")), shared: shared, update: update)
@@ -23,17 +24,17 @@ public struct PlaybackCommands: Commands {
         CommandGroup(replacing: .newItem) {}
         if let updater {
             CommandGroup(after: .appInfo) {
-                if updater.ready != nil { Button("Restart to Update") { updater.restart() } }
-                else { Button("Check for Updates…") { Task { await updater.look(); store.say("Otium \(updater.version) · \(updater.says)") } } }
+                if updater.ready != nil { Button(tr("Restart to Update")) { updater.restart() } }
+                else { Button(tr("Check for Updates…")) { Task { await updater.look(); store.say("Otium \(updater.version) · \(updater.says)") } } } // words-ok
             }
         }
-        CommandMenu("Playback") {
-            Button(player.isPlaying ? "Pause" : "Play") { player.toggle() }.keyboardShortcut("p")
-            Button("Next") { player.next() }.keyboardShortcut(.rightArrow).disabled(!player.hasNext)
-            Button("Previous") { player.previous() }.keyboardShortcut(.leftArrow)
+        CommandMenu(tr("Playback")) {
+            Button(player.isPlaying ? tr("Pause") : tr("Play")) { player.toggle() }.keyboardShortcut("p")
+            Button(tr("Next")) { player.next() }.keyboardShortcut(.rightArrow).disabled(!player.hasNext)
+            Button(tr("Previous")) { player.previous() }.keyboardShortcut(.leftArrow)
             Divider()
-            Button("Repeat") { player.turnRepeat() }.keyboardShortcut("r")
-            Button(player.isOpen ? "Hide the Player" : "Show the Player") { if player.isOpen { player.isOpen = false } else { player.show() } }.keyboardShortcut("0").disabled(player.now == nil)
+            Button(tr("Repeat")) { player.turnRepeat() }.keyboardShortcut("r")
+            Button(player.isOpen ? tr("Hide the Player") : tr("Show the Player")) { if player.isOpen { player.isOpen = false } else { player.show() } }.keyboardShortcut("0").disabled(player.now == nil)
         }
     }
 }

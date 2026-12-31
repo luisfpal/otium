@@ -164,7 +164,7 @@ class PhoneBackend(context: Context) : Backend {
     override fun choices() = Choice.Kind.entries.flatMap { kind ->
         groups(kind).map { (at, group) ->
             val format = group.getTrackFormat(0)
-            Choice(kind, "$at", format.label ?: language(format.language, "Track ${at + 1}"), group.isSelected)
+            Choice(kind, "$at", format.label ?: language(format.language, tr("Track {}", at + 1)), group.isSelected)
         }.distinctBy { it.name }
     }
 

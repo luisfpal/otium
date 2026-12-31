@@ -4,6 +4,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { type ReactNode, useState } from 'react';
 import { ActionSheetIOS, Modal, Platform, Pressable, type StyleProp, Text, type TextStyle, View, type ViewStyle, useColorScheme } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { tr } from './tongue';
 
 /** Every measure and colour in the app. The colours are warm paper, ink and clay. */
 const light = { accent: '#94441F', onAccent: '#FFFFFF', paper: '#FAF8F4', ink: '#171513', muted: '#615B52', fill: '#E6E0D5' };
@@ -71,7 +72,7 @@ export function SheetTitle({ children, onClose, more }: { children: string; onCl
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.edge, paddingRight: 6, paddingVertical: 8 }}>
       <Text accessibilityRole="header" numberOfLines={1} style={[type.headline, { color: look.ink, flex: 1, fontVariant: ['tabular-nums'] }]}>{children}</Text>
-      {more}<IconButton name="Close" icon="xmark" size={17} onPress={onClose} />
+      {more}<IconButton name={tr('Close')} icon="xmark" size={17} onPress={onClose} />
     </View>
   );
 }
@@ -82,5 +83,5 @@ export type Choice = { name: string; do: () => void; isLoss?: boolean };
 export function ask(choices: Choice[], title?: string) {
   if (Platform.OS !== 'ios') return;
   const loss = choices.findIndex(one => one.isLoss);
-  ActionSheetIOS.showActionSheetWithOptions({ title, options: [...choices.map(one => one.name), 'Cancel'], cancelButtonIndex: choices.length, destructiveButtonIndex: loss < 0 ? undefined : loss }, at => choices[at]?.do());
+  ActionSheetIOS.showActionSheetWithOptions({ title, options: [...choices.map(one => one.name), tr('Cancel')], cancelButtonIndex: choices.length, destructiveButtonIndex: loss < 0 ? undefined : loss }, at => choices[at]?.do());
 }

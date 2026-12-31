@@ -11,7 +11,7 @@ public sealed record Entry(string Link, string? Title, string? Channel, int? Sec
 public sealed record VideoList(string? Title, List<Entry> Entries);
 
 /// <summary>A video as it can be watched now. Qualities are the heights he can choose from, the largest first; the spoken language comes first in Captions.</summary>
-public sealed record Stream(string Address, string Title, string? Channel, int? Seconds, bool IsLive, List<int> Qualities, List<Caption> Captions);
+public sealed record Stream(string Address, string Title, string? Channel, int? Seconds, bool IsLive, List<int> Qualities, List<Caption> Captions, string? Maker = null);
 
 /// <summary>The programs beside the app.</summary>
 public sealed record Tools(string QuickJs, string Ffmpeg);
@@ -82,7 +82,7 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
 
     private sealed record Part(string? Url, [property: JsonPropertyName("manifest_url")] string? Manifest, string? Vcodec, string? Acodec, int? Height);
     private sealed record Track(string? Ext, string? Url, string? Name);
-    private sealed record Video(string? Title, string? Channel, double? Duration, [property: JsonPropertyName("is_live")] bool? IsLive, Part[]? Formats, string? Language,
+    private sealed record Video(string? Title, string? Channel, [property: JsonPropertyName("channel_url")] string? ChannelUrl, double? Duration, [property: JsonPropertyName("is_live")] bool? IsLive, Part[]? Formats, string? Language,
         Dictionary<string, Track[]>? Subtitles, [property: JsonPropertyName("automatic_captions")] Dictionary<string, Track[]>? Automatic);
     private sealed record Node(string? Url, string? Title, string? Channel, double? Duration, Node[]? Entries);
 
@@ -94,7 +94,7 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
         var address = whole.FirstOrDefault()?.Manifest ?? (video.Formats ?? []).LastOrDefault(part => part.Vcodec != "none" && part.Acodec != "none")?.Url;
         if (address is null) return null;
         return new(address, video.Title ?? "YouTube", video.Channel, (int?)video.Duration, video.IsLive ?? false,
-            [.. whole.Select(part => part.Height).OfType<int>().Distinct().OrderDescending()], CaptionsOf(video));
+            [.. whole.Select(part => part.Height).OfType<int>().Distinct().OrderDescending()], CaptionsOf(video), video.ChannelUrl);
     }
 
     /// <summary>What people wrote, and what YouTube heard in the language that is spoken. Its translations of that are left out.</summary>

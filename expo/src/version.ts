@@ -2,6 +2,7 @@ import { reloadAppAsync } from 'expo';
 import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+import { tr } from './tongue';
 
 // What Expo published. While it is being written there is none.
 const published = Constants.manifest2 as { createdAt?: string; metadata?: { branchName?: string } } | null;
@@ -29,7 +30,7 @@ export async function look() {
   set({ ...state, says: 'Checking…' });
   try {
     const { made, name } = await newest(), isNewer = !!mine && made.getTime() - mine.getTime() > 1000;
-    set(isNewer ? { says: `${name ?? 'A newer one'} is here`, ready: name ?? '' } : { says: 'Up to date', ready: null });
+    set(isNewer ? { says: name ? tr('{} is here', name) : 'A newer one', ready: name ?? '' } : { says: 'Up to date', ready: null });
   } catch { set({ ...state, says: 'Could not check' }); }
   isLooking = false;
 }

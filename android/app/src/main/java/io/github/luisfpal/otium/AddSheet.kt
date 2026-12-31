@@ -51,15 +51,15 @@ fun AddSheet(store: Store, close: () -> Unit, onPaste: () -> Unit, onSave: () ->
         val readings = store.readings.filter { it.result != Reading.Result.Found }
         if (ready.isEmpty() && readings.isEmpty()) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 40.dp, vertical = 48.dp), Arrangement.spacedBy(24.dp), Alignment.CenterHorizontally) {
-                Text("Copy one link, many links or a playlist", style = Look.headline, color = colors.onBackground, textAlign = TextAlign.Center)
+                Text(tr("Copy one link, many links or a playlist"), style = Look.headline, color = colors.onBackground, textAlign = TextAlign.Center)
                 Capsule(colors.primary, onPaste, Modifier.width(200.dp)) { PasteLabel() }
                 store.notice?.let { Text(it, style = Look.detail, color = colors.onSurfaceVariant) }
             }
             return@ModalBottomSheet
         }
         if (ready.size > 1) Row(Modifier.fillMaxWidth().padding(start = Look.edge, end = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text("${ready.size} to save", style = Look.headline, color = colors.onBackground)
-            RoundButton(R.drawable.ic_close, "Leave out all", colors.onSurfaceVariant) { store.remove(ready.map { it.id }.toSet()) }
+            Text(tr("{} to save", ready.size), style = Look.headline, color = colors.onBackground)
+            RoundButton(R.drawable.ic_close, tr("Leave out all"), colors.onSurfaceVariant) { store.remove(ready.map { it.id }.toSet()) }
         }
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(readings, key = { it.link }) { ReadingRow(it, Modifier.animateItem()) { store.read(it.link) } }
@@ -68,17 +68,17 @@ fun AddSheet(store: Store, close: () -> Unit, onPaste: () -> Unit, onSave: () ->
         Column(Modifier.navigationBarsPadding().padding(Look.edge), Arrangement.spacedBy(Look.gap)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Row(Modifier.clip(CircleShape).background(colors.surfaceContainer).padding(4.dp).selectableGroup()) {
-                    Segment("Video", store.kind == Format.Kind.Video) { store.choose(Format.Kind.Video) }
-                    Segment("Sound", store.kind == Format.Kind.Audio) { store.choose(Format.Kind.Audio) }
+                    Segment(tr("Video"), store.kind == Format.Kind.Video) { store.choose(Format.Kind.Video) }
+                    Segment(tr("Sound"), store.kind == Format.Kind.Audio) { store.choose(Format.Kind.Audio) }
                 }
-                FormatMenu(store.shared.formats(store.kind), store.format, "Quality", store::choose)
+                FormatMenu(store.shared.formats(store.kind), store.format, tr("Quality"), store::choose)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Look.gap)) {
-                Capsule(colors.surfaceContainer, onPaste, Modifier.size(Look.button).semantics { contentDescription = "Paste more links" }) {
+                Capsule(colors.surfaceContainer, onPaste, Modifier.size(Look.button).semantics { contentDescription = tr("Paste more links") }) {
                     Icon(painterResource(R.drawable.ic_paste), null, Modifier.size(20.dp), tint = colors.onSurface)
                 }
                 Capsule(colors.primary, { onSave(); close() }, Modifier.weight(1f)) {
-                    Text(if (ready.size < 2) "Save" else "Save ${ready.size}", style = Look.action, color = colors.onPrimary)
+                    Text(if (ready.size < 2) tr("Save") else tr("Save {}", ready.size), style = Look.action, color = colors.onPrimary)
                 }
             }
         }
@@ -87,7 +87,7 @@ fun AddSheet(store: Store, close: () -> Unit, onPaste: () -> Unit, onSave: () ->
 @Composable
 private fun PasteLabel() {
     Icon(painterResource(R.drawable.ic_paste), null, Modifier.size(20.dp), tint = colors.onPrimary)
-    Text("Paste", style = Look.action, color = colors.onPrimary)
+    Text(tr("Paste"), style = Look.action, color = colors.onPrimary)
 }
 
 @Composable
@@ -100,7 +100,7 @@ private fun ReadyRow(item: Item, store: Store, modifier: Modifier) = Row(
         Text(item.title ?: item.link.orEmpty().removePrefix("https://www."), style = Look.title, color = colors.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis)
         item.channel?.let { Text(it, style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
-    FormatMenu(store.shared.formats, format, "Format of this one", { store.choose(it, item.id) }) { store.remove(setOf(item.id)) }
+    FormatMenu(store.shared.formats, format, tr("Format of this one"), { store.choose(it, item.id) }) { store.remove(setOf(item.id)) }
 }
 
 @Composable
@@ -126,12 +126,12 @@ private fun FormatMenu(formats: List<Format>, chosen: Format, label: String, cho
         Menu(open, { open = false }) {
             Format.Kind.entries.forEach { kind ->
                 val some = formats.filter { it.kind == kind }
-                if (some.isNotEmpty()) MenuTitle(if (kind == Format.Kind.Video) "Video" else "Only sound")
+                if (some.isNotEmpty()) MenuTitle(if (kind == Format.Kind.Video) tr("Video") else tr("Only sound"))
                 some.forEach { format -> MenuRow(format.label, if (format == chosen) colors.primary else colors.onSurface) { open = false; choose(format) } }
             }
             if (remove != null) {
                 HorizontalDivider(color = colors.outlineVariant)
-                MenuRow("Leave out") { open = false; remove() }
+                MenuRow(tr("Leave out")) { open = false; remove() }
             }
         }
     }
@@ -145,8 +145,8 @@ private fun ReadingRow(reading: Reading, modifier: Modifier, again: () -> Unit) 
         else Icon(painterResource(if (failure != null) R.drawable.ic_close else R.drawable.ic_done), null, tint = if (failure != null) colors.onSurfaceVariant else colors.primary)
     }
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-        Text(reading.title ?: "Playlist", style = Look.title, color = colors.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(failure?.why ?: if (reading.result == null) "Finding its videos" else "You already have all of it", style = Look.detail, color = colors.onSurfaceVariant)
+        Text(reading.title ?: tr("Playlist"), style = Look.title, color = colors.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(failure?.why?.let { tr(it) } ?: if (reading.result == null) tr("Finding its videos") else tr("You already have all of it"), style = Look.detail, color = colors.onSurfaceVariant)
     }
-    if (failure != null) Capsule(colors.surfaceContainer, again, height = Look.touch) { Text("Try again", Modifier.padding(horizontal = Look.edge), style = Look.action, color = colors.onSurface) }
+    if (failure != null) Capsule(colors.surfaceContainer, again, height = Look.touch) { Text(tr("Try again"), Modifier.padding(horizontal = Look.edge), style = Look.action, color = colors.onSurface) }
 }

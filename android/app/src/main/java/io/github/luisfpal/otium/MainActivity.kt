@@ -36,6 +36,9 @@ class MainActivity : ComponentActivity() {
         receive(intent)
     }
 
+    /** Someone is there. */
+    override fun onUserInteraction() { super.onUserInteraction(); app.player.touch() }
+
     private fun receive(intent: Intent) {
         when (intent.action) {
             // Opened again from the list of recent apps, Android hands over the same old link.

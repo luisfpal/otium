@@ -48,7 +48,7 @@ import kotlinx.serialization.Serializable
 
 /** YouTube's own pages, for finding things. Watching happens in the app's player. */
 @SuppressLint("SetJavaScriptEnabled")
-class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, private val onKeep: (String, String?) -> Unit, private val onList: (String, String?) -> Unit) {
+class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -> Unit, private val onKeep: (String, String?) -> Unit, private val onList: (String, String?) -> Unit) {
     private val place = MutableContextWrapper(app)
     var canGoBack by mutableStateOf(false)
         private set
@@ -65,7 +65,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     /** The playlist or channel on the screen, which can be saved whole. */
     val list get() = address?.let(Links::find)?.firstOrNull()?.takeIf(Links::isList)
 
-    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val about: About? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false, val menu: Boolean = false)
+    @Serializable private class Tap(val link: String? = null, val keep: String? = null, val list: String? = null, val mark: String? = null, val marks: Marks? = null, val about: About? = null, val title: String = "", val items: List<Tap>? = null, val channels: List<Channel>? = null, val stale: Boolean = false, val menu: Boolean = false, val after: List<Tap>? = null, val say: String? = null)
 
     /** One of his playlists on YouTube, and whether the video is in it. */
     @Serializable data class Mark(val id: String, val title: String, val on: Boolean)
@@ -118,7 +118,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     }
 
     @Serializable data class Maker(val id: String, val title: String = "", val on: Boolean = false)
-    @Serializable data class About(val id: String, val like: String? = null, val channel: Maker? = null, val problem: String? = null)
+    @Serializable data class About(val id: String, val like: String? = null, val channel: Maker? = null, val next: String? = null, val problem: String? = null)
     /** What he thinks of the video that plays, and whether he follows who made it. YouTube says it, so [About.like] is null until then. */
     var about by mutableStateOf<About?>(null)
         private set
@@ -150,11 +150,20 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
         val now = about ?: return
         val maker = now.channel ?: return
         about = now.copy(channel = maker.copy(on = !maker.on))
-        page.evaluateJavascript("void window.otiumPage?.follow(${quoted(now.id)},${quoted(maker.id)},${!maker.on})", null)
+        if (maker.on) channels = channels.filter { it.id != maker.id }
+        page.evaluateJavascript("void window.otiumPage?.follow(${quoted(now.id)},${quoted(maker.id)},${!maker.on},${quoted(maker.title)})", null)
+    }
+
+    /** From the menu, without watching anything of theirs. */
+    fun follow(channel: Channel, on: Boolean) {
+        val at = channels
+        channels = if (on) at + channel else at - channel
+        about = about?.let { if (it.channel?.id == channel.id) it.copy(channel = it.channel.copy(on = on)) else it }
+        page.evaluateJavascript("void window.otiumPage?.follow('',${quoted(channel.id)},$on,${quoted(channel.title)})", null)
     }
 
     /** A channel he follows. */
-    @Serializable data class Channel(val link: String, val title: String, val picture: String? = null)
+    @Serializable data class Channel(val link: String, val title: String, val picture: String? = null) { val id get() = link.substringAfterLast('/') }
 
     private var reading: CompletableDeferred<Engine.VideoList?>? = null
     /** The one video that may play in the page, because the app could not get it. */
@@ -186,6 +195,9 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     var beingRead = emptyList<String>()
         set(new) { if (field != new) { field = new; if (page.url != null) mark() } }
 
+    /** The page speaks his language too. */
+    fun speak() { if (page.url != null) page.evaluateJavascript("window.otiumPage?.speak(${quoted(Tongue.language)},${Shared.json.encodeToString(Tongue.all)})", null) }
+
     private fun mark() = page.evaluateJavascript("window.otiumPage?.keep(${Shared.json.encodeToString(kept)},${Shared.json.encodeToString(had)});window.otiumPage?.busy(${Shared.json.encodeToString(beingRead)})", null)
 
     /** What the page on the screen calls itself. */
@@ -196,7 +208,8 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
         val title = tap.title.ifEmpty { null }
         if (tap.stale) introduce(isStale = true)
         if (tap.menu) onMenu()
-        clean(tap.link)?.let { onVideo(it, title) }
+        tap.say?.let(onSay)
+        clean(tap.link)?.let { link -> onVideo(link, title, tap.after.orEmpty().mapNotNull { one -> clean(one.link)?.let { Film(it, one.title) } }) }
         clean(tap.keep)?.let { onKeep(it, title) }
         clean(tap.list)?.let { onList(it, title) }
         clean(tap.mark)?.let { mark(it, title) }
@@ -225,6 +238,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
     private fun arrived(url: Uri) {
         // A page that did not come also "arrives".
         if (failure != null || url.host?.endsWith("youtube.com") != true) return
+        speak()
         mark()
         introduce()
     }
@@ -270,7 +284,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
                     val url = request.url
                     val link = Links.find(url.toString()).firstOrNull()
                     if (link != null && link == allowed && url.fragment == "otium") return false
-                    if (link != null && !Links.isList(link)) { onVideo(link, null); return true }
+                    if (link != null && !Links.isList(link)) { onVideo(link, null, emptyList()); return true }
                     val host = url.host.orEmpty()
                     // YouTube's own buttons for signing in lead to the same place as ours.
                     if (host == "accounts.google.com") { if (!isSignedIn) signIn(); return true }
@@ -284,7 +298,7 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
                     url?.let { arrived(Uri.parse(it)) }
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame) failure = if (error.errorCode == ERROR_HOST_LOOKUP || error.errorCode == ERROR_CONNECT) "No connection." else error.description.toString()
+                    if (request.isForMainFrame) failure = if (error.errorCode == ERROR_HOST_LOOKUP || error.errorCode == ERROR_CONNECT) tr("No connection.") else error.description.toString()
                 }
             }
             webChromeClient = object : WebChromeClient() { override fun onProgressChanged(view: WebView, part: Int) { this@YouTube.progress = part / 100f } }
@@ -331,21 +345,21 @@ class YouTube(app: Context, private val onVideo: (String, String?) -> Unit, priv
 fun YouTubeScreen(youTube: YouTube, waiting: Int, openMenu: () -> Unit, onList: (String) -> Unit, onSave: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     LaunchedEffect(Unit) { youTube.start() }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(Look.touch), verticalAlignment = Alignment.CenterVertically) {
-        RoundButton(R.drawable.ic_menu, "Your YouTube", colors.onBackground, action = openMenu)
-        RoundButton(R.drawable.ic_return, "Back", colors.onBackground, enabled = youTube.canGoBack) { youTube.goBack() }
+        RoundButton(R.drawable.ic_menu, tr("Your YouTube"), colors.onBackground, action = openMenu)
+        RoundButton(R.drawable.ic_return, tr("Back"), colors.onBackground, enabled = youTube.canGoBack) { youTube.goBack() }
         Spacer(Modifier.weight(1f))
         youTube.list?.let { list ->
             Capsule(colors.surfaceContainer, { onList(list) }, Modifier.padding(end = Look.gap), 40.dp) {
                 Row(Modifier.padding(horizontal = Look.edge), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_save), null, tint = colors.primary)
-                    Text("Save all", style = Look.action, color = colors.onSurface)
+                    Text(tr("Save all"), style = Look.action, color = colors.onSurface)
                 }
             }
         }
         if (waiting > 0) Capsule(colors.primary, onSave, Modifier.padding(end = Look.gap), 40.dp) {
-            Text("Save $waiting", Modifier.padding(horizontal = Look.edge), style = Look.action, color = colors.onPrimary)
+            Text(tr("Save {}", waiting), Modifier.padding(horizontal = Look.edge), style = Look.action, color = colors.onPrimary)
         }
-        if (!youTube.isSignedIn && !youTube.isWelcoming) RoundButton(R.drawable.ic_person, "Sign in to YouTube", colors.onBackground) { youTube.signIn() }
+        if (!youTube.isSignedIn && !youTube.isWelcoming) RoundButton(R.drawable.ic_person, tr("Sign in to YouTube"), colors.onBackground) { youTube.signIn() }
     }
     Box(Modifier.fillMaxWidth(if (youTube.progress < 1f) youTube.progress else 0f).height(2.dp).background(colors.primary))
     Box(Modifier.weight(1f)) {
@@ -354,7 +368,7 @@ fun YouTubeScreen(youTube: YouTube, waiting: Int, openMenu: () -> Unit, onList: 
         youTube.failure?.let {
             Column(Modifier.fillMaxSize().background(colors.background), Arrangement.spacedBy(Look.edge, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Text(it, style = Look.headline, color = colors.onBackground)
-                Capsule(colors.surfaceContainer, youTube::reload, height = Look.touch) { Text("Try again", Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onSurface) }
+                Capsule(colors.surfaceContainer, youTube::reload, height = Look.touch) { Text(tr("Try again"), Modifier.padding(horizontal = 24.dp), style = Look.action, color = colors.onSurface) }
             }
         }
     }

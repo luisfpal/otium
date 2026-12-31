@@ -12,6 +12,7 @@ struct OtiumMac: App {
         }
         .defaultSize(width: 1080, height: 720)
         .commands { PlaybackCommands(player: delegate.player, store: delegate.store, updater: delegate.updater) }
+        Settings { SettingsView(player: delegate.player, updater: delegate.updater) }
     }
 }
 

@@ -28,4 +28,5 @@
     <Content Include="../../shared/*.*" LinkBase="shared" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../vendor/windows/**" Exclude="../../vendor/windows/*.zip" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup><Using Include="Otium.Tongue" Static="true" /></ItemGroup>
 </Project>

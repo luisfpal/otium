@@ -8,58 +8,62 @@
     <Grid x:Name="Over">
       <Border x:Name="Shade" Background="#80000000"/>
       <DockPanel VerticalAlignment="Top" Margin="8,8">
-        <Button x:Name="CloseButton" DockPanel.Dock="Left" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Close" AutomationProperties.Name="Close" Click="Close"><o:Icon Is="down" Size="24"/></Button>
-        <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Save" AutomationProperties.Name="Save" Click="AskSave"><Grid><o:Icon x:Name="SaveIcon" Is="save" Size="22"/><o:Ring x:Name="SaveRing" Width="22" Height="22"/></Grid></Button>
-        <Button x:Name="OwnButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="More" AutomationProperties.Name="More" Click="AskOwn"><o:Icon Is="more" Size="22"/></Button>
-        <Button x:Name="FullButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Full screen" AutomationProperties.Name="Full screen" Click="Full"><o:Icon Is="full" Size="22"/></Button>
-        <Button x:Name="WordsButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Subtitles and language" AutomationProperties.Name="Subtitles and language" Click="AskWords"><o:Icon x:Name="WordsIcon" Is="captions" Size="22"/></Button>
-        <Button x:Name="SmallButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Small window" AutomationProperties.Name="Small window" Click="Small"><o:Icon Is="float" Size="22"/></Button>
+        <Button x:Name="CloseButton" DockPanel.Dock="Left" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Close}" AutomationProperties.Name="{o:Say Close}" Click="Close"><o:Icon Is="down" Size="24"/></Button>
+        <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Save}" AutomationProperties.Name="{o:Say Save}" Click="AskSave"><Grid><o:Icon x:Name="SaveIcon" Is="save" Size="22"/><o:Ring x:Name="SaveRing" Width="22" Height="22"/></Grid></Button>
+        <Button x:Name="OwnButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say More}" AutomationProperties.Name="{o:Say More}" Click="AskOwn"><o:Icon Is="more" Size="22"/></Button>
+        <Button x:Name="FullButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Full screen}" AutomationProperties.Name="{o:Say Full screen}" Click="Full"><o:Icon Is="full" Size="22"/></Button>
+        <Button x:Name="WordsButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Subtitles and language}" AutomationProperties.Name="{o:Say Subtitles and language}" Click="AskWords"><o:Icon x:Name="WordsIcon" Is="captions" Size="22"/></Button>
+        <Button x:Name="SmallButton" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Small window}" AutomationProperties.Name="{o:Say Small window}" Click="Small"><o:Icon Is="float" Size="22"/></Button>
         <StackPanel x:Name="TopNames" Margin="8,0" VerticalAlignment="Center"/>
       </DockPanel>
       <StackPanel VerticalAlignment="Bottom" MaxWidth="720" Margin="24,0,24,20">
         <StackPanel x:Name="Names" Margin="0,0,0,8">
           <TextBlock x:Name="TitleText" Style="{StaticResource Headline}" Foreground="White"/>
-          <TextBlock x:Name="ChannelText" Style="{StaticResource Detail}" Foreground="#B3FFFFFF" Margin="0,2,0,0"/>
+          <Button x:Name="ChannelLink" Style="{StaticResource Press}" HorizontalAlignment="Left" MinHeight="24" Height="24" Padding="8,0" Margin="-8,0,0,0" Foreground="#B3FFFFFF" Click="VisitMaker"><StackPanel Orientation="Horizontal"><TextBlock x:Name="ChannelText" Style="{StaticResource Detail}" Foreground="#B3FFFFFF"/><o:Icon x:Name="ChannelArrow" Is="expand" Size="16" Margin="2,0,0,0" RenderTransformOrigin="0.5,0.5"><o:Icon.RenderTransform><RotateTransform Angle="-90"/></o:Icon.RenderTransform></o:Icon></StackPanel></Button>
         </StackPanel>
         <DockPanel x:Name="Thoughts" Height="44">
           <Button x:Name="FollowButton" DockPanel.Dock="Left" Style="{StaticResource Capsule}" MinHeight="34" Height="34" Click="Follow"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-          <Button x:Name="LikeButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Like" AutomationProperties.Name="Like" Click="Like"><o:Icon x:Name="LikeIcon" Is="liked" Size="22"/></Button>
-          <Button x:Name="DislikeButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Dislike" AutomationProperties.Name="Dislike" Click="Dislike"><o:Icon x:Name="DislikeIcon" Is="liked" Size="22" RenderTransformOrigin="0.5,0.5"><o:Icon.RenderTransform><RotateTransform Angle="180"/></o:Icon.RenderTransform></o:Icon></Button>
-          <Button x:Name="MarkButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Add to a YouTube playlist" AutomationProperties.Name="Add to a YouTube playlist" Click="AskMarks"><o:Icon Is="bookmark" Size="22"/></Button>
-          <Button x:Name="ShareButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="Share" AutomationProperties.Name="Share" Click="Share"><o:Icon Is="share" Size="22"/></Button>
+          <Button x:Name="LikeButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Like}" AutomationProperties.Name="{o:Say Like}" Click="Like"><o:Icon x:Name="LikeIcon" Is="liked" Size="22"/></Button>
+          <Button x:Name="DislikeButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Dislike}" AutomationProperties.Name="{o:Say Dislike}" Click="Dislike"><o:Icon x:Name="DislikeIcon" Is="liked" Size="22" RenderTransformOrigin="0.5,0.5"><o:Icon.RenderTransform><RotateTransform Angle="180"/></o:Icon.RenderTransform></o:Icon></Button>
+          <Button x:Name="MarkButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Add to a YouTube playlist}" AutomationProperties.Name="{o:Say Add to a YouTube playlist}" Click="AskMarks"><o:Icon Is="bookmark" Size="22"/></Button>
+          <Button x:Name="ShareButton" Style="{StaticResource Round}" Width="44" Height="44" ToolTip="{o:Say Share}" AutomationProperties.Name="{o:Say Share}" Click="Share"><o:Icon Is="share" Size="22"/></Button>
           </StackPanel>
         </DockPanel>
         <DockPanel x:Name="TimeRow" Height="44">
           <TextBlock x:Name="TimeText" Style="{StaticResource Detail}" Foreground="#B3FFFFFF" MinWidth="52"/>
           <TextBlock x:Name="LeftText" DockPanel.Dock="Right" Style="{StaticResource Detail}" Foreground="#B3FFFFFF" MinWidth="52" TextAlignment="Right"/>
-          <Slider x:Name="TimeLine" Style="{StaticResource Line}" Maximum="1" AutomationProperties.Name="Position" SmallChange="0.01" LargeChange="0.05"/>
+          <Slider x:Name="TimeLine" Style="{StaticResource Line}" Maximum="1" AutomationProperties.Name="{o:Say Position}" SmallChange="0.01" LargeChange="0.05"/>
         </DockPanel>
         <DockPanel x:Name="ValueRow" Height="44" Visibility="Collapsed">
-          <Button x:Name="EndButton" DockPanel.Dock="Right" Style="{StaticResource Capsule}" MinHeight="36" Height="36" Margin="12,0,0,0" Click="TurnEnd">At the end of this one</Button>
-          <Button DockPanel.Dock="Left" Style="{StaticResource Round}" ToolTip="Less" AutomationProperties.Name="Less" Click="Less"><o:Icon Is="minus"/></Button>
+          <Button x:Name="EndButton" DockPanel.Dock="Right" Style="{StaticResource Capsule}" MinHeight="36" Height="36" Margin="12,0,0,0" Click="TurnEnd" Content="{o:Say At the end of this one}"/>
+          <Button DockPanel.Dock="Left" Style="{StaticResource Round}" ToolTip="{o:Say Less}" AutomationProperties.Name="{o:Say Less}" Click="Less"><o:Icon Is="minus"/></Button>
           <TextBlock x:Name="ValueText" DockPanel.Dock="Right" Style="{StaticResource Title}" Foreground="White" MinWidth="60" TextAlignment="Right"/>
-          <Button DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="More" AutomationProperties.Name="More" Click="More"><o:Icon Is="add"/></Button>
+          <Button DockPanel.Dock="Right" Style="{StaticResource Round}" ToolTip="{o:Say More}" AutomationProperties.Name="{o:Say More}" Click="More"><o:Icon Is="add"/></Button>
           <Slider x:Name="ValueLine" Style="{StaticResource Line}"/>
         </DockPanel>
         <UniformGrid Rows="1" Margin="0,4">
-          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="Previous" AutomationProperties.Name="Previous" Click="Previous"><o:Icon Is="previous" Size="32"/></Button>
-          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="Back 15 seconds" AutomationProperties.Name="Back 15 seconds" Click="Back"><o:Icon Is="back" Size="30"/></Button>
+          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Previous}" AutomationProperties.Name="{o:Say Previous}" Click="Previous"><o:Icon Is="previous" Size="32"/></Button>
+          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Back 15 seconds}" AutomationProperties.Name="{o:Say Back 15 seconds}" Click="Back"><o:Icon Is="back" Size="30"/></Button>
           <Button x:Name="PlayButton" Style="{StaticResource Round}" Width="68" Height="68" o:Look.Roundness="34" Background="White" Foreground="Black" Click="Toggle"><o:Icon x:Name="PlayIcon" Is="play" Size="36"/></Button>
-          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="Forward 15 seconds" AutomationProperties.Name="Forward 15 seconds" Click="Forward"><o:Icon Is="forward" Size="30"/></Button>
-          <Button x:Name="NextButton" Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="Next" AutomationProperties.Name="Next" Click="Next"><o:Icon Is="next" Size="32"/></Button>
+          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Forward 15 seconds}" AutomationProperties.Name="{o:Say Forward 15 seconds}" Click="Forward"><o:Icon Is="forward" Size="30"/></Button>
+          <Button x:Name="NextButton" Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Next}" AutomationProperties.Name="{o:Say Next}" Click="Next"><o:Icon Is="next" Size="32"/></Button>
         </UniformGrid>
         <UniformGrid Rows="1">
-          <Button x:Name="SpeedChip" Style="{StaticResource Press}" HorizontalAlignment="Center" FontWeight="SemiBold" ToolTip="Speed" Click="TurnSpeed"/>
+          <Button x:Name="SpeedChip" Style="{StaticResource Press}" HorizontalAlignment="Center" FontWeight="SemiBold" ToolTip="{o:Say Speed}" Click="TurnSpeed"/>
           <Button x:Name="RepeatChip" Style="{StaticResource Press}" HorizontalAlignment="Center" Click="TurnRepeat"><o:Icon x:Name="RepeatIcon" Is="repeat"/></Button>
-          <Button x:Name="SleepChip" Style="{StaticResource Press}" HorizontalAlignment="Center" FontWeight="SemiBold" ToolTip="Sleep timer" AutomationProperties.Name="Sleep timer" Click="TurnSleep"><StackPanel Orientation="Horizontal"><o:Icon x:Name="SleepIcon" Is="sleep"/><TextBlock x:Name="SleepText" VerticalAlignment="Center" Margin="4,0,0,0"/></StackPanel></Button>
-          <Button x:Name="LastChip" Style="{StaticResource Press}" HorizontalAlignment="Center" FontWeight="SemiBold" Click="AskLast"/>
+          <Button x:Name="SleepChip" Style="{StaticResource Press}" HorizontalAlignment="Center" FontWeight="SemiBold" ToolTip="{o:Say Sleep timer}" AutomationProperties.Name="{o:Say Sleep timer}" Click="TurnSleep"><StackPanel Orientation="Horizontal"><o:Icon x:Name="SleepIcon" Is="sleep"/><TextBlock x:Name="SleepText" VerticalAlignment="Center" Margin="4,0,0,0"/></StackPanel></Button>
+          <Button x:Name="QualityChip" Style="{StaticResource Press}" HorizontalAlignment="Center" FontWeight="SemiBold" Click="AskQuality"/>
+          <Button x:Name="QueueChip" Style="{StaticResource Press}" HorizontalAlignment="Center" ToolTip="{o:Say Up next}" AutomationProperties.Name="{o:Say Up next}" Click="AskQueue"><o:Icon Is="playlist"/></Button>
         </UniformGrid>
       </StackPanel>
     </Grid>
     <o:Ring x:Name="Waiting" Width="44" Height="44"/>
     <Border x:Name="Problem" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16" Background="#CC000000" Padding="24" MaxWidth="440">
-      <StackPanel><TextBlock x:Name="ProblemText" Style="{StaticResource Headline}" Foreground="White" TextWrapping="Wrap" TextAlignment="Center"/><Button x:Name="AgainButton" Style="{StaticResource Capsule}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="Again">Try again</Button><Button x:Name="PageButton" Style="{StaticResource Capsule}" HorizontalAlignment="Center" Margin="0,8,0,0" Click="OnPage">Watch on YouTube</Button></StackPanel>
+      <StackPanel><TextBlock x:Name="ProblemText" Style="{StaticResource Headline}" Foreground="White" TextWrapping="Wrap" TextAlignment="Center"/><Button x:Name="AgainButton" Style="{StaticResource Capsule}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="Again" Content="{o:Say Try again}"/><Button x:Name="PageButton" Style="{StaticResource Capsule}" HorizontalAlignment="Center" Margin="0,8,0,0" Click="OnPage" Content="{o:Say Watch on YouTube}"/></StackPanel>
+    </Border>
+    <Border x:Name="Question" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16" Background="#CC000000" Padding="24" MaxWidth="440">
+      <StackPanel><TextBlock Style="{StaticResource Headline}" Foreground="White" TextAlignment="Center" Text="{o:Say Are you still there?}"/><Button Style="{StaticResource Capsule}" Background="White" Foreground="Black" HorizontalAlignment="Center" Margin="0,16,0,0" Click="Again" Content="{o:Say Keep playing}"/></StackPanel>
     </Border>
     <Border x:Name="Hint" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,72,0,0" CornerRadius="18" Background="#B3000000" Padding="16,8" Visibility="Collapsed"><TextBlock x:Name="HintText" Style="{StaticResource Title}" Foreground="White"/></Border>
   </Grid>

@@ -237,6 +237,56 @@ class PlayerTest {
             .put("data".toByteArray()).putInt(size).put(ByteArray(size) { -128 }).array()
     }
 
+    /** Videos of YouTube's that he has already, so that they play without it. */
+    private fun films(count: Int): List<Film> {
+        val list = (1..count).map { Item("https://www.youtube.com/watch?v=aircAruvnK$it", "", "Film $it", "Channel", 6, Item.State.Saved(put("a.mp4").toString(), 0), kind = Format.Kind.Video) }
+        File(context.filesDir, "items.json").writeText(Shared.json.encodeToString(list))
+        onMain(app::start)
+        return list.map { Film(it.link!!, it.title!!) }
+    }
+
+    @Test fun theVideosBelowFollowByThemselves() {
+        val films = films(3)
+        onMain { player.watch(films[0].link, films[0].title, films.drop(1)) }
+        assertTrue(until(10) { player.isPlaying && player.isOpen && player.hasNext && !player.hasPrevious })
+        onMain { player.isOpen = false; player.seek(5_500) }
+        assertTrue(until(12) { player.now?.title == "Film 2" && player.time > 300 })
+        assertTrue("it does not open by itself", !get { player.isOpen })
+        // The app is killed and opened again: the row is still there.
+        onMain { player.pause(); app.start() }
+        assertEquals(1, get { player.at }); assertEquals(3, get { player.films.size })
+        onMain { player.play() }
+        assertTrue(until(10) { player.isPlaying })
+        onMain { player.next() }
+        assertTrue(until(10) { player.now?.title == "Film 3" && player.isPlaying && !player.hasNext })
+        onMain { player.previous() }
+        assertTrue(until(10) { player.now?.title == "Film 2" })
+        onMain { player.goOn(false); player.seek(5_500) }
+        assertTrue(until(10) { !player.isPlaying })
+        Thread.sleep(1_000)
+        assertEquals("Film 2", get { player.now?.title })
+    }
+
+    @Test fun asksWhenNobodyTouchedItForHours() {
+        val films = films(2)
+        onMain { player.watch(films[0].link, films[0].title, films.drop(1)); player.touchedAt -= Player.PATIENCE * 2 + 1; player.seek(5_500) }
+        assertTrue(until(10) { player.asks && !player.isPlaying })
+        assertEquals("Film 1", get { player.now?.title })
+        onMain { player.play() }
+        assertTrue(until(10) { player.now?.title == "Film 2" && player.isPlaying && !player.asks })
+    }
+
+    @Test fun startsInEveryLanguage() {
+        try {
+            for (language in listOf("es", "pt", "fr", "it", "de")) {
+                onMain { Tongue.choose(language); player.turnRepeat(); app.start() }
+                assertTrue(language, get { tr("Library") } != "Library" && get { tr("{} play next", 3) }.startsWith("3 "))
+                ActivityScenario.launch(MainActivity::class.java).use { assertEquals(Lifecycle.State.RESUMED, it.state) }
+            }
+        } finally { onMain { Tongue.choose(null) } }
+        assertEquals("Off", tr("Off"))
+    }
+
     private fun songs(count: Int, sound: ByteArray? = null): List<Item> {
         val shelf = Shelf(context)
         val list = (1..count).map { number ->
