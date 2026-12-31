@@ -131,7 +131,7 @@ export function Library({ list, openList, openAdd, openSettings, isWide, below }
 
 function Row({ one, progress, isNow, isPlaying, namesChannel, isPicked, onPress, onHold, onMore }: { one: Item; namesChannel: boolean; isPicked: boolean | null; onHold: () => void; progress?: number; isNow: boolean; isPlaying: boolean; onPress: () => void; onMore: () => void }) {
   const look = useLook();
-  const under = one.state === 'failed' ? one.why && tr(one.why) : one.state === 'waiting' ? tr('Waiting') : one.state === 'running' ? (!progress ? tr('Starting') : progress >= 1 ? tr('Finishing') : `${Math.floor(progress * 100)}%`) : namesChannel ? one.channel : undefined;
+  const under = one.state === 'failed' ? one.why && tr(one.why) : one.state === 'waiting' ? tr(one.why ?? 'Waiting') : one.state === 'running' ? (!progress ? tr('Starting') : progress >= 1 ? tr('Finishing') : `${Math.floor(progress * 100)}%`) : namesChannel ? one.channel : undefined;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isPicked ? look.fill : undefined, paddingLeft: space.edge, paddingRight: 6 }}>
       <Tap onPress={onPress} onLongPress={onHold} selected={isPicked ?? undefined} label={`${one.title ?? tr('YouTube video')}. ${under ?? ''}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.gap, paddingVertical: 8 }}>

@@ -211,6 +211,24 @@ private extension Item {
         store.remove(Set(store.items.map(\.id)))
     }
 
+    /// The connection drops in the middle of the night. What waits goes on by itself once it is back.
+    @Test func aLostConnectionIsNoFailure() async throws {
+        let desk = Desk(), store = try desk.open()
+        let sample = try await desk.media(["a.mp4"])[0]
+        let port = Int.random(in: 20_000..<60_000), link = URL(string: "http://127.0.0.1:\(port)/a.mp4")!
+        store.save(link, title: "A", channel: nil, as: store.format)
+        try await wait(30) { store.isOffline }
+        #expect(store.items.allSatisfy { $0.state == .waiting })
+        let server = Process()
+        server.executableURL = URL(filePath: "/usr/bin/python3")
+        server.arguments = ["-m", "http.server", "\(port)", "--bind", "127.0.0.1", "--directory", sample.deletingLastPathComponent().path(percentEncoded: false)]
+        server.standardError = FileHandle.nullDevice
+        try server.run()
+        defer { server.terminate() }
+        try await wait(60) { store.items.allSatisfy(\.isSaved) }
+        #expect(!store.isOffline)
+    }
+
     /// A list that cannot be read is put aside, and the app opens.
     @Test func aBrokenListIsPutAside() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "otium-\(UUID().uuidString).json")

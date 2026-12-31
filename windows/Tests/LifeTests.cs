@@ -124,6 +124,35 @@ public class LifeTests
         await Task.Delay(500);
     });
 
+    /// <summary>The connection drops in the middle of the night. What waits goes on by itself once it is back.</summary>
+    [Fact] public void ALostConnectionIsNoFailure() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var port = Random.Shared.Next(20_000, 60_000);
+        store.Save($"http://127.0.0.1:{port}/a.mp4", "A", null, store.Format);
+        for (var wait = 0; wait < 600 && !store.IsOffline; wait++) await Task.Delay(50);
+        Assert.Equal(State.Waiting, store.Items.Single().State);
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add($"http://127.0.0.1:{port}/");
+        server.Start();
+        var sample = Path.Combine(desk.Folder, "a.mp4");
+        System.Diagnostics.Process.Start(Desk.Ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10", "-f", "lavfi", "-i", "sine", "-t", "2", sample]).WaitForExit();
+        var film = File.ReadAllBytes(sample);
+        _ = Task.Run(async () =>
+        {
+            while (server.IsListening)
+            {
+                var asked = await server.GetContextAsync();
+                (asked.Response.ContentType, asked.Response.ContentLength64) = ("video/mp4", film.Length);
+                try { if (asked.Request.HttpMethod != "HEAD") await asked.Response.OutputStream.WriteAsync(film); asked.Response.Close(); } catch (Exception) { }
+            }
+        });
+        for (var wait = 0; wait < 1200 && store.Items.Single().State != State.Saved; wait++) await Task.Delay(50);
+        Assert.Equal((State.Saved, null), (store.Items.Single().State, store.Items.Single().Problem));
+        Assert.False(store.IsOffline);
+    });
+
     [Fact] public void APlaylistSaysWhatBecameOfIt() => Loop.Run(async () =>
     {
         using var desk = new Desk();

@@ -40,6 +40,10 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     private val listFile = ListFile(File(context.filesDir, "playlists.json"), Playlist.serializer())
     private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val jobs = mutableMapOf<String, Job>()
+    /** The connection is gone. What waits goes on by itself: it is tried again after a while, and ever less often. */
+    var isOffline by mutableStateOf(false)
+        private set
+    private var pause = FIRST_PAUSE
 
     var items by mutableStateOf(file.load().filter { it.state != State.Ready || it.isPicked }.map { if (it.state == State.Saving) it.copy(state = State.Waiting) else it })
         private set
@@ -199,6 +203,7 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     fun download(id: String) {
         change(id) { it.copy(state = State.Waiting) }
+        isOffline = false
         fill()
     }
 
@@ -252,8 +257,20 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     fun isOurs(item: Item) = item.uri?.let { shelf.isOurs(Uri.parse(it)) } == true
 
+    private fun waitForConnection(id: String) {
+        change(id) { it.copy(state = State.Waiting) }
+        if (isOffline) return
+        isOffline = true
+        scope.launch {
+            delay(pause)
+            pause = minOf(pause * 2, LAST_PAUSE)
+            isOffline = false
+            fill()
+        }
+    }
+
     private fun fill() {
-        for (item in items) {
+        if (!isOffline) for (item in items) {
             if (jobs.size >= AT_ONCE) break
             if (item.state != State.Waiting || item.id in jobs) continue
             change(item.id) { it.copy(state = State.Saving) }
@@ -266,10 +283,12 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
         try {
             val uri = save(item)
             change(item.id) { it.copy(state = State.Saved(uri.first.toString(), uri.second)) }
+            pause = FIRST_PAUSE
             scope.launch { findAds(item); words(item) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: DownloadFailure) {
+            if (failure.message == "No connection.") return waitForConnection(item.id)
             change(item.id) { it.copy(state = State.Failed(failure.message)) }
             if (failure.engineMayBeOld) retryWithNewerEngine(item.id)
         } catch (failure: Exception) {
@@ -472,6 +491,8 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
 
     private companion object {
         const val AT_ONCE = 3
+        const val FIRST_PAUSE = 10_000L
+        const val LAST_PAUSE = 120_000L
         const val DAY = 86_400_000L
     }
 }

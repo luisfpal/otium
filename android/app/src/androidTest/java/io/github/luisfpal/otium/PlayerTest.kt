@@ -216,6 +216,15 @@ class PlayerTest {
         onMain { store.remove(store.items.map { it.id }.toSet()) }
     }
 
+    /** He opens the app with downloads left over from yesterday and no connection: they go on, and wait. */
+    @Test fun whatWasOnItsWayGoesOn() {
+        File(context.filesDir, "items.json").writeText(Shared.json.encodeToString((1..4).map { Item("http://127.0.0.1:9/$it.mp4", "video-1080", state = if (it == 1) Item.State.Saving else Item.State.Waiting) }))
+        onMain(app::start)
+        assertTrue(until(20) { store.isOffline })
+        assertTrue(get { "${store.items}" }, until(20) { store.items.all { it.state == Item.State.Waiting } })
+        onMain { store.remove(store.items.map { it.id }.toSet()) }
+    }
+
     /** The phone can cut anything short. What it broke is put aside, and the app opens and plays. */
     @Test fun brokenFilesAreNoTrouble() {
         val item = Item("https://www.youtube.com/watch?v=aaaaaaaaaaa", "video-1080", "a", kind = Format.Kind.Video)

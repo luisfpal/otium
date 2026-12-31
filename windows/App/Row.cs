@@ -61,7 +61,7 @@ public sealed class Row(string id) : INotifyPropertyChanged
         Detail = item.State switch
         {
             State.Failed => tr(item.Problem ?? ""),
-            State.Waiting => $"{tr("Waiting")} · {format?.Label}",
+            State.Waiting => store.IsOffline ? tr("No connection.") : $"{tr("Waiting")} · {format?.Label}",
             State.Saving => (Progress > 0 ? $"{Progress:P0}" : tr("Starting")) + $" · {format?.Label}",
             State.Saved => !NamesChannel ? "" : item.Channel ?? Path.GetExtension(item.File)?.TrimStart('.').ToUpperInvariant() ?? "",
             _ => item.Channel ?? "",

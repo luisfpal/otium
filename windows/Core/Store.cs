@@ -237,6 +237,7 @@ public sealed class Store
     public void Download(string id)
     {
         Change(id, item => item with { State = State.Waiting, Problem = null });
+        IsOffline = false;
         Fill();
     }
 
@@ -310,8 +311,26 @@ public sealed class Store
         now?.Invoke();
     }
 
+    /// <summary>The connection is gone. What waits goes on by itself: it is tried again after a while, and ever less often.</summary>
+    public bool IsOffline { get; private set; }
+    private static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(10), LastPause = TimeSpan.FromSeconds(120);
+    private TimeSpan pause = FirstPause;
+
+    private async Task WaitForConnection(string id)
+    {
+        var isFirst = !IsOffline;
+        IsOffline = true;
+        Change(id, now => now with { State = State.Waiting });
+        if (!isFirst) return;
+        await Task.Delay(pause);
+        pause = pause * 2 < LastPause ? pause * 2 : LastPause;
+        IsOffline = false;
+        Fill();
+    }
+
     private void Fill()
     {
+        if (IsOffline) return;
         foreach (var item in Items.Where(item => item.State == State.Waiting && !jobs.ContainsKey(item.Id)).ToList())
         {
             if (jobs.Count >= AtOnce) return;
@@ -333,9 +352,11 @@ public sealed class Store
             var title = Item(item.Id)?.Title ?? Path.GetFileNameWithoutExtension(finished);
             var file = await Task.Run(() => shelf.Add(finished, title, format.Kind), CancellationToken.None);
             Change(item.Id, now => now with { State = State.Saved, File = file });
+            pause = FirstPause;
             if (Item(item.Id) is { } saved) { _ = FindAds(saved); _ = WordsOf(saved); }
         }
         catch (OperationCanceledException) { }
+        catch (DownloadFailure failure) when (failure.Message == "No connection.") { _ = WaitForConnection(item.Id); }
         catch (DownloadFailure failure)
         {
             Change(item.Id, now => now with { State = State.Failed, Problem = failure.Message });
@@ -351,7 +372,7 @@ public sealed class Store
         {
             jobs.Remove(item.Id);
             progress.Remove(item.Id);
-            if (Item(item.Id) is not { State: State.Failed }) Clear(item.Id);
+            if (Item(item.Id) is not { State: State.Failed or State.Waiting }) Clear(item.Id);
             Fill();
         }
     }

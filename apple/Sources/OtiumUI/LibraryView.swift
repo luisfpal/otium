@@ -329,6 +329,7 @@ struct Row: View {
     private var detail: String {
         switch item.state {
         case .failed(let message): tr(message)
+        case .waiting where store.isOffline: facts([tr("No connection.")])
         case .waiting: facts([tr("Waiting"), store.shared.format(item.formatID).label])
         case .saving: facts([progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? tr("Starting"), store.shared.format(item.formatID).label])
         case .saved, .ready: namesChannel ? item.channel ?? item.file?.pathExtension.uppercased() ?? "" : ""

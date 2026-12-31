@@ -1,5 +1,12 @@
 package io.github.luisfpal.otium
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.DisposableEffect
+import android.os.Looper
+import android.os.Handler
+import android.net.Network
+import android.net.ConnectivityManager
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.MutableContextWrapper
@@ -41,6 +48,7 @@ import androidx.core.content.edit
 import androidx.webkit.WebViewCompat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -55,7 +63,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
     var progress by mutableStateOf(1f)
         private set
     private val account = Account(app)
-    private val scope = MainScope()
+    private val scope = MainScope() + safely
     private var isTested = false
     val isSignedIn get() = account.isIn || isTested
     var failure by mutableStateOf<String?>(null)
@@ -391,8 +399,18 @@ fun YouTubeScreen(youTube: YouTube, waiting: Int, openMenu: () -> Unit, onList: 
     }
     Box(Modifier.fillMaxWidth(if (youTube.progress < 1f) youTube.progress else 0f).height(2.dp).background(colors.primary))
     Box(Modifier.weight(1f)) {
-        AndroidView(youTube::view, Modifier.fillMaxSize())
+        // Without the clip its error page is white over the whole screen.
+        AndroidView(youTube::view, Modifier.fillMaxSize().clipToBounds())
         if (youTube.isWelcoming) Welcome(youTube)
+        val context = LocalContext.current
+        if (youTube.failure != null) DisposableEffect(Unit) {
+            // It loads by itself once there is a connection again. The first call is about the one there is now.
+            val phone = context.getSystemService(ConnectivityManager::class.java)
+            var isFirst = phone.activeNetwork != null
+            val heard = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(network: Network) { if (isFirst) isFirst = false else Handler(Looper.getMainLooper()).postDelayed({ if (youTube.failure != null) youTube.reload() }, 1_500) } }
+            phone.registerDefaultNetworkCallback(heard)
+            onDispose { phone.unregisterNetworkCallback(heard) }
+        }
         youTube.failure?.let {
             Column(Modifier.fillMaxSize().background(colors.background), Arrangement.spacedBy(Look.edge, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Text(it, style = Look.headline, color = colors.onBackground)

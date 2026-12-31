@@ -189,13 +189,23 @@ export function saveNow(entry: Entry, as: string) {
   set({ items: [{ ...fresh(entry, as), state: 'waiting' }, ...state.items.filter(one => one.link !== entry.link || one.state !== 'ready')] });
   say(tr('Saving to your library.')); fill();
 }
-export function again(id: string) { change(id, { state: 'waiting', why: undefined }); fill(); }
+export function again(id: string) { change(id, { state: 'waiting', why: undefined }); isOffline = false; fill(); }
+
+/** The connection is gone. What waits goes on by itself: it is tried again after a while, and ever less often. */
+let isOffline = false, pause = 10_000;
+function waitForConnection(id: string) {
+  change(id, { state: 'waiting', why: 'No connection.' });
+  if (isOffline) return;
+  isOffline = true;
+  setTimeout(() => { pause = Math.min(pause * 2, 120_000); isOffline = false; fill(); }, pause);
+}
 
 export function fill() {
+  if (isOffline) return;
   while (state.items.filter(one => one.state === 'running').length < atOnce) {
     const next = state.items.filter(one => one.state === 'waiting').at(-1);
     if (!next) return;
-    change(next.id, { state: 'running' });
+    change(next.id, { state: 'running', why: undefined });
     void run(next);
   }
 }
@@ -210,9 +220,13 @@ async function run(one: Item) {
     }
     const file = await save(one.link, format(one.format), one.id, ({ title, channel, seconds }) => change(one.id, { title, channel, seconds }),
       onProgress, isStopped);
+    pause = 10_000;
     change(one.id, { state: 'saved', file, ads: (await findAds(videoID(one.link)!)) ?? undefined });
   } catch (error) {
-    if (!(error instanceof Stopped)) change(one.id, { state: 'failed', why: one.link ? explain(error) : explain(error, cannotPlay) });
+    if (error instanceof Stopped) return;
+    // The phone says it in its own language, so the network itself is asked.
+    if (one.link && (explain(error) === 'No connection.' || !(await fetch('https://m.youtube.com/generate_204').then(() => true, () => false)))) waitForConnection(one.id);
+    else change(one.id, { state: 'failed', why: one.link ? explain(error) : explain(error, cannotPlay) });
   } finally {
     stopped.delete(one.id);
     const { [one.id]: _, ...progress } = state.progress; set({ progress });

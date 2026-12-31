@@ -1,6 +1,6 @@
 import script from './page';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { access, prepare, signIn } from './account';
 import { connect } from './engine';
@@ -24,10 +24,12 @@ type Heard = { menu?: boolean; about?: About; mark?: string; marks?: { id: strin
 
 export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolean; below: number; openMenu: () => void; openAdd: () => void }>(function YouTube({ first, isWide, below, openMenu, openAdd }, ref) {
   const look = useLook(), edges = useEdges(), store = useStore(), page = useRef<WebView<object>>(null), asked = useRef(0), isThere = useRef(false), moved = useRef({ url: '', at: 0 }), waiting = useRef<((list: Awaited<ReturnType<NonNullable<typeof his.read>>>) => void) | null>(null);
-  const [start] = useState(at(first)), [address, setAddress] = useState(first), [canGoBack, setCanGoBack] = useState(false), [failure, setFailure] = useState<string | null>(null), [pageTitle, setPageTitle] = useState(''), [isSent, setSent] = useState(first !== home);
+  const [start] = useState(at(first)), [address, setAddress] = useState(first), [canGoBack, setCanGoBack] = useState(false), [failure, setFailure] = useState<string | null>(null), [pageTitle, setPageTitle] = useState(''), [isSent, setSent] = useState(first !== home), [isBlank, setBlank] = useState(true);
+  /** The one video he asked to see on YouTube's own page, because the player could not get it. */
+  const allowed = useRef(first.endsWith('#otium') ? videoID(first) : undefined);
   const run = (script: string) => page.current?.injectJavaScript(`${script};true;`);
   const go = (to: string) => { setFailure(null); run(`location.href=${JSON.stringify(at(to))}`); };
-  useImperativeHandle(ref, () => ({ show: link => { setSent(true); go(link); }, home: () => go(home) }));
+  useImperativeHandle(ref, () => ({ show: link => { setSent(true); allowed.current = link.endsWith('#otium') ? videoID(link) : undefined; go(link); }, home: () => go(home) }));
 
   const kept = JSON.stringify(store.items.filter(one => one.state === 'ready' && one.isPicked && one.link).map(one => videoID(one.link!)));
   const busy = JSON.stringify(store.readings.filter(one => !one.result).map(one => one.link.match(/[?&]list=([\w-]+)/)?.[1]).filter(Boolean));
@@ -82,7 +84,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
   const mayOpen = ({ url, isTopFrame = true }: { url: string; isTopFrame?: boolean }) => {
     if (!isTopFrame) return true;
     const link = /^https?:\/\/([\w-]+\.)?(youtube\.com|youtu\.be)\//.test(url) ? find(url)[0] : undefined;
-    if (link && !isList(link)) { watch(link); return false; }
+    if (link && !isList(link) && videoID(link) !== allowed.current) { watch(link); return false; }
     // Right back again means that YouTube insists: then it may.
     if (at(url) !== url && !(moved.current.url === url && Date.now() - moved.current.at < 3000)) { moved.current = { url, at: Date.now() }; go(url); return false; }
     const host = url.match(/^https?:\/\/([^/?#]+)/)?.[1] ?? '';
@@ -93,6 +95,12 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
   const arrived = ({ url }: WebViewNavigation | { url: string }) => {
     if (/^https:\/\/(www|m)\.youtube\.com\//.test(url)) { isThere.current = true; talk(); mark(); void introduce(); }
   };
+  // It loads by itself once there is a connection again.
+  useEffect(() => {
+    if (failure !== 'No connection.') return;
+    const look = setInterval(() => { fetch('https://m.youtube.com/generate_204').then(() => { setFailure(null); page.current?.reload(); }, () => {}); }, 4000);
+    return () => clearInterval(look);
+  }, [failure]);
   const list = find(address)[0], ready = store.items.filter(one => one.state === 'ready' && one.isPicked).length;
 
   return (
@@ -109,12 +117,13 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
       </View>
       <View style={{ flex: 1 }}>
         <WebView ref={page} source={{ uri: start }} userAgent={name} injectedJavaScriptBeforeContentLoaded={bridge} onMessage={at => hear(at.nativeEvent.data)}
-          onShouldStartLoadWithRequest={mayOpen} onLoadEnd={at => arrived(at.nativeEvent)} onLoadStart={() => setFailure(null)}
+          onShouldStartLoadWithRequest={mayOpen} onLoadEnd={at => arrived(at.nativeEvent)} onLoadStart={() => setFailure(null)} onLoadProgress={at => { if (at.nativeEvent.progress > 0.7) setBlank(false); }}
           onNavigationStateChange={at => { setAddress(at.url); setCanGoBack(at.canGoBack); setPageTitle((at.title ?? '').replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '')); }}
-          onError={at => { const { code, description } = at.nativeEvent; if (code !== -999 && code !== 102) setFailure(code === -1009 ? 'No connection.' : description); }}
+          onError={at => { setBlank(false); const { code, description } = at.nativeEvent; if (code !== -999 && code !== 102) setFailure(code === -1009 ? 'No connection.' : description); }}
           onContentProcessDidTerminate={() => page.current?.reload()} onOpenWindow={at => go(at.nativeEvent.targetUrl)}
           contentMode={isPad ? 'desktop' : 'mobile'} allowsBackForwardNavigationGestures allowsInlineMediaPlayback mediaPlaybackRequiresUserAction sharedCookiesEnabled pullToRefreshEnabled
           contentInset={{ bottom: below }} style={{ backgroundColor: look.paper }} />
+        {isBlank && <ActivityIndicator color={look.muted} style={{ position: 'absolute', alignSelf: 'center', top: '35%' }} />}
         {failure && (
           <View style={{ position: 'absolute', inset: 0, backgroundColor: look.paper, alignItems: 'center', justifyContent: 'center', gap: space.edge, padding: 24 }}>
             <Text style={[type.headline, { color: look.ink, textAlign: 'center' }]}>{tr(failure)}</Text>

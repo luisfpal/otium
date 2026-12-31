@@ -33,7 +33,13 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         manager.createNotificationChannel(NotificationChannel(CHANNEL, tr("Downloads"), NotificationManager.IMPORTANCE_LOW))
-        ServiceCompat.startForeground(this, NOTIFICATION, notification(0, null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION, notification(0, null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (error: IllegalStateException) {
+            // The six hours of today are used up. The download still runs while the process lives.
+            if (!isRefusal(error)) throw error
+            return stopSelf()
+        }
         lock.acquire(SIX_HOURS)
         val store = (application as OtiumApp).store
         scope.launch {
@@ -75,8 +81,10 @@ class DownloadService : Service() {
                 context.startForegroundService(Intent(context, DownloadService::class.java))
             } catch (error: IllegalStateException) {
                 // Android refuses this while the app is in the background. The download still runs while the process lives.
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || error !is ForegroundServiceStartNotAllowedException) throw error
+                if (!isRefusal(error)) throw error
             }
         }
+
+        private fun isRefusal(error: Exception) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && error is ForegroundServiceStartNotAllowedException
     }
 }

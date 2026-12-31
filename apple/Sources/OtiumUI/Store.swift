@@ -365,6 +365,7 @@ struct Reading: Identifiable, Equatable {
 
     func download(_ id: Item.ID) {
         change(id) { $0.state = .waiting }
+        isOffline = false
         fill()
     }
 
@@ -427,12 +428,29 @@ struct Reading: Identifiable, Equatable {
     /// Stops the engine. What was running starts again on the next launch.
     public func quit() { for task in tasks.values { task.cancel() } }
 
+    /// The connection is gone. What waits goes on by itself: it is tried again after a while, and ever less often.
+    private(set) var isOffline = false
+    @ObservationIgnored private var pause = firstPause
+    private static let firstPause = Duration.seconds(10), lastPause = Duration.seconds(120)
+
+    private func waitForConnection(_ id: Item.ID) {
+        change(id) { $0.state = .waiting }
+        guard !isOffline else { return }
+        isOffline = true
+        Task {
+            try? await Task.sleep(for: pause)
+            pause = min(pause * 2, Self.lastPause)
+            isOffline = false
+            fill()
+        }
+    }
+
     private func fill() {
-        for item in items where item.state == .waiting && tasks[item.id] == nil {
+        if !isOffline { for item in items where item.state == .waiting && tasks[item.id] == nil {
             guard tasks.count < Self.atOnce else { break }
             change(item.id) { $0.state = .saving }
             tasks[item.id] = Task { await run(item) }
-        }
+        } }
         tellBusy()
         #if os(macOS)
         let unfinished = items.count { $0.isUnfinished }
@@ -467,11 +485,13 @@ struct Reading: Identifiable, Equatable {
             }
             let bytes = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size] as? Int64 ?? 0
             change(item.id) { $0.state = .saved(file: file, bytes: bytes) }
+            pause = Self.firstPause
             Task { await findAds(in: item); await words(of: item) }
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
+            if (error as? DownloadFailure)?.message == "No connection." { return waitForConnection(item.id) }
             change(item.id) { $0.state = .failed(message: (error as? DownloadFailure)?.message ?? error.localizedDescription) }
         }
     }

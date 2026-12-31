@@ -74,6 +74,7 @@ function Inside({ visit }: { visit: (link: string) => void }) {
     <View style={{ position: 'absolute', alignSelf: 'center', top: (isWide ? 0 : (height - pictureHeight) * 0.3) + pictureHeight / 2 - 60, alignItems: 'center', gap: 12, padding: 20, borderRadius: space.big, backgroundColor: 'rgba(0,0,0,.75)', maxWidth: 340 }}>
       <Text style={[type.title, { color: film.ink, textAlign: 'center' }]}>{asks ? tr('Are you still there?') : tr(why!)}</Text>
       <Tap onPress={asks ? toggle : tryAgain} style={{ height: space.touch, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center', backgroundColor: asks ? '#fff' : film.fill }}><Text style={[type.title, { fontWeight: '600', color: asks ? '#000' : film.ink }]}>{asks ? tr('Keep playing') : tr('Try again')}</Text></Tap>
+      {!asks && !now!.id && <Tap onPress={() => { const link = now!.link; close(); visit(`${link}#otium`); }} style={{ height: space.touch, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center', backgroundColor: film.fill }}><Text style={[type.title, { fontWeight: '600', color: film.ink }]}>{tr('Watch on YouTube')}</Text></Tap>}
     </View>
   );
 

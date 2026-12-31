@@ -297,7 +297,7 @@ private fun detail(item: Item, store: Store): String {
     val format = if (item.formatId.isEmpty()) null else store.shared.format(item.formatId).label
     return when (val state = item.state) {
         is State.Failed -> tr(state.message)
-        State.Waiting -> tr("Waiting") + " · $format"
+        State.Waiting -> if (store.isOffline) tr("No connection.") else tr("Waiting") + " · $format"
         State.Saving -> (store.progress[item.id]?.let { "${(it * 100).toInt()}%" } ?: tr("Starting")) + " · $format"
         else -> item.channel.orEmpty()
     }

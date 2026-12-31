@@ -1,4 +1,5 @@
 import OtiumCore
+import Network
 import SwiftUI
 import WebKit
 
@@ -389,13 +390,13 @@ struct YouTubeView: View {
                     GeometryReader { box in Rectangle().fill(Look.accent).frame(width: box.size.width * youTube.progress, height: 2) }.frame(height: 2)
                 }
             }
-            .overlay {
-                if let failure = youTube.failure {
-                    VStack(spacing: Look.edge) {
-                        Text(tr(failure)).font(Look.headline)
-                        Button(tr("Try Again")) { youTube.reload() }.buttonStyle(.glass)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.paper)
+            .overlay { trouble }
+            .task(id: youTube.failure) {
+                // It loads by itself once there is a connection again. The first answer is how things are now.
+                guard youTube.failure != nil else { return }
+                var wasGone = false
+                for await path in NWPathMonitor() {
+                    if path.status != .satisfied { wasGone = true } else if wasGone { return youTube.reload() }
                 }
             }
             .overlay { if youTube.isWelcoming { Welcome(youTube: youTube).transition(.opacity) } }
@@ -407,29 +408,7 @@ struct YouTubeView: View {
             #else
             .navigationTitle("YouTube")
             #endif
-            .toolbar {
-                ToolbarItemGroup(placement: .navigation) {
-                    if let openMenu { Button(tr("Your YouTube"), systemImage: "line.3.horizontal", action: openMenu).tint(Look.ink) }
-                    Button(tr("Back"), systemImage: "chevron.left") { youTube.goBack() }.disabled(!youTube.canGoBack).tint(Look.ink)
-                    if openMenu == nil { Button(tr("Home"), systemImage: "house") { youTube.goHome() }.tint(Look.ink) }
-                }
-                if !youTube.isSignedIn, !youTube.isWelcoming {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(tr("Sign In to YouTube"), systemImage: "person.crop.circle") { youTube.signIn() }.tint(Look.ink)
-                    }
-                }
-                if let list = youTube.list {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(tr("Save All")) { store.add(list.absoluteString, title: youTube.pageName); isAdding = true }.help(tr("Save everything on this page"))
-                    }
-                }
-                if !store.picked.isEmpty {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { isAdding = true } label: { Text(tr("Save {}", store.picked.count)).monospacedDigit().foregroundStyle(Look.onAccent) }
-                            .buttonStyle(.glassProminent).help(tr("Choose video or sound, then save"))
-                    }
-                }
-            }
+            .toolbar { buttons }
             .sheet(isPresented: $isAdding, onDismiss: store.endChoosing) { AddView(store: store) }
             .onAppear {
                 youTube.onVideo = { player.watch($0, title: $1, after: $2) }
@@ -437,9 +416,46 @@ struct YouTubeView: View {
                 youTube.onList = { store.add($0.absoluteString, title: $1); isAdding = true }
                 youTube.start()
             }
-            .onChange(of: store.readings.filter(\.isRunning).map(\.link), initial: true) { youTube.beingRead = $1 }
+            .onChange(of: beingRead, initial: true) { youTube.beingRead = $1 }
             .onChange(of: store.picked.compactMap(\.link), initial: true) { youTube.kept = $1.compactMap(Links.videoID) }
-            .onChange(of: store.library.filter { $0.file != nil || $0.isUnfinished }.compactMap(\.link), initial: true) { youTube.had = $1.compactMap(Links.videoID) }
+            .onChange(of: had, initial: true) { youTube.had = $1.compactMap(Links.videoID) }
+    }
+
+    private var beingRead: [URL] { store.readings.filter(\.isRunning).map(\.link) }
+    private var had: [URL] { store.library.filter { $0.file != nil || $0.isUnfinished }.compactMap(\.link) }
+
+    @ViewBuilder private var trouble: some View {
+        if let failure = youTube.failure {
+            VStack(spacing: Look.edge) {
+                Text(tr(failure)).font(Look.headline)
+                Button(tr("Try Again")) { youTube.reload() }.buttonStyle(.glass)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.paper)
+        }
+    }
+
+    @ToolbarContentBuilder private var buttons: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            if let openMenu { Button(tr("Your YouTube"), systemImage: "line.3.horizontal", action: openMenu).tint(Look.ink) }
+            Button(tr("Back"), systemImage: "chevron.left") { youTube.goBack() }.disabled(!youTube.canGoBack).tint(Look.ink)
+            if openMenu == nil { Button(tr("Home"), systemImage: "house") { youTube.goHome() }.tint(Look.ink) }
+        }
+        if !youTube.isSignedIn, !youTube.isWelcoming {
+            ToolbarItem(placement: .primaryAction) {
+                Button(tr("Sign In to YouTube"), systemImage: "person.crop.circle") { youTube.signIn() }.tint(Look.ink)
+            }
+        }
+        if let list = youTube.list {
+            ToolbarItem(placement: .primaryAction) {
+                Button(tr("Save All")) { store.add(list.absoluteString, title: youTube.pageName); isAdding = true }.help(tr("Save everything on this page"))
+            }
+        }
+        if !store.picked.isEmpty {
+            ToolbarItem(placement: .primaryAction) {
+                Button { isAdding = true } label: { Text(tr("Save {}", store.picked.count)).monospacedDigit().foregroundStyle(Look.onAccent) }
+                    .buttonStyle(.glassProminent).help(tr("Choose video or sound, then save"))
+            }
+        }
     }
 }
 

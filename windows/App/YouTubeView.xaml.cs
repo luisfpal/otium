@@ -52,6 +52,7 @@ public partial class YouTubeView : UserControl
         (this.folder, this.script) = (folder, script);
         account = new(Path.Combine(folder, "account"), data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser), data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser));
         InitializeComponent();
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += ConnectionChanged;
         try { Channels = JsonSerializer.Deserialize<Channel[]>(File.ReadAllText(Followed), Shared.Json) ?? []; }
         catch (Exception error) when (error is IOException or JsonException) { }
         ShowWaiting(0);
@@ -383,6 +384,13 @@ public partial class YouTubeView : UserControl
         Person.Visibility = IsSignedIn || IsWelcoming ? Visibility.Collapsed : Visibility.Visible;
         ShowRoom();
     }
+
+    /// <summary>It loads by itself once there is a connection again.</summary>
+    private void ConnectionChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e) => Dispatcher.InvokeAsync(async () =>
+    {
+        await Task.Delay(1500);
+        if (e.IsAvailable && problem == "No connection.") page?.CoreWebView2?.Reload();
+    });
 
     private void Explain(string? text, string button = "Try again")
     {
