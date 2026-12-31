@@ -197,7 +197,15 @@ private struct WindowBar: NSViewRepresentable {
             view.window?.toolbar?.isVisible = !isHidden
             view.window?.titleVisibility = isHidden ? .hidden : .visible
             view.window?.titlebarAppearsTransparent = isHidden
-            (Self.split(in: view.window?.contentView)?.delegate as? NSSplitViewController)?.splitViewItems.first?.minimumThickness = Look.sidebar
+            // SwiftUI makes the sidebar a moment after the window, and a new minimum does not widen one that is there.
+            for _ in 0..<20 {
+                if let split = Self.split(in: view.window?.contentView), let side = split.arrangedSubviews.first, side.frame.width > 0 {
+                    (split.delegate as? NSSplitViewController)?.splitViewItems.first?.minimumThickness = Look.sidebar
+                    if side.frame.width < Look.sidebar, !split.isSubviewCollapsed(side) { split.setPosition(Look.sidebar, ofDividerAt: 0) }
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         }
     }
 

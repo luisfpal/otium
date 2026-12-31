@@ -64,6 +64,9 @@ private let patience = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 
         window.orderBack(nil)
         defer { window.contentViewController = nil; window.close() }
         try await Task.sleep(for: .seconds(wait))
+        func split(_ view: NSView?) -> NSSplitView? { view as? NSSplitView ?? view?.subviews.lazy.compactMap(split).first }
+        // Narrower than this, a longer language is cut.
+        if let side = split(window.contentView)?.arrangedSubviews.first { #expect(side.frame.width >= Look.sidebar, "\(name)") }
         // Behind a locked screen macOS draws no window at all.
         if (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true { return print("LAP no picture of \(name): the screen is locked") }
         // A busy or sleeping screen draws late, and an empty picture hides every fault.

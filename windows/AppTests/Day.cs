@@ -54,6 +54,7 @@ public static class Day
         await Picture("0 getting the new version");
         await Task.Delay(1500);
         await Picture("1 empty");
+        ((RadioButton)window.FindName("SettingsPlace")).IsChecked = true;
         ((RadioButton)window.FindName("SettingsPlace")).RaiseEvent(new(ButtonBase.ClickEvent));
         foreach (var language in new[] { "de", "en" })
         {
@@ -61,6 +62,7 @@ public static class Day
             await Task.Delay(400);
             await Picture($"1 settings {language}");
         }
+        ((RadioButton)window.FindName("LibraryPlace")).IsChecked = true;
         ((RadioButton)window.FindName("LibraryPlace")).RaiseEvent(new(ButtonBase.ClickEvent));
 
         var place = Directory.CreateDirectory(Path.Combine(home, "his files")).FullName;
@@ -139,7 +141,7 @@ public static class Day
         await Task.Delay(1500);
         var row = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>().Select(one => one.RootVisual).OfType<FrameworkElement>().SelectMany(All).OfType<Button>().FirstOrDefault(one => one.ToolTip is "Another one");
         Check(row is not null, "what comes next");
-        await Picture("10 up next", row!);
+        await Picture("10 up next", (FrameworkElement)PresentationSource.FromVisual(row!).RootVisual);
         window.Activate();
         await Marks();
         share.RaiseEvent(new(ButtonBase.ClickEvent));
@@ -286,12 +288,12 @@ public static class Day
         Console.WriteLine($"ok   {what} ({watch.Elapsed.TotalSeconds:F1} s)");
     }
 
-    private static BitmapSource Draw(Control from)
+    private static BitmapSource Draw(FrameworkElement from)
     {
         var all = from is Window whole ? (FrameworkElement)whole.Content : from;
         var picture = new RenderTargetBitmap((int)all.ActualWidth, (int)all.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         var ground = new DrawingVisual();
-        using (var draw = ground.RenderOpen()) draw.DrawRectangle(from.Background, null, new(0, 0, all.ActualWidth, all.ActualHeight));
+        using (var draw = ground.RenderOpen()) draw.DrawRectangle((from as Control)?.Background, null, new(0, 0, all.ActualWidth, all.ActualHeight));
         picture.Render(ground);
         picture.Render(all);
         return picture;
@@ -305,7 +307,7 @@ public static class Day
         return pixels.Distinct().Count();
     }
 
-    private static async Task Picture(string name, Control? from = null)
+    private static async Task Picture(string name, FrameworkElement? from = null)
     {
         await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
         var file = new PngBitmapEncoder();

@@ -5,7 +5,7 @@
 <p align="center"><strong>Your music and videos, without the noise.</strong></p>
 
 <p align="center">Play your own files, browse YouTube in peace, and keep what you like offline.<br>
-<sub>Free · No ads · No tracking · Open source</sub></p>
+<sub>Free · No ads · No tracking · Open source · Six languages</sub></p>
 
 <p align="center">
   <a href="https://github.com/luisfpal/otium/releases/latest/download/Otium-Mac.zip"><img src="docs/media/icons/apple.svg" width="14" height="14" alt="">&nbsp;Mac</a> ·
@@ -26,7 +26,7 @@
     </td>
     <td align="center" width="50%">
       <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/youtube-dark.webp"><img src="docs/media/youtube-light.webp" alt="A YouTube channel inside Otium, with a save button on every video" width="100%"></picture>
-      <br><b>YouTube</b><br>Save any video from its page
+      <br><b>YouTube</b><br>Only the channels you follow
     </td>
   </tr>
   <tr>

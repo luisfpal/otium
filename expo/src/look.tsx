@@ -62,7 +62,7 @@ export function Cover({ link, kind, style, children }: { link?: string; kind: 'v
 export function Sheet({ isOpen, onClose, children }: { isOpen: boolean; onClose: () => void; children: ReactNode }) {
   const look = useLook();
   return (
-    <Modal visible={isOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} allowSwipeDismissal>
+    <Modal visible={isOpen} animationType="slide" presentationStyle={Platform.OS === 'ios' && Platform.isPad ? 'formSheet' : 'pageSheet'} onRequestClose={onClose} allowSwipeDismissal>
       <SafeAreaProvider><View style={{ flex: 1, backgroundColor: look.paper }}>{children}</View></SafeAreaProvider>
     </Modal>
   );
