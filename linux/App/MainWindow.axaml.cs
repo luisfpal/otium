@@ -66,6 +66,8 @@ public partial class MainWindow : Window
         youTube.AccountChanged += ShowHis;
         youTube.ListChosen += (link, title) => { OpenSaving(); _ = store.Add(link, title); };
         screen.FullAsked += TurnFull;
+        // The desktop makes the window full a moment after it is asked, and may do so without being asked.
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) screen.IsFull = WindowState == WindowState.FullScreen; };
         screen.SmallAsked += OpenSmall;
         noticeEnds.Tick += (_, _) => { EndNotice(); store.Settle(); };
         Notice.PlacementTarget = All;
@@ -290,7 +292,6 @@ public partial class MainWindow : Window
     {
         if (WindowState == WindowState.FullScreen) WindowState = before;
         else (before, WindowState) = (WindowState, WindowState.FullScreen);
-        screen.IsFull = WindowState == WindowState.FullScreen;
     }
 
     private void OpenSmall()

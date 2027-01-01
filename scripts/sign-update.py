@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the signed list that tells every installed app about a new version.
 
-Usage: scripts/sign-update.py KEY VERSION NEWS OUT mac=FILE windows=FILE android=FILE
+Usage: scripts/sign-update.py KEY VERSION NEWS OUT mac=FILE windows=FILE linux=FILE android=FILE
 The apps hold the public half of KEY in shared/updates.json and refuse everything else.
 """
 import base64, hashlib, json, pathlib, subprocess, sys

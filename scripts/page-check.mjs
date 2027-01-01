@@ -69,4 +69,12 @@ if (wide) {
   await call('Emulation.setDeviceMetricsOverride', { width: 1500, height: 860, deviceScaleFactor: 1, mobile: false }); await call('Page.navigate', { url: 'https://www.youtube.com/@3blue1brown/videos' }); await wait(5000); await shoot('menu');
   equal('no second menu', await run(`[...document.querySelectorAll('#guide-button,tp-yt-app-drawer,ytd-guide-renderer,ytd-mini-guide-renderer')].filter(x => x.checkVisibility() && x.offsetWidth).length + ' ' + document.querySelector('ytd-page-manager').getBoundingClientRect().left`), '0 0');
 }
+// The words beside a video are the video too: a click there must reach Otium, and YouTube's own player must not open.
+if (wide) {
+  await call('Page.navigate', { url: 'https://www.youtube.com/results?search_query=3blue1brown' }); await wait(5000);
+  const spot = await run(`(() => { const r = document.querySelector('ytd-video-renderer #metadata-line')?.getBoundingClientRect(); return r && [r.left + 5, r.top + r.height / 2] })()`);
+  if (!spot) { process.exitCode = 1; console.log('WRONG no video to click beside'); }
+  else { const had = await run('__said.length'); for (const type of ['mousePressed', 'mouseReleased']) await call('Input.dispatchMouseEvent', { type, x: spot[0], y: spot[1], button: 'left', clickCount: 1 }); await wait(1200);
+    equal('a click beside a video', await run(`location.pathname + ' ' + __said.slice(${had}).some(x => /watch/.test(x.open ?? x.link ?? x.url ?? JSON.stringify(x)))`), '/results true'); }
+}
 console.log('pictures:', dir); b.kill(); await wait(400); fs.rmSync(home, { recursive: true, force: true }); process.exit();

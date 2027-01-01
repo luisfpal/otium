@@ -14,9 +14,10 @@ sed -i '' "s|MARKETING_VERSION = [0-9.]*|MARKETING_VERSION = $VERSION|" apple/iP
 sed -i '' "s|\"version\": \"[0-9.]*\"|\"version\": \"$VERSION\"|" expo/app.json
 ./check
 scripts/build-windows.sh
+scripts/build-linux.sh
 (cd dist && rm -f Otium-Mac.zip && ditto -c -k --keepParent Otium.app Otium-Mac.zip)
-scripts/sign-update.py "$KEY" "$VERSION" "$NEWS" dist/update.json mac=dist/Otium-Mac.zip windows=dist/Otium-Setup.exe android=dist/Otium.apk
+scripts/sign-update.py "$KEY" "$VERSION" "$NEWS" dist/update.json mac=dist/Otium-Mac.zip windows=dist/Otium-Setup.exe linux=dist/Otium.deb android=dist/Otium.apk
 git add expo/app.json apple/Info.plist apple/iPhone/Otium.xcodeproj/project.pbxproj && git commit -qm "Release $VERSION"
 git push origin main
-gh release create "v$VERSION" dist/Otium.apk dist/Otium-Setup.exe dist/Otium-Mac.zip dist/update.json --title "Otium $VERSION" --notes "$NEWS"
+gh release create "v$VERSION" dist/Otium.apk dist/Otium-Setup.exe dist/Otium.deb dist/Otium-Mac.zip dist/update.json --title "Otium $VERSION" --notes "$NEWS"
 echo "release: v$VERSION is out"

@@ -10,6 +10,7 @@
 <p align="center">
   <a href="https://github.com/luisfpal/otium/releases/latest/download/Otium-Mac.zip"><img src="docs/media/icons/apple.svg" width="14" height="14" alt="">&nbsp;Mac</a> ·
   <a href="https://github.com/luisfpal/otium/releases/latest/download/Otium-Setup.exe"><img src="docs/media/icons/windows.svg" width="14" height="14" alt="">&nbsp;Windows</a> ·
+  <a href="https://github.com/luisfpal/otium/releases/latest/download/Otium.deb"><img src="docs/media/icons/linux.svg" width="14" height="14" alt="">&nbsp;Linux</a> ·
   <a href="https://github.com/luisfpal/otium/releases/latest/download/Otium.apk"><img src="docs/media/icons/android.svg" width="14" height="14" alt="">&nbsp;Android</a> ·
   <a href="https://luisfpal.github.io/otium/"><img src="docs/media/icons/ios.svg" width="14" height="14" alt="">&nbsp;iPhone,&nbsp;iPad</a>
 </p>
@@ -49,7 +50,7 @@
 
 Every app is written for its own system. What they must agree on lives once, in [`shared/`](shared), and each app's tests read the same cases from there, so a rule changed for one is changed for all.
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [libVLC](https://www.videolan.org/vlc/libvlc.html) do the heavy work on the Mac, Windows and Android, where every update is checked against a signature. iPhone and iPad use [YouTube.js](https://github.com/LuanRT/YouTube.js) and the system's own player.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [libVLC](https://www.videolan.org/vlc/libvlc.html) do the heavy work on the Mac, Windows, Linux and Android, where every update is checked against a signature. iPhone and iPad use [YouTube.js](https://github.com/LuanRT/YouTube.js) and the system's own player.
 
 <details>
 <summary><b>Install notes</b></summary>
@@ -57,6 +58,7 @@ Every app is written for its own system. What they must agree on lives once, in 
 
 - **Mac:** macOS 26 on Apple silicon. Move Otium to Applications. The first time, open **System Settings** > **Privacy & Security** > **Open Anyway**.
 - **Windows:** 10 or 11. The first time, press **More info**, then **Run anyway**.
+- **Linux:** Ubuntu 24.04 or later, Debian 13, Mint 22 and their like, on a 64-bit Intel or AMD computer. Open the file with the software installer, or run `sudo apt install ./Otium.deb`.
 - **Android:** 10 or later. Allow the installation once.
 - **iPhone and iPad:** Otium opens inside Expo Go, a free app from the App Store, [by invitation](https://luisfpal.github.io/otium/). Nothing to renew.
 
@@ -81,6 +83,7 @@ Every app is written for its own system. What they must agree on lives once, in 
 scripts/build-mac.sh        dist/Otium.app
 scripts/build-android.sh    dist/Otium.apk
 scripts/build-windows.sh    dist/Otium-Setup.exe, on Windows, Linux or a Mac
+scripts/build-linux.sh      dist/Otium.deb, on Linux or a Mac
 ```
 
 </details>
