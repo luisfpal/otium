@@ -23,6 +23,7 @@ public sealed class NameWindow : Window
             Spacing = 20,
             Children = { box, new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { leave, done } } },
         };
+        Look.Front(this);
         Opened += (_, _) => { box.Focus(); box.SelectAll(); };
     }
 

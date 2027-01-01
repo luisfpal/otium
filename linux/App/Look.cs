@@ -19,6 +19,9 @@ public static class Look
         KeyboardNavigation.SetTabNavigation(what, isAside ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
     }
 
+    /// <summary>Some desktops leave the keyboard with the window below, and then the first letter typed is lost.</summary>
+    public static void Front(Window window) => window.Opened += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(window.Activate, TimeSpan.FromMilliseconds(100));
+
     public static bool IsDark => Application.Current!.ActualThemeVariant == ThemeVariant.Dark;
 
     /// <summary>A colour of the app, which follows light and dark.</summary>

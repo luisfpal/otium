@@ -29,6 +29,7 @@ public partial class SaveWindow : Window
         Room.Child = rows;
         rows.Chosen += id => { if (store.Item(id) is { } item) Ask(item, rows); };
         rows.Asked += (id, at) => { if (store.Item(id) is { } item) Ask(item, at); };
+        Look.Front(this);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); else if (e.Key == Key.V && e.KeyModifiers == KeyModifiers.Control) Paste(); };
         Closed += (_, _) => store.EndChoosing();
         ShowReady();
