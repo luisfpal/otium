@@ -83,8 +83,8 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     public async Task Look()
     {
         var release = Release.Read(await Client.GetStringAsync(source.Latest), source.Key);
-        if (!release.IsNewerThan(installed) || !release.Files.TryGetValue("windows", out var file)) { Clean(); return; }
-        var ready = Path.Combine(folder, $"Otium-Setup-{release.Version}.exe");
+        if (!release.IsNewerThan(installed) || !release.Files.TryGetValue(OperatingSystem.IsLinux() ? "linux" : "windows", out var file)) { Clean(); return; }
+        var ready = Path.Combine(folder, $"Otium-Setup-{release.Version}{Path.GetExtension(file.Name)}");
         if (!File.Exists(ready) || Sum(ready) != file.Sha256)
         {
             Tell(release.Version, 0);
@@ -124,7 +124,16 @@ public sealed class AppUpdate(string shared, string installed, string folder)
     public void Finish(bool opens)
     {
         if (Setup is null) return;
+        if (OperatingSystem.IsLinux()) { if (opens) InstallPackage(Setup, Environment.ProcessId); return; }
         try { Process.Start(new ProcessStartInfo(Setup, opens ? "/OPEN" : "/S") { UseShellExecute = false }); }
+        catch (System.ComponentModel.Win32Exception error) { Trace.WriteLine(error); }
+    }
+
+    /// <summary>Linux puts an app in place only with his password, so it happens when he asks and never by itself. With or without it Otium opens again.</summary>
+    private static void InstallPackage(string package, int app)
+    {
+        const string steps = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; pkexec apt-get install -y \"$0\"; exec otium";
+        try { Process.Start(new ProcessStartInfo("setsid", ["sh", "-c", steps, package, $"{app}"])); }
         catch (System.ComponentModel.Win32Exception error) { Trace.WriteLine(error); }
     }
 }

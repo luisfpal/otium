@@ -1,0 +1,31 @@
+<Window x:Class="Otium.SaveWindow" xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="using:Otium"
+        Title="{o:Say Save}" Width="600" MinHeight="260" MaxHeight="680" SizeToContent="Height" WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False" Background="{DynamicResource Back}">
+  <Grid>
+    <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40,48">
+      <TextBlock Text="{o:Say 'Copy one link, many links or a playlist'}" Classes="Text Headline" TextAlignment="Center"/>
+      <Button x:Name="FirstPaste" Classes="Press Capsule Main" HorizontalAlignment="Center" MinWidth="180" Margin="0,24,0,0" Click="Paste"/>
+    </StackPanel>
+    <DockPanel x:Name="Full">
+      <DockPanel x:Name="Head" DockPanel.Dock="Top" Margin="20,12,12,4">
+        <Button DockPanel.Dock="Right" Classes="Press Round" ToolTip.Tip="{o:Say Leave out all}" AutomationProperties.Name="{o:Say Leave out all}" Click="LeaveAll"><o:Icon Is="close"/></Button>
+        <TextBlock x:Name="CountText" Classes="Text Headline"/>
+      </DockPanel>
+      <DockPanel DockPanel.Dock="Bottom" Margin="20">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+          <Button Classes="Press Capsule" Padding="0" Width="44" Height="44" Margin="0,0,12,0" ToolTip.Tip="{o:Say Paste more links}" AutomationProperties.Name="{o:Say Paste more links}" Click="Paste"><o:Icon Is="paste"/></Button>
+          <Button x:Name="SaveButton" Classes="Press Capsule Main" Height="44" IsDefault="True" Click="Save"/>
+        </DockPanel>
+        <Border DockPanel.Dock="Left" CornerRadius="20" Background="{DynamicResource Fill}" Padding="4">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="VideoHalf" Classes="Half" Click="ChooseVideo" Content="{o:Say Video}"/>
+            <RadioButton x:Name="SoundHalf" Classes="Half" Click="ChooseSound" Content="{o:Say Sound}"/>
+          </StackPanel>
+        </Border>
+        <Button x:Name="QualityButton" Classes="Press" HorizontalAlignment="Right" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Click="AskQuality"/>
+      </DockPanel>
+      <StackPanel x:Name="ReadingRoom" DockPanel.Dock="Top" Margin="28,0,20,0"/>
+      <Border x:Name="Room"/>
+    </DockPanel>
+    <TextBlock x:Name="NoticeText" Classes="Text Detail" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16" TextWrapping="Wrap"/>
+  </Grid>
+</Window>

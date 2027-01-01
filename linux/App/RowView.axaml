@@ -1,0 +1,29 @@
+<UserControl x:Class="Otium.RowView" xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="using:Otium" x:DataType="o:Row">
+  <StackPanel>
+    <TextBlock Text="{Binding Heading}" IsVisible="{Binding Heading, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="Text Title" FontSize="17" Margin="8,16,8,4"/>
+    <Border Classes="Fill" Classes.picked="{Binding IsPicked}" CornerRadius="12" Padding="8">
+      <Grid ColumnDefinitions="112,*,Auto">
+        <Border Width="112" Height="63" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource Fill}">
+          <Panel>
+            <o:Icon Is="{Binding KindIcon}" Size="22" TextElement.Foreground="{DynamicResource Soft}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+            <Border Background="#73000000" IsVisible="{Binding IsNow}"><o:Icon Is="{Binding NowIcon}" Size="26" TextElement.Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+            <Border CornerRadius="4" Background="#B3000000" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="4" Padding="4,1" IsVisible="{Binding Length, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <StackPanel Orientation="Horizontal"><o:Icon Is="song" Size="11" TextElement.Foreground="White" IsVisible="{Binding IsSong}" VerticalAlignment="Center"/><TextBlock Text="{Binding Length}" Classes="Text Detail" FontSize="11" Foreground="White"/></StackPanel>
+            </Border>
+          </Panel>
+        </Border>
+        <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" Classes="Text Title" TextWrapping="Wrap" MaxLines="2"/>
+          <TextBlock Text="{Binding Detail}" Classes="Text Detail" Margin="0,2,0,0" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <Border Height="3" CornerRadius="1.5" Margin="0,6,0,0" ClipToBounds="True" Background="{DynamicResource High}" IsVisible="{Binding HasProgress}">
+            <Border Background="{DynamicResource Accent}" RenderTransformOrigin="0,0" RenderTransform="{Binding Part}"/>
+          </Border>
+        </StackPanel>
+        <Button Grid.Column="2" IsVisible="{Binding HasButton}" Classes="Press" Padding="8,0" Click="Act" ToolTip.Tip="{Binding ButtonName}" AutomationProperties.Name="{Binding ButtonName}">
+          <StackPanel Orientation="Horizontal"><o:Icon Is="{Binding ButtonIcon}" Size="18" VerticalAlignment="Center"/><TextBlock Text="{Binding ButtonText}" Margin="6,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ButtonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+  </StackPanel>
+</UserControl>

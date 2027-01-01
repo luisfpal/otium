@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Otium</RootNamespace>
+    <AssemblyName>Otium</AssemblyName>
+    <NoWarn>$(NoWarn);CA1416;AVLN3001</NoWarn>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
+    <ProjectReference Include="../../windows/Core/Otium.Core.csproj" />
+    <!-- One set of icons for every device. -->
+    <EmbeddedResource Include="../../android/app/src/main/res/drawable/ic_*.xml" LinkBase="Icons" LogicalName="%(Filename)" />
+    <AvaloniaResource Include="../../docs/icon.png" Link="icon.png" />
+    <Content Include="../../shared/**/*.*" LinkBase="shared" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../vendor/linux/**" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup><Using Include="Otium.Tongue" Static="true" /></ItemGroup>
+</Project>

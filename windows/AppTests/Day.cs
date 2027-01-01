@@ -155,7 +155,9 @@ public static class Day
         await Until(() => player.IsPlaying && player.Time > 0.5, 15, "the one to delete");
         player.Stop();
         LibraryView.Discard(store, [last.Id], withFiles: true);
-        Check(!File.Exists(last.File) && store.Item(last.Id) is null, "a playing file deleted");
+        Check(File.Exists(last.File) && store.Item(last.Id) is null, "deleted, and he can still take it back");
+        store.Settle();
+        Check(!File.Exists(last.File), "its file gone once he cannot");
     }
 
     /// <summary>What is his: no buttons of YouTube's, headings by channel, several at once, and taking it back.</summary>

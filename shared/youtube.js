@@ -363,7 +363,10 @@
   };
 
   document.addEventListener('click', e => {
-    const path = e.composedPath(), a = path.find(n => n.tagName === 'A' && n.href);
+    const path = e.composedPath();
+    // The text beside a picture opens the video too, and YouTube would do that in its own player.
+    const box = path.find(n => n.matches?.(card)), inside = path.slice(0, path.indexOf(box));
+    const a = path.find(n => n.tagName === 'A' && n.href) || (box && !inside.some(n => n.matches?.('button,input,[role=button],[role=menu]')) ? [...box.querySelectorAll('a[href*="/watch?"]')].find(picture) : null);
     if (!a) return;
     if (path.some(n => n.classList?.contains('who'))) { e.preventDefault(); e.stopImmediatePropagation(); return void visit(a.who, a.href); }
     const list = playlist(a), link = video(a), saves = path.some(n => n.classList?.contains('otium-save')), marks = path.some(n => n.classList?.contains('otium-mark'));

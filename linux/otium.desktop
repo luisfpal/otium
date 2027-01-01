@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Otium
+GenericName=Media player
+GenericName[es]=Reproductor multimedia
+GenericName[de]=Medienplayer
+GenericName[fr]=Lecteur multimédia
+GenericName[it]=Lettore multimediale
+GenericName[pt]=Leitor multimédia
+Comment=Your songs, videos and YouTube, in peace
+Exec=otium %F
+Icon=otium
+Terminal=false
+StartupWMClass=otium
+Categories=AudioVideo;Audio;Video;Player;
+Keywords=Video;Music;Player;YouTube;
+MimeType=video/mp4;video/x-m4v;video/quicktime;video/x-matroska;video/webm;video/x-msvideo;video/avi;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/ogg;video/3gpp;video/divx;video/x-ms-asf;application/vnd.rn-realmedia;audio/mpeg;audio/mp4;audio/x-m4a;audio/aac;audio/flac;audio/x-flac;audio/wav;audio/x-wav;audio/x-aiff;audio/ogg;audio/x-opus+ogg;audio/x-ms-wma;audio/x-ape;audio/x-matroska;audio/ac3;audio/amr;audio/midi;audio/x-wavpack;audio/x-tta;

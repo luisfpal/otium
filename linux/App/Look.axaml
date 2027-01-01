@@ -1,0 +1,103 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="using:Otium">
+  <!-- Every colour and measure in the app: warm paper, ink and clay. -->
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Back" Color="#FAF8F4"/><SolidColorBrush x:Key="Side" Color="#F3EFE7"/><SolidColorBrush x:Key="Ink" Color="#171513"/><SolidColorBrush x:Key="Soft" Color="#615B52"/>
+          <SolidColorBrush x:Key="Fill" Color="#EBE6DC"/><SolidColorBrush x:Key="High" Color="#DFD8CB"/><SolidColorBrush x:Key="Accent" Color="#94441F"/><SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/><SolidColorBrush x:Key="Bad" Color="#B3261E"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Back" Color="#121110"/><SolidColorBrush x:Key="Side" Color="#1C1B19"/><SolidColorBrush x:Key="Ink" Color="#EEE9DF"/><SolidColorBrush x:Key="Soft" Color="#A69F93"/>
+          <SolidColorBrush x:Key="Fill" Color="#272522"/><SolidColorBrush x:Key="High" Color="#403C37"/><SolidColorBrush x:Key="Accent" Color="#E5A076"/><SolidColorBrush x:Key="OnAccent" Color="#2A1408"/><SolidColorBrush x:Key="Bad" Color="#FF8A80"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <ControlTemplate x:Key="Part" TargetType="RepeatButton"><Panel Background="Transparent"><Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"/></Panel></ControlTemplate>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="TextBlock.Text"><Setter Property="FontSize" Value="14"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style Selector="TextBlock.Title"><Setter Property="FontWeight" Value="Medium"/></Style>
+  <Style Selector="TextBlock.Detail"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Soft}"/><Setter Property="FontFeatures" Value="+tnum"/></Style>
+  <Style Selector="TextBlock.Headline"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+
+  <!-- Gives under the finger. "on" is the accent. -->
+  <Style Selector="Button.Press">
+    <Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="Transparent"/><Setter Property="CornerRadius" Value="20"/>
+    <Setter Property="Padding" Value="12,0"/><Setter Property="MinHeight" Value="40"/><Setter Property="MinWidth" Value="40"/><Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="FocusAdorner" Value="{x:Null}"/><Setter Property="RenderTransform" Value="none"/>
+    <Setter Property="Template"><ControlTemplate TargetType="Button">
+      <Panel Background="Transparent">
+        <Border x:Name="Fill" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"/>
+        <Border x:Name="Over" Background="{TemplateBinding Foreground}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0"/>
+        <Border x:Name="Ring" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="2" BorderBrush="{DynamicResource Accent}" IsVisible="False"/>
+        <ContentPresenter x:Name="What" Content="{TemplateBinding Content}" Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" FontWeight="{TemplateBinding FontWeight}"/>
+      </Panel>
+    </ControlTemplate></Setter>
+    <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12"/></Transitions></Setter>
+  </Style>
+  <Style Selector="Button.Press:pointerover /template/ Border#Over"><Setter Property="Opacity" Value="0.08"/></Style>
+  <Style Selector="Button.Press:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True"/></Style>
+  <Style Selector="Button.Press:disabled"><Setter Property="Opacity" Value="0.35"/></Style>
+  <Style Selector="Button.Press:pressed"><Setter Property="RenderTransform" Value="scale(0.94)"/></Style>
+  <Style Selector="Button.Press.on"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
+  <Style Selector="Button.Round"><Setter Property="Padding" Value="0"/><Setter Property="Width" Value="40"/><Setter Property="Height" Value="40"/></Style>
+  <Style Selector="Button.Capsule"><Setter Property="Background" Value="{DynamicResource Fill}"/><Setter Property="Padding" Value="20,0"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="Button.Main"><Setter Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="{DynamicResource OnAccent}"/></Style>
+
+  <!-- A place in the side of the window, or one half of a choice of two. -->
+  <Style Selector="RadioButton.Place">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="14"/><Setter Property="Height" Value="40"/><Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template"><ControlTemplate TargetType="RadioButton">
+      <Panel Background="Transparent"><Border x:Name="Fill" CornerRadius="8"/><ContentPresenter Content="{TemplateBinding Content}" Margin="12,0" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/></Panel>
+    </ControlTemplate></Setter>
+  </Style>
+  <Style Selector="RadioButton.Place:pointerover /template/ Border#Fill"><Setter Property="Background" Value="{DynamicResource Fill}"/></Style>
+  <Style Selector="RadioButton.Place:focus-visible /template/ Border#Fill"><Setter Property="Background" Value="{DynamicResource Fill}"/></Style>
+  <Style Selector="RadioButton.Place:checked /template/ Border#Fill"><Setter Property="Background" Value="{DynamicResource High}"/></Style>
+  <Style Selector="RadioButton.Half">
+    <Setter Property="Foreground" Value="{DynamicResource Soft}"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><ControlTemplate TargetType="RadioButton">
+      <Border x:Name="Fill" CornerRadius="16" Background="Transparent"><ContentPresenter Content="{TemplateBinding Content}" Margin="20,0" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/></Border>
+    </ControlTemplate></Setter>
+  </Style>
+  <Style Selector="RadioButton.Half:checked /template/ Border#Fill"><Setter Property="Background" Value="{DynamicResource High}"/></Style>
+  <Style Selector="RadioButton.Half:checked"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+
+  <!-- One line of the settings, on or off. -->
+  <Style Selector="CheckBox.Switch">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="56"/><Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="Template"><ControlTemplate TargetType="CheckBox">
+      <DockPanel Background="Transparent">
+        <Border x:Name="Track" DockPanel.Dock="Right" Width="44" Height="24" CornerRadius="12" Margin="16,0,0,0" VerticalAlignment="Center" Background="{DynamicResource High}">
+          <Ellipse x:Name="Knob" Width="14" Height="14" Margin="5,0" HorizontalAlignment="Left" Fill="{DynamicResource Soft}"/>
+        </Border>
+        <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+      </DockPanel>
+    </ControlTemplate></Setter>
+  </Style>
+  <Style Selector="CheckBox.Switch:checked /template/ Border#Track"><Setter Property="Background" Value="{DynamicResource Accent}"/></Style>
+  <Style Selector="CheckBox.Switch:checked /template/ Ellipse#Knob"><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Fill" Value="{DynamicResource OnAccent}"/></Style>
+
+  <!-- The line for time, speed and sleep. The whole height takes the mouse. -->
+  <Style Selector="Slider.Line">
+    <Setter Property="Height" Value="40"/><Setter Property="MinHeight" Value="40"/><Setter Property="FocusAdorner" Value="{x:Null}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#40FFFFFF"/><Setter Property="Maximum" Value="1"/>
+    <Setter Property="Template"><ControlTemplate TargetType="Slider">
+      <Track x:Name="PART_Track" Orientation="Horizontal" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}">
+        <Track.DecreaseButton><RepeatButton x:Name="PART_DecreaseButton" Focusable="False" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{TemplateBinding Foreground}" Template="{StaticResource Part}"/></Track.DecreaseButton>
+        <Track.IncreaseButton><RepeatButton x:Name="PART_IncreaseButton" Focusable="False" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{TemplateBinding Background}" Template="{StaticResource Part}"/></Track.IncreaseButton>
+        <Thumb Width="14" Height="40" Foreground="{TemplateBinding Foreground}"><Thumb.Template><ControlTemplate TargetType="Thumb"><Panel Background="Transparent"><Ellipse Width="14" Height="14" Fill="{TemplateBinding Foreground}"/></Panel></ControlTemplate></Thumb.Template></Thumb>
+      </Track>
+    </ControlTemplate></Setter>
+  </Style>
+
+  <Style Selector="ListBox.Rows"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="12,0"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/></Style>
+  <Style Selector="ListBox.Rows ListBoxItem">
+    <Setter Property="Padding" Value="0"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template"><ControlTemplate TargetType="ListBoxItem"><ContentPresenter Background="Transparent" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/></ControlTemplate></Setter>
+  </Style>
+  <Style Selector="ListBox.Rows ListBoxItem:pointerover Border.Fill"><Setter Property="Background" Value="{DynamicResource Fill}"/></Style>
+  <Style Selector="ListBox.Rows ListBoxItem:focus-visible Border.Fill"><Setter Property="Background" Value="{DynamicResource Fill}"/></Style>
+  <Style Selector="Border.Fill.picked"><Setter Property="Background" Value="{DynamicResource High}"/></Style>
+  <Style Selector="ListBox.Rows ListBoxItem:pointerover Border.Fill.picked"><Setter Property="Background" Value="{DynamicResource High}"/></Style>
+</Styles>

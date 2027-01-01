@@ -25,6 +25,20 @@ get() { # url file sha256
   mv "$2.part" "$2"
 }
 
+# Linux. "fetch-engine.sh linux" stops here. FFmpeg and VLC come from the distribution.
+linux() {
+  mkdir -p vendor/linux
+  get "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP/yt-dlp_linux.zip" vendor/yt-dlp_linux.zip 37490532c844b62736f0625b355ef7af7f9006ffc7a7fcb51a4a0edd07294367
+  get "https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/qjs-linux-x86_64" vendor/linux/qjs 85ded23b9fabe8c1644fc40a8d2bbdd71157affcbd807359c618cc717ee24d7d
+  if [ "$(cat vendor/linux/yt-dlp/VERSION 2>/dev/null)" != "$YTDLP" ]; then
+    rm -rf vendor/linux/yt-dlp && mkdir vendor/linux/yt-dlp
+    unpack vendor/yt-dlp_linux.zip vendor/linux/yt-dlp
+    echo "$YTDLP" > vendor/linux/yt-dlp/VERSION
+  fi
+  chmod +x vendor/linux/qjs vendor/linux/yt-dlp/yt-dlp_linux
+}
+if [ "${1:-}" = linux ]; then linux; echo "fetch-engine: ready for Linux"; exit 0; fi
+
 # Windows. "fetch-engine.sh windows" stops here, "fetch-engine.sh" brings all.
 mkdir -p vendor/windows
 get "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP/yt-dlp_win.zip" vendor/yt-dlp_win.zip 838224680e56894d2873fad6441c29a6f52641d96f7ecfd03dd3c799be53a9d7
@@ -61,4 +75,5 @@ if [ "$(cat vendor/yt-dlp/VERSION 2>/dev/null)" != "$YTDLP" ]; then
 fi
 [ -x vendor/ffmpeg ] || { unzip -q -o vendor/ffmpeg.zip ffmpeg -d vendor && chmod +x vendor/ffmpeg; }
 chmod +x vendor/qjs
+linux
 echo "fetch-engine: ready"

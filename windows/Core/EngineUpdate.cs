@@ -6,7 +6,8 @@ namespace Otium;
 /// <summary>Keeps yt-dlp current, because YouTube changes and an old engine stops working.</summary>
 public sealed class EngineUpdate(string bundled, string bundledVersion, string folder)
 {
-    private const string Asset = "yt-dlp_win.zip", Program = "yt-dlp.exe", Release = "https://github.com/yt-dlp/yt-dlp/releases/";
+    private static readonly string Asset = OperatingSystem.IsLinux() ? "yt-dlp_linux.zip" : "yt-dlp_win.zip", Program = OperatingSystem.IsLinux() ? "yt-dlp_linux" : "yt-dlp.exe";
+    private const string Release = "https://github.com/yt-dlp/yt-dlp/releases/";
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
 
     /// <summary>The newest engine on this computer. Versions are dates, so text order is time order.</summary>
@@ -41,6 +42,7 @@ public sealed class EngineUpdate(string bundled, string bundledVersion, string f
         var fresh = Path.Combine(folder, "unpacking");
         if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
         await Task.Run(() => ZipFile.ExtractToDirectory(new MemoryStream(archive), fresh));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Path.Combine(fresh, Program), (UnixFileMode)0b111_101_101);
         var starts = await Engine.Run(Path.Combine(fresh, Program), ["--version"], null, default);
         if (starts.Output.FirstOrDefault() != latest) throw new InvalidDataException($"yt-dlp {latest} does not start: {starts.Errors}");
         Directory.Move(fresh, Path.Combine(folder, latest));

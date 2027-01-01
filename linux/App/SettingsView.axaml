@@ -1,0 +1,29 @@
+<UserControl x:Class="Otium.SettingsView" xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="using:Otium">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="Text Headline" Height="26" Margin="20,15" Text="{o:Say Settings}"/>
+    <ScrollViewer>
+      <StackPanel Margin="20,0" MaxWidth="640" HorizontalAlignment="Left">
+        <CheckBox x:Name="GoesOn" Classes="Switch" Content="{o:Say Play the next video by itself}" Click="TurnGoesOn"/>
+        <CheckBox x:Name="Minds" Classes="Switch" Click="TurnMinds">
+          <StackPanel><TextBlock Classes="Text" Text="{o:Say 'Ask if I\'m still there'}"/><TextBlock Classes="Text Detail" TextWrapping="Wrap" Margin="0,2,0,0" Text="{o:Say 'After 2 hours of YouTube, or 4 hours of your own files, without a touch.'}"/></StackPanel>
+        </CheckBox>
+        <DockPanel MinHeight="56">
+          <Button x:Name="BackButton" DockPanel.Dock="Right" Classes="Press" Foreground="{DynamicResource Accent}" Margin="0,0,-12,0" Click="AskBack"/>
+          <TextBlock Classes="Text" Text="{o:Say Skip back}"/>
+        </DockPanel>
+        <DockPanel MinHeight="56">
+          <Button x:Name="AheadButton" DockPanel.Dock="Right" Classes="Press" Foreground="{DynamicResource Accent}" Margin="0,0,-12,0" Click="AskAhead"/>
+          <TextBlock Classes="Text" Text="{o:Say Skip forward}"/>
+        </DockPanel>
+        <DockPanel MinHeight="56">
+          <Button x:Name="LanguageButton" DockPanel.Dock="Right" Classes="Press" Foreground="{DynamicResource Accent}" Margin="0,0,-12,0" Click="AskLanguage"/>
+          <TextBlock Classes="Text" Text="{o:Say Language}"/>
+        </DockPanel>
+        <DockPanel MinHeight="56">
+          <Button x:Name="LookButton" DockPanel.Dock="Right" Classes="Press Round" Margin="0,0,-10,0" ToolTip.Tip="{o:Say Check for a newer version}" AutomationProperties.Name="{o:Say Check for a newer version}" Click="Look"><o:Icon Is="retry" Size="18"/></Button>
+          <StackPanel VerticalAlignment="Center"><TextBlock x:Name="VersionText" Classes="Text"/><TextBlock x:Name="VersionSays" Classes="Text Detail" Margin="0,2,0,0"/></StackPanel>
+        </DockPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>
