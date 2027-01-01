@@ -45,7 +45,7 @@
 ## How it works
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/how-dark.svg"><img src="docs/media/how-light.svg" alt="Your files and YouTube go through one set of shared rules into four native apps. The engines run on your device, with no server in between." width="100%"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/how-dark.svg"><img src="docs/media/how-light.svg" alt="Your files and YouTube go through one set of shared rules into five native apps. The engines run on your device, with no server in between." width="100%"></picture>
 </p>
 
 Every app is written for its own system. What they must agree on lives once, in [`shared/`](shared), and each app's tests read the same cases from there, so a rule changed for one is changed for all.
