@@ -339,11 +339,24 @@ class PlayerTest {
         onMain { player.watch(films[0].link, films[0].title, films.subList(1, 2)) }
         assertEquals(Repeat.Off to 1f, get { player.queue.repeat to player.speed })
         assertTrue(until(10) { player.isPlaying && player.time > 300 })
-        onMain { player.seek(5_500) }
-        assertTrue(until(12) { player.now?.title == "Film 2" && player.time > 300 })
+        // On repeat it goes round too, though another waits behind it and may play by itself.
         onMain { player.turnRepeat() }
+        repeat(2) {
+            onMain { player.seek(5_500) }
+            assertTrue(until(4) { player.time > 5_000 })
+            assertTrue(until(8) { player.time in 300..4_000 })
+            assertEquals("Film 1" to Repeat.One, get { player.now?.title to player.queue.repeat })
+        }
+        onMain { player.turnRepeat(); player.seek(5_500) }
+        assertTrue(until(12) { player.now?.title == "Film 2" && player.time > 300 })
+        // The other way round: YouTube repeats, his library does not.
+        onMain { player.turnRepeat(); player.play(song, listOf(song)) }
+        assertEquals(Repeat.One, get { player.queue.repeat })
+        onMain { player.turnRepeat(); player.watch(films[0].link, films[0].title, films.subList(1, 2)) }
         assertEquals(Repeat.One, get { player.queue.repeat })
         onMain { player.turnRepeat(); player.play(song, listOf(song)) }
+        assertEquals(Repeat.Off, get { player.queue.repeat })
+        onMain { repeat(2) { player.turnRepeat() } }
         assertEquals(Repeat.One to 1.5f, get { player.queue.repeat to player.speed })
     }
 

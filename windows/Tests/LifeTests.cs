@@ -456,14 +456,31 @@ public class LifeTests
         Assert.Equal((Repeat.One, 1.5), (player.Queue.Repeat, player.Speed));
         await player.Watch(films[0].Link, "1", [films[1]]);
         Assert.Equal((Repeat.Off, 1.0), (player.Queue.Repeat, player.Speed));
+        // On repeat it goes round too, however many wait behind it and though the next one may play by itself.
+        player.TurnRepeat();
+        for (var round = 0; round < 3; round++)
+        {
+            desk.Clock = desk.Clock.AddMinutes(1);
+            desk.Backend.Say(new Report.Playing(true), new Report.Time(3), new Report.Ended());
+            Assert.Equal((items[1].Id, Repeat.One, 0), (player.Now?.Id, player.Queue.Repeat, player.At));
+        }
+        Assert.Equal((Repeat.One, Repeat.One), (store.Settings.Repeat, store.Settings.RepeatYouTube));
+        player.TurnRepeat();
+        Assert.Equal((Repeat.One, Repeat.Off), (store.Settings.Repeat, store.Settings.RepeatYouTube));
         desk.Clock = desk.Clock.AddMinutes(1);
         desk.Backend.Say(new Report.Playing(true), new Report.Time(3), new Report.Ended());
         Assert.Equal(items[2].Id, player.Now?.Id);
+        // The other way round: YouTube repeats, his library does not.
         player.TurnRepeat();
+        player.Play(items[0], items);
+        player.TurnRepeat();
+        Assert.Equal((Repeat.Off, Repeat.One), (store.Settings.Repeat, store.Settings.RepeatYouTube));
+        await player.Watch(films[0].Link, "1", [films[1]]);
         Assert.Equal(Repeat.One, player.Queue.Repeat);
         player.TurnRepeat();
-        Assert.Equal(Repeat.Off, player.Queue.Repeat);
         player.Play(items[0], items);
+        player.TurnRepeat();
+        player.TurnRepeat();
         Assert.Equal((Repeat.One, 1.5), (player.Queue.Repeat, player.Speed));
     });
 

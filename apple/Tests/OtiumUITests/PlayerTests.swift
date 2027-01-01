@@ -111,11 +111,26 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         player.quiet = { 0 }
         player.watch(films[0].link, title: "1", after: [films[1]])
         #expect(player.queue.repeat == .off && player.speed == 1)
-        try await wait(8) { player.now?.id == items[2].id }
+        // On repeat it goes round too, though another waits behind it and may play by itself.
         player.turnRepeat()
+        for _ in 0..<2 {
+            try await wait(8) { player.time > 1 }
+            try await wait(8) { player.time < 0.9 }
+            #expect(player.now?.id == items[1].id && player.queue.repeat == .one && player.at == 0)
+        }
+        player.turnRepeat()
+        try await wait(8) { player.now?.id == items[2].id }
+        // The other way round: YouTube repeats, his library does not.
+        player.turnRepeat()
+        player.play(items[0], among: items)
         #expect(player.queue.repeat == .one)
         player.turnRepeat()
+        player.watch(films[0].link, title: "1", after: [films[1]])
+        #expect(player.queue.repeat == .one)
+        player.turnRepeat()
+        player.play(items[0], among: items)
         #expect(player.queue.repeat == .off)
+        while player.queue.repeat != .one { player.turnRepeat() }
         player.play(items[0], among: items)
         #expect(player.queue.repeat == .one && player.speed == 1.5)
         player.stop()
@@ -330,6 +345,28 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         player.pause()
         store.save(player.now!.link!, title: player.now?.title, channel: player.now?.channel, as: store.shared.format("audio-m4a"))
         try await wait(60) { store.items[0].file != nil }
+        player.stop()
+    }
+
+    /// Straight from YouTube, to its real end: round again on repeat, and on to the next one without.
+    @Test(.enabled(if: live)) func aVideoOnYouTubeRepeats() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let player = desk.player(try desk.open())
+        let links = ["jNQXAC9IVRw", "aqz-KE-bpKQ"].map { URL(string: "https://www.youtube.com/watch?v=\($0)")! }
+        player.quiet = { 0 }
+        player.watch(links[0], title: "First", after: [Film(link: links[1], title: "Second")])
+        player.turnRepeat()
+        for _ in 0..<2 {
+            try await wait(25) { player.time > 1 && player.length > 15 }
+            player.seek(to: player.length - 2)
+            try await wait(10) { player.time > 16 }
+            try await wait(15) { player.time > 0.3 && player.time < 5 && player.isPlaying }
+            #expect(player.now?.link == links[0] && player.at == 0)
+        }
+        player.turnRepeat()
+        player.seek(to: player.length - 2)
+        try await wait(25) { player.now?.link == links[1] && player.time > 0.3 }
         player.stop()
     }
 
