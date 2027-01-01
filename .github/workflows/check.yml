@@ -24,7 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: scripts/build-mac.sh
-      - run: swift test --package-path apple
+      # One at a time: together they starve the web page on this small Mac.
+      - run: swift test --no-parallel --package-path apple
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: mac-pictures, path: build/looks }
@@ -45,10 +46,12 @@ jobs:
       - run: scripts/build-windows.sh
       - run: dotnet test windows/Tests
       - name: A day in the real app
+        if: always()
         run: |
           dotnet publish windows/AppTests -c Release -o build/windows/Day
           build/windows/Day/Otium.AppTests.exe pictures
       - name: An update, as the button in the app starts it
+        if: always()
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing

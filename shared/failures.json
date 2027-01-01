@@ -9,7 +9,7 @@
     {"match": ["in your country", "in your location"], "say": "This video is blocked in your country."},
     {"match": ["premieres in", "live event will begin"], "say": "This has not aired yet."},
     {"match": ["no space left"], "say": "There is no space left on this device."},
-    {"match": ["failed to resolve", "getaddrinfo", "nodename nor servname", "no address associated", "network is unreachable", "timed out", "connection refused", "connection reset", "unable to connect"], "say": "No connection."},
+    {"match": ["failed to resolve", "getaddrinfo", "nodename nor servname", "no address associated", "network is unreachable", "timed out", "connection refused", "connection reset", "unable to connect", "winerror 100", "connection aborted", "connectionreseterror", "failed to establish a new connection", "remote end closed connection", "more expected"], "say": "No connection."},
     {"match": ["video unavailable", "video is unavailable", "video is not available", "video isn't available", "no longer available", "has been removed", "account associated with this video has been terminated", "playlist does not exist"], "say": "This video is no longer available."}
   ]
 }

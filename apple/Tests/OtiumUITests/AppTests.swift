@@ -21,9 +21,9 @@ private actor SlowLists: MediaEngine {
 /// GitHub's Mac is several times slower than a real one.
 private let patience = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 4.0
 
-@MainActor func until(_ seconds: Double, _ holds: () async -> Bool) async throws {
+@MainActor func until(_ seconds: Double, at: SourceLocation = #_sourceLocation, _ holds: () async -> Bool) async throws {
     let end = Date.now + seconds * patience
-    while await !holds() { try #require(Date.now < end); try await Task.sleep(for: .milliseconds(50)) }
+    while await !holds() { try #require(Date.now < end, sourceLocation: at); try await Task.sleep(for: .milliseconds(50)) }
 }
 
 @MainActor final class Desk {

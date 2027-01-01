@@ -63,6 +63,16 @@ public class CoreTests
         Assert.True(shared.Explain("ERROR: nsig extraction failed").EngineMayBeOld);
     }
 
+    /// <summary>As the engine writes them. Windows says it in its own language, and only the number is always the same.</summary>
+    [Theory]
+    [InlineData("ERROR: [youtube] x: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed>")]
+    [InlineData("ERROR: unable to download video data: HTTPSConnection(host='a', port=443): Failed to establish a new connection: [WinError 10061] Es konnte keine Verbindung hergestellt werden")]
+    [InlineData("ERROR: unable to download video data: <urlopen error [WinError 10051] A socket operation was attempted to an unreachable network>")]
+    [InlineData("ERROR: unable to download video data: ('Connection aborted.', ConnectionResetError(10054, 'An existing connection was forcibly closed by the remote host', None, 10054, None))")]
+    [InlineData("ERROR: unable to download video data: [WinError 10060] A connection attempt failed because the connected party did not properly respond")]
+    [InlineData("ERROR: 1048576 bytes read, 52428800 more expected")]
+    public void ALostConnectionIsKnownInAnyWords(string said) => Assert.Equal("No connection.", shared.Explain(said).Message);
+
     [Fact] public void PlaylistsInsideChannelsAreFlattened()
     {
         var list = Engine.ParseEntries("""{"title":"C","entries":[{"title":"Videos","entries":[{"url":"https://www.youtube.com/watch?v=aqz-KE-bpKQ","title":"A","duration":61.0}]},{"url":"https://www.youtube.com/shorts/NxYEzbbpk-4","title":"B"}]}""")!;
