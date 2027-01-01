@@ -40,7 +40,7 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
 
     private Asked? asked;
     /// <summary>How a video can be watched now, without saving it.</summary>
-    public Asked Asked => asked ??= new(Ask);
+    public Asked Asked { get => asked ??= new(Ask); set => asked = value; }
 
     private async Task<Stream> Ask(string link, CancellationToken stop)
     {

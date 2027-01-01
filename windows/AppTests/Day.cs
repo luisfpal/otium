@@ -131,6 +131,8 @@ public static class Day
         await Own();
         if (Environment.GetEnvironmentVariable("OTIUM_LIVE") == "1") await YouTube();
 
+        // Nobody answers here, so what these machines hear from YouTube changes nothing.
+        store.Engine.Asked = new(async (_, stop) => { await Task.Delay(Timeout.Infinite, stop); throw new InvalidOperationException(); });
         // Whatever YouTube answers here, the link can be sent. Last, since Windows' own panel stays over the app.
         _ = player.Watch("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny", [new("https://www.youtube.com/watch?v=aircAruvnKk", "Neural networks"), new("https://www.youtube.com/watch?v=NxYEzbbpk-4", "Another one")]);
         var share = (Button)All(window).OfType<PlayerView>().First().FindName("ShareButton");
@@ -148,6 +150,14 @@ public static class Day
         await Task.Delay(1500);
         Console.WriteLine($"ok   shared{(Clipboard.ContainsText() && Clipboard.GetText().Contains("aqz-KE-bpKQ") ? ", by copying the link" : " with Windows' panel")}");
         player.Stop();
+
+        // Refused: it goes to YouTube's own page by itself, and nothing is said.
+        store.Engine.Asked = new((_, _) => throw new DownloadFailure("refused", false, isForPage: true));
+        await player.Watch("https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny");
+        var view = All(window).OfType<YouTubeView>().First();
+        await Until(() => !player.IsOpen && player.Now is null && player.Failure is null && view.Visibility == Visibility.Visible, 10, "a refused video in YouTube's own page");
+        await Task.Delay(6000);
+        await Picture("12 refused");
 
         // Deleted while it plays: its file goes too.
         var last = store.Items.First(item => item.Kind == Kind.Video && item.File is not null);
