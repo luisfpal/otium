@@ -39,8 +39,14 @@ export const player = () => state;
 export const touch = () => { touched = Date.now(); };
 export const usePlayer = () => useSyncExternalStore(tell => { listeners.add(tell); return () => listeners.delete(tell); }, player);
 
+/** How he likes it: apart for his own library and for YouTube, where a video that repeats is not what he wants after a song that does. */
+function likes(isYouTube: boolean): { speed: number; repeat: Repeat } {
+  const { speed, repeat, speedYouTube, repeatYouTube } = shelf().habits;
+  return isYouTube ? { speed: speedYouTube ?? 1, repeat: repeatYouTube ?? 'off' } : { speed, repeat };
+}
+
 function asLeft(): State {
-  const { last, speed, repeat } = shelf().habits, fresh = { ...nothing, speed, queue: { ...emptyQueue, repeat } };
+  const { last } = shelf().habits, { speed, repeat } = likes(!!last?.films?.length), fresh = { ...nothing, speed, queue: { ...emptyQueue, repeat } };
   if (!last || (last.now.id && item(last.now.id)?.state !== 'saved')) return fresh;
   return { ...fresh, now: last.now, time: last.time, length: last.length, films: last.films ?? [], at: last.at ?? 0, queue: { now: last.now.id ?? null, order: last.order.filter(id => item(id)), repeat } };
 }
@@ -89,7 +95,8 @@ function note() {
 async function start(now: Now, at: number, uri: () => Promise<{ uri: string; more?: Partial<Now>; ads: Promise<Ad[] | null> }>) {
   note();
   const mine = ++load; ads = []; isLoaded = false; video.pause();
-  set({ now, time: at, length: now.seconds ?? 0, why: null, asks: false, isWaiting: true, isPlaying: false });
+  const { speed, repeat } = likes(state.films.length > 0);
+  set({ speed, queue: { ...state.queue, repeat }, now, time: at, length: now.seconds ?? 0, why: null, asks: false, isWaiting: true, isPlaying: false });
   try {
     const from = await uri(); if (mine !== load) return;
     const whole = { ...now, ...from.more };
@@ -109,7 +116,7 @@ async function start(now: Now, at: number, uri: () => Promise<{ uri: string; mor
   } catch (error) { if (mine === load) set({ why: explain(error), isWaiting: false }); }
 }
 
-/** What he picks goes on where he left it. A song that only comes next in the row starts at its start. */
+/** What he picks or goes back to goes on where he left it. A song that only comes next in the row starts at its start. */
 async function go(id: string, isNext = false) {
   const one = item(id); if (!one?.file) return;
   set({ queue: { ...state.queue, now: id } });
@@ -168,19 +175,22 @@ const wake = () => { note(); tryAgain(); };
 export const toggle = () => { touch(); if (state.asks) { set({ asks: false }); goOn(); } else if (!isLoaded) { if (!state.isWaiting) wake(); } else if (state.isPlaying) video.pause(); else if (state.length && state.time >= state.length - 0.5) video.replay(); else video.play(); };
 export const seek = (to: number) => { touch(); const time = Math.max(0, Math.min(to, state.length || to)); if (isLoaded) video.currentTime = time; set({ time }); };
 export const skip = (by: number) => seek(state.time + by);
-/** A song he skips is done with; it does not wait in its middle. */
-const isDone = () => { if (state.length <= long) set({ time: 0 }); };
-export const next = () => { touch(); const go = follower(false); if (go) { isDone(); go(); } };
+export const next = () => { touch(); follower(false)?.(); };
 export const previous = () => {
   touch();
   const id = state.films.length ? null : step(state.queue, -1);
-  if (state.time > 5 || (!id && !state.at)) seek(0); else { isDone(); if (id) void go(id, true); else see(state.at - 1); }
+  if (state.time > 5 || (!id && !state.at)) seek(0); else if (id) void go(id); else see(state.at - 1);
 };
 /** With one song on repeat, Next would only start it again. */
 export const hasNext = () => { const id = step(state.queue, 1); return (id !== null && id !== state.now?.id) || !!nextFilm(); };
-export const setSpeed = (speed: number) => { video.playbackRate = speed; set({ speed }); remember({ speed }); };
+export const setSpeed = (speed: number) => { video.playbackRate = speed; set({ speed }); remember(state.films.length ? { speedYouTube: speed } : { speed }); };
 export const setSleep = (sleep: Sleep) => set({ sleep });
-export const turnRepeat = () => { const all: Repeat[] = ['off', 'all', 'one'], repeat = all[(all.indexOf(state.queue.repeat) + 1) % 3]; set({ queue: { ...state.queue, repeat } }); remember({ repeat }); };
+export function turnRepeat() {
+  const turn = (repeat: Repeat) => set({ queue: { ...state.queue, repeat } });
+  // YouTube has no list of his to start over.
+  if (state.films.length) { const repeatYouTube = state.queue.repeat === 'one' ? 'off' : 'one'; turn(repeatYouTube); return remember({ repeatYouTube }); }
+  const all: Repeat[] = ['off', 'all', 'one'], repeat = all[(all.indexOf(state.queue.repeat) + 1) % 3]; turn(repeat); remember({ repeat });
+}
 export const setOpen = (isOpen: boolean) => set({ isOpen });
 export function close() { note(); remember({ last: undefined }); load++; isLoaded = false; video.pause(); void video.replaceAsync(null); set({ now: null, queue: { ...emptyQueue, repeat: state.queue.repeat }, isOpen: false, isPlaying: false, isWaiting: false, why: null, time: 0, length: 0, sleep: null, films: [], at: 0, asks: false }); }
 /** What was deleted stops playing. */

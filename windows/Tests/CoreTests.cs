@@ -136,6 +136,18 @@ public class CoreTests
         Assert.Equal(["youtube en", "youtube en automatic", "youtube ar"], stream.Captions.Select(caption => caption.Id));
     }
 
+    [Fact] public void ADubIsNotTheLanguageThatIsSpoken()
+    {
+        static string[] Heard(string? spoken, params string[] languages) => [.. Engine.ParseStream(JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["language"] = spoken, ["formats"] = new[] { new { manifest_url = "https://a/hls/x" } },
+            ["automatic_captions"] = languages.ToDictionary(one => one + "-orig", one => new[] { new { ext = "json3", url = "https://a/" + one, name = one } }),
+        }))!.Captions.Select(caption => caption.Id)];
+        Assert.Equal(["youtube en automatic"], Heard("en-US", "ar", "de", "en", "fr"));
+        Assert.Equal(["youtube pt automatic"], Heard("en", "pt"));
+        Assert.Equal(["youtube pt automatic"], Heard(null, "pt"));
+    }
+
     private sealed record QueueCase(string Items, string Now, Repeat Repeat, bool Auto, string? Put);
     [Fact] public void WhatPlaysNext()
     {

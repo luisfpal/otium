@@ -13,11 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,11 +32,14 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Settings(player: Player, update: AppUpdate, onLanguage: () -> Unit, close: () -> Unit) =
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.background) {
+    Sheet(close) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Look.gap)) {
             Text(tr("Settings"), Modifier.padding(horizontal = Look.edge, vertical = 4.dp).semantics { heading() }, style = Look.headline, color = colors.onBackground)
             SettingSwitch(tr("Play the next video by itself"), null, player.goesOn, player::goOn)
             SettingSwitch(tr("Ask if I'm still there"), tr("After 2 hours of YouTube, or 4 hours of your own files, without a touch."), player.minds, player::mind)
+            Seconds(tr("Skip back"), player.back, player::jumpBack)
+            Seconds(tr("Skip forward"), player.ahead, player::jumpAhead)
+            SettingSwitch(tr("Hide the clock and battery"), tr("Swipe down from the top edge to see them."), player.hidesClock, player::hideClock)
             var open by remember { mutableStateOf(false) }
             SettingRow(tr("Language"), null, Modifier.clickable(role = Role.DropdownList) { open = true }) {
                 Box {
@@ -56,6 +57,20 @@ fun Settings(player: Player, update: AppUpdate, onLanguage: () -> Unit, close: (
             NewVersion(update)
         }
     }
+
+/** How far one of the round buttons of the player jumps. */
+@Composable
+private fun Seconds(name: String, now: Int, choose: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    SettingRow(name, null, Modifier.clickable(role = Role.DropdownList) { open = true }) {
+        Box {
+            Text(tr("{} seconds", now), style = Look.small, color = colors.onSurfaceVariant)
+            Menu(open, { open = false }) { JUMPS.forEach { MenuRow(tr("{} seconds", it), if (it == now) colors.primary else colors.onSurface) { open = false; choose(it) } } }
+        }
+    }
+}
+
+private val JUMPS = listOf(5, 10, 15, 30, 45, 60)
 
 @Composable
 fun SettingSwitch(name: String, says: String?, on: Boolean, turn: (Boolean) -> Unit) = SettingRow(name, says, Modifier.toggleable(on, role = Role.Switch, onValueChange = turn)) {

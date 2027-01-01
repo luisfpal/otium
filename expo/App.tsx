@@ -37,7 +37,7 @@ function Root() {
   const tabs = isWide ? 0 : 62, below = edges.bottom + tabs + (now ? 72 : 0) + 12, menu = { page: { get current() { return page.current ?? early; } } };
   return (
     <View onStartShouldSetResponderCapture={() => { touch(); return false; }} style={{ flex: 1, flexDirection: 'row', backgroundColor: look.paper }}>
-      <StatusBar style="auto" />
+      <StatusBar style="auto" hidden={!store.habits.showsClock} />
       {isWide && <Sidebar place={place} list={list} playlists={store.playlists} go={(to, one) => { go(to); setList(one ?? null); }} openSettings={() => setShowsSettings(true)}><YouTubeMenu {...menu} onChoose={() => setPlace('youtube')} /></Sidebar>}
       <View style={{ flex: 1 }}>
         {/* Both stay alive: the page keeps its place while he is in the library. */}

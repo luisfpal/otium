@@ -98,6 +98,55 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         player.stop()
     }
 
+    @Test func aSongOnRepeatLeavesYouTubeAlone() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["song.m4a", "a.mp4", "b.mp4"], seconds: 2))
+        let films = [1, 2].map { Film(link: URL(string: "https://www.youtube.com/watch?v=aaaaaaaaaa\($0)")!, title: "\($0)") }
+        for (item, film) in zip(items.dropFirst(), films) { store.change(item.id) { $0.link = film.link } }
+        player.play(items[0], among: items)
+        while player.queue.repeat != .one { player.turnRepeat() }
+        player.set(speed: 1.5)
+        player.quiet = { 0 }
+        player.watch(films[0].link, title: "1", after: [films[1]])
+        #expect(player.queue.repeat == .off && player.speed == 1)
+        try await wait(8) { player.now?.id == items[2].id }
+        player.turnRepeat()
+        #expect(player.queue.repeat == .one)
+        player.turnRepeat()
+        #expect(player.queue.repeat == .off)
+        player.play(items[0], among: items)
+        #expect(player.queue.repeat == .one && player.speed == 1.5)
+        player.stop()
+    }
+
+    @Test func eachOneIsWhereHeLeftIt() async throws {
+        let desk = Desk()
+        defer { try? FileManager.default.removeItem(at: desk.folder) }
+        let store = try desk.open(), player = desk.player(store)
+        let items = store.add(files: try await desk.media(["a.m4a", "b.m4a"], seconds: 120))
+        player.play(items[0], among: items)
+        try await wait(5) { player.length > 100 && player.time > 0.1 }
+        player.seek(to: 60)
+        try await wait(5) { player.time > 60.2 }
+        player.next()
+        #expect(player.now?.id == items[1].id)
+        try await wait(5) { player.length > 100 && player.time > 0.1 }
+        #expect(player.time < 10)
+        player.seek(to: 40)
+        try await wait(5) { player.time > 40.2 }
+        player.play(items[0], among: items)
+        try await wait(5) { player.time > 60 && player.time < 70 }
+        player.play(items[1], among: items)
+        try await wait(5) { player.time > 40 && player.time < 50 }
+        player.seek(to: 1)
+        player.previous()
+        #expect(player.now?.id == items[0].id)
+        try await wait(5) { player.time > 60 && player.time < 75 }
+        player.stop()
+    }
+
     @Test func theSleepTimerStopsIt() async throws {
         let desk = Desk()
         defer { try? FileManager.default.removeItem(at: desk.folder) }
@@ -156,10 +205,10 @@ private let live = ProcessInfo.processInfo.environment["OTIUM_LIVE"] == "1"
         #expect(second.now?.title == items[0].title && !second.isPlaying && abs(second.time - player.time) < 0.5 && second.hasNext)
         second.show()
         try await wait(5) { second.isPlaying && second.time > 30.3 && second.time < 35 }
-        // Skipped, it is done with, and the next one starts at its start.
+        // Skipped, it keeps his place, and the next one starts at its start.
         second.next()
         try await wait(5) { second.now?.id == items[1].id && second.isPlaying && second.time < 5 }
-        #expect(later.item(items[0].id)?.position == 0)
+        #expect((later.item(items[0].id)?.position ?? 0) > 29)
         // Closed by himself, it does not come back.
         second.stop()
         #expect(desk.player(try desk.open()).now == nil)

@@ -83,7 +83,7 @@ public static class Day
         await Task.Delay(500);
         await Picture("3 film alone");
         var before = player.Time;
-        player.Skip(1);
+        player.SkipAhead();
         await Until(() => player.Time > before + 13, 8, "a skip of 15 seconds");
         player.AddSubtitles(Path.Combine(place, "words.srt"));
         await Until(() => player.Choices.Any(one => one.Kind == ChoiceKind.Words), 8, "subtitles from a file");
@@ -148,6 +148,14 @@ public static class Day
         await Task.Delay(1500);
         Console.WriteLine($"ok   shared{(Clipboard.ContainsText() && Clipboard.GetText().Contains("aqz-KE-bpKQ") ? ", by copying the link" : " with Windows' panel")}");
         player.Stop();
+
+        // Deleted while it plays: its file goes too.
+        var last = store.Items.First(item => item.Kind == Kind.Video && item.File is not null);
+        player.Play(last, [last]);
+        await Until(() => player.IsPlaying && player.Time > 0.5, 15, "the one to delete");
+        player.Stop();
+        LibraryView.Discard(store, [last.Id], withFiles: true);
+        Check(!File.Exists(last.File) && store.Item(last.Id) is null, "a playing file deleted");
     }
 
     /// <summary>What is his: no buttons of YouTube's, headings by channel, several at once, and taking it back.</summary>

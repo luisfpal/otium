@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -102,7 +101,7 @@ fun Library(store: Store, player: Player, listId: String?, openList: (String?) -
     BackHandler(search != null) { search = null }
     BackHandler(picked.isNotEmpty()) { picked = emptyList() }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().underTheClock()) {
         Row(Modifier.fillMaxWidth().padding(start = if (list == null) Look.edge else 4.dp, end = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             if (picked.isNotEmpty()) {
                 RoundButton(R.drawable.ic_close, tr("Stop picking")) { picked = emptyList() }

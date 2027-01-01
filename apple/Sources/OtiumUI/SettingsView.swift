@@ -16,6 +16,8 @@ public struct SettingsView: View {
                     Text(tr("Ask if I'm still there"))
                     Text(tr("After 2 hours of YouTube, or 4 hours of your own files, without a touch."))
                 }
+                seconds(tr("Skip back"), player.back, player.jumpBack)
+                seconds(tr("Skip forward"), player.ahead, player.jumpAhead)
                 Picker(tr("Language"), selection: Binding { tongue.chosen } set: { tongue.choose($0) }) {
                     Text(tr("As on this device")).tag(String?.none)
                     Divider()
@@ -36,6 +38,10 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped).tint(Look.accent).fixedSize(horizontal: false, vertical: true).frame(width: 460)
+    }
+
+    private func seconds(_ name: String, _ now: Int, _ choose: @escaping (Int) -> Void) -> some View {
+        Picker(name, selection: Binding { now } set: { choose($0) }) { ForEach(Player.jumps, id: \.self) { Text(tr("{} seconds", $0)).tag($0) } }
     }
 }
 #endif

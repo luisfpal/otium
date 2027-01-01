@@ -29,18 +29,21 @@ public sealed record Caption(string Language, string? Name, string Address, bool
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException) { return []; }
     }
 
-    /// <summary>The language that is spoken first, a person's words before the automatic ones, the rest by name.</summary>
+    /// <summary>The language that is spoken first, a person's words before the automatic ones, the rest by name.
+    /// YouTube dubs some videos into many languages and hears words in each dub: only those of the real voice count.</summary>
     public static List<Caption> Sort(IEnumerable<Caption> written, IEnumerable<Caption> heard, string? spoken)
     {
         var all = written.ToLookup(caption => spoken is not null && caption.Root == RootOf(spoken));
-        return [.. all[true].OrderBy(c => c.Language != spoken).ThenBy(c => c.Language, StringComparer.Ordinal), .. heard, .. all[false].OrderBy(c => c.Label)];
+        var real = heard.Where(caption => spoken is not null && caption.Root == RootOf(spoken)).ToList();
+        return [.. all[true].OrderBy(c => c.Language != spoken).ThenBy(c => c.Language, StringComparer.Ordinal), .. real.Count > 0 ? real : heard, .. all[false].OrderBy(c => c.Label)];
     }
 
     private static string RootOf(string language) => language.Split('-')[0];
 }
 
 /// <summary>One set of captions with everything that is said.</summary>
-public sealed record Words(Caption Caption, List<Cue> Cues);
+/// <param name="IsReal">Kept since the app tells the real voice from a dub. Older automatic ones can be in any language.</param>
+public sealed record Words(Caption Caption, List<Cue> Cues, bool IsReal = false);
 
 /// <summary>Times are milliseconds.</summary>
 public sealed record Cue(long Start, long End, string Text)

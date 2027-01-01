@@ -19,6 +19,12 @@ public sealed record Settings
     public Repeat Repeat { get; init; }
     public bool IsShuffled { get; init; }
     public double Speed { get; init; } = 1;
+    /// <summary>The same two for YouTube, apart from his own library. Until 2.10 there was one speed for both.</summary>
+    public double? SpeedYouTube { get; init; }
+    public Repeat RepeatYouTube { get; init; }
+    /// <summary>Seconds that the two round buttons of the player jump.</summary>
+    public int Back { get; init; } = 15;
+    public int Ahead { get; init; } = 15;
     /// <summary>The list of channels is unfolded.</summary>
     public bool ShowsChannels { get; init; } = true;
     public int Volume { get; init; } = 100;
@@ -431,15 +437,22 @@ public sealed class Store
         if (item.Link is null || item.Kind != Kind.Video) return null;
         var file = WordsFile(item.Id);
         // One that was cut short as it was written is asked for again.
-        if (File.Exists(file)) try { return JsonSerializer.Deserialize<Words?>(await File.ReadAllTextAsync(file), Shared.Json); } catch (JsonException) { }
+        Words? old = null;
+        if (File.Exists(file))
+            try
+            {
+                old = JsonSerializer.Deserialize<Words?>(await File.ReadAllTextAsync(file), Shared.Json);
+                if (old is null or { IsReal: true } or { Caption.IsAutomatic: false }) return old;
+            }
+            catch (JsonException) { }
         Stream stream;
-        try { stream = await Engine.Asked.Of(item.Link, default); } catch (DownloadFailure) { return null; }
+        try { stream = await Engine.Asked.Of(item.Link, default); } catch (DownloadFailure) { return old; }
         Words? words = null;
         if (stream.Captions.FirstOrDefault() is { } caption)
         {
             var cues = await caption.Cues();
-            if (cues.Count == 0) return null;
-            words = new(caption, cues);
+            if (cues.Count == 0) return old;
+            words = new(caption, cues, IsReal: true);
         }
         if (Item(item.Id) is null) return null;
         new Kept<Words?>(file, () => null).Save(words);

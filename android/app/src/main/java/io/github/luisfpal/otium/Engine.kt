@@ -168,7 +168,7 @@ class Engine(private val context: Context, private val shared: Shared) {
                 forms.firstOrNull { it.ext == "json3" }?.url?.let { url -> Caption(code.removeSuffix("-orig"), forms.first().name, url, isAutomatic) }
             }
             val heard = read(video.automatic.orEmpty().filterKeys { it.endsWith("-orig") }, true)
-            return Caption.sort(read(video.subtitles.orEmpty() - "live_chat", false), heard, video.language ?: heard.firstOrNull()?.language)
+            return Caption.sort(read(video.subtitles.orEmpty() - "live_chat", false), heard, video.language ?: heard.singleOrNull()?.language)
         }
 
         fun parseEntries(json: String): VideoList? {

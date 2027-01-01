@@ -222,6 +222,17 @@ func skipsAnAdOnlyWhenPlayingRunsIntoIt(_ moment: AdsFile.Moment) throws {
     #expect(stream.captions.map(\.id) == ["youtube en", "youtube en automatic", "youtube ar"])
 }
 
+@Test func aDubIsNotTheLanguageThatIsSpoken() throws {
+    func heard(_ languages: String..., spoken: String?) throws -> [String] {
+        let tracks = languages.map { #""\#($0)-orig":[{"ext":"json3","url":"https://a/\#($0)","name":"\#($0)"}]"# }.joined(separator: ",")
+        let json = #"{\#(spoken.map { #""language":"\#($0)","# } ?? "")"automatic_captions":{\#(tracks)},"formats":[{"manifest_url":"https://a/hls/x"}]}"#
+        return try #require(try EngineAnswer.stream(Data(json.utf8))).captions.map(\.id)
+    }
+    #expect(try heard("ar", "de", "en", "fr", spoken: "en-US") == ["youtube en automatic"])
+    #expect(try heard("pt", spoken: "en") == ["youtube pt automatic"])
+    #expect(try heard("pt", spoken: nil) == ["youtube pt automatic"])
+}
+
 #if os(macOS)
 @Test(.timeLimit(.minutes(1))) func aProgramThatEndsAtOnceIsNeverWaitedForForever() async throws {
     try await withThrowingTaskGroup(of: Int32.self) { group in

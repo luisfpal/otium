@@ -17,6 +17,10 @@ public sealed class Icon : FrameworkElement
 
     static Icon() => TextElement.ForegroundProperty.OverrideMetadata(typeof(Icon), new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>Written inside the arrow that jumps so many seconds.</summary>
+    public static readonly DependencyProperty NumberProperty = DependencyProperty.Register(nameof(Number), typeof(int), typeof(Icon), new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
+    public int Number { get => (int)GetValue(NumberProperty); set => SetValue(NumberProperty, value); }
+
     public string Is { get => (string)GetValue(NameOfProperty); set => SetValue(NameOfProperty, value); }
     public double Size { get => (double)GetValue(SizeProperty); set => SetValue(SizeProperty, value); }
 
@@ -34,6 +38,9 @@ public sealed class Icon : FrameworkElement
             context.DrawGeometry(isFilled ? ink : null, pen, shape);
         }
         context.Pop();
+        if (Number == 0) return;
+        var text = new FormattedText($"{Number}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(this), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), Size * 0.3, ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        context.DrawText(text, new(Size / 2 - text.Width / 2, Size * 520 / 960 - text.Height / 2));
     }
 
     private static Drawing Read(string name)

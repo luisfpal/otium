@@ -20,7 +20,10 @@ export type Last = { now: Entry & { channelID?: string; id?: string; kind: Kind;
 /** A video of YouTube's in the row that plays. */
 export type Film = { link: string; title?: string };
 /** How he left the player. `places` holds where he is in the videos he watches without saving. */
-export type Habits = { last?: Last; places: Record<string, number>; speed: number; repeat: 'off' | 'all' | 'one'; show?: Show; order?: Order; language?: string; stopsAfterOne?: boolean; neverAsks?: boolean };
+/** Seconds that the two round buttons of the player jump. */
+export const jumps = [5, 10, 15, 30, 45, 60] as const;
+export type Jump = typeof jumps[number];
+export type Habits = { last?: Last; places: Record<string, number>; speed: number; repeat: 'off' | 'all' | 'one'; /** The same two for YouTube, apart from his own library. */ speedYouTube?: number; repeatYouTube?: 'off' | 'one'; back?: Jump; ahead?: Jump; showsClock?: boolean; show?: Show; order?: Order; language?: string; stopsAfterOne?: boolean; neverAsks?: boolean };
 export const shows = ['All', 'Songs', 'Videos'] as const, orders = ['Newest', 'Title', 'Channel'] as const;
 export type Show = (typeof shows)[number];
 export type Order = (typeof orders)[number];
@@ -38,7 +41,8 @@ function open(): Kept {
   try {
     const kept: Kept = { ...empty, ...JSON.parse(shelf.textSync()) };
     // What was on its way when the app was closed starts again.
-    return { ...kept, items: kept.items.filter(one => one.state !== 'ready' || one.isPicked).map(one => (one.state === 'running' ? { ...one, state: 'waiting' as const } : one)) };
+    const habits = { speedYouTube: kept.habits.speed, ...kept.habits }; // Until 2.10 there was one speed for both.
+    return { ...kept, habits, items: kept.items.filter(one => one.state !== 'ready' || one.isPicked).map(one => (one.state === 'running' ? { ...one, state: 'waiting' as const } : one)) };
   } catch {
     // Kept aside and not written over: it is his library.
     shelf.copy(new File(Paths.document, `library-unread-${Date.now()}.json`));

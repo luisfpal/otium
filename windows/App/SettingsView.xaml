@@ -8,6 +8,14 @@
           <StackPanel><TextBlock Style="{StaticResource Text}" Text="{o:Say 'Ask if I\'m still there'}"/><TextBlock Style="{StaticResource Detail}" TextWrapping="Wrap" Margin="0,2,0,0" Text="{o:Say 'After 2 hours of YouTube, or 4 hours of your own files, without a touch.'}"/></StackPanel>
         </CheckBox>
         <DockPanel MinHeight="56">
+          <Button x:Name="BackButton" DockPanel.Dock="Right" Style="{StaticResource Press}" Foreground="{DynamicResource Accent}" Margin="0,0,-12,0" Click="AskBack"/>
+          <TextBlock Style="{StaticResource Text}" Text="{o:Say Skip back}"/>
+        </DockPanel>
+        <DockPanel MinHeight="56">
+          <Button x:Name="AheadButton" DockPanel.Dock="Right" Style="{StaticResource Press}" Foreground="{DynamicResource Accent}" Margin="0,0,-12,0" Click="AskAhead"/>
+          <TextBlock Style="{StaticResource Text}" Text="{o:Say Skip forward}"/>
+        </DockPanel>
+        <DockPanel MinHeight="56">
           <Button x:Name="LanguageButton" DockPanel.Dock="Right" Style="{StaticResource Press}" Foreground="{DynamicResource Accent}" Margin="0,0,-12,0" Click="AskLanguage"/>
           <TextBlock Style="{StaticResource Text}" Text="{o:Say Language}"/>
         </DockPanel>

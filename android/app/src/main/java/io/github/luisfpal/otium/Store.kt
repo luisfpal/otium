@@ -373,13 +373,15 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     suspend fun words(item: Item): Words? {
         val link = item.link?.takeIf { item.kind == Format.Kind.Video } ?: return null
         val place = wordsFile(item.id)
+        var old: Words? = null
         if (place.exists()) try {
-            return withContext(Dispatchers.IO) { Shared.json.decodeFromString<Words?>(place.readText()) }
+            old = withContext(Dispatchers.IO) { Shared.json.decodeFromString<Words?>(place.readText()) }
+            if (old == null || old.isReal || !old.caption.isAutomatic) return old
         } catch (_: SerializationException) {
             // It was cut short as it was written: asked for again.
         }
-        val stream = try { engine.stream(link) } catch (_: DownloadFailure) { return null }
-        val words = stream.captions.firstOrNull()?.let { caption -> Words(caption, caption.cues().ifEmpty { return null }) }
+        val stream = try { engine.stream(link) } catch (_: DownloadFailure) { return old }
+        val words = stream.captions.firstOrNull()?.let { caption -> Words(caption, caption.cues().ifEmpty { return old }, isReal = true) }
         if (item(item.id) == null) return null
         withContext(Dispatchers.IO) {
             place.parentFile?.mkdirs()

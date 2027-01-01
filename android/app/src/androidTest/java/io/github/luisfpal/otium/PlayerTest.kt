@@ -180,10 +180,10 @@ class PlayerTest {
         assertTrue(get { !player.isOn && player.time in 30_000..33_000 && player.hasNext })
         onMain { player.show() }
         assertTrue(until(8) { player.isPlaying && player.time in 30_300..36_000 })
-        // Skipped, it is done with, and the next one starts at its start.
+        // Skipped, it keeps his place, and the next one starts at its start.
         onMain { player.next() }
         assertTrue(until(8) { player.now?.id == items[1].id && player.isPlaying && player.time < 5_000 })
-        assertEquals(0L, get { store.item(items[0].id)!!.position })
+        assertTrue(get { store.item(items[0].id)!!.position } > 29_000)
         // Closed by himself, it does not come back.
         onMain { player.stop(); app.start() }
         assertNull(get { player.now })
@@ -329,6 +329,34 @@ class PlayerTest {
         assertTrue(until(10) { !player.isPlaying })
         Thread.sleep(1_000)
         assertEquals("Film 2", get { player.now?.title })
+    }
+
+    /** One song goes round and round. A video of YouTube's after it does not, and the song still does when he comes back. */
+    @Test fun aSongOnRepeatLeavesYouTubeAlone() {
+        val films = films(3)
+        val song = store.items[2]
+        onMain { player.play(song, listOf(song)); repeat(2) { player.turnRepeat() }; player.playAt(1.5f) }
+        onMain { player.watch(films[0].link, films[0].title, films.subList(1, 2)) }
+        assertEquals(Repeat.Off to 1f, get { player.queue.repeat to player.speed })
+        assertTrue(until(10) { player.isPlaying && player.time > 300 })
+        onMain { player.seek(5_500) }
+        assertTrue(until(12) { player.now?.title == "Film 2" && player.time > 300 })
+        onMain { player.turnRepeat() }
+        assertEquals(Repeat.One, get { player.queue.repeat })
+        onMain { player.turnRepeat(); player.play(song, listOf(song)) }
+        assertEquals(Repeat.One to 1.5f, get { player.queue.repeat to player.speed })
+    }
+
+    /** He leaves three of his in the middle, and finds each of them there. */
+    @Test fun eachOneIsWhereHeLeftIt() {
+        val long = songs(3, minute())
+        fun playing(at: Int, from: Long) = assertTrue(get { "${at + 1} at ${player.time}" }, until(10) { player.now?.id == long[at].id && player.isPlaying && player.time in from..from + 9_000 })
+        onMain { player.play(store.item(long[0].id)!!, store.items) }; playing(0, 0); onMain { player.seek(40_000) }
+        onMain { player.play(store.item(long[1].id)!!, store.items) }; playing(1, 0); onMain { player.seek(20_000) }
+        onMain { player.play(store.item(long[0].id)!!, store.items) }; playing(0, 40_000)
+        // Next starts a song at its start; going back finds the one he left.
+        onMain { player.next() }; playing(1, 0)
+        onMain { player.before() }; playing(0, 40_000)
     }
 
     @Test fun asksWhenNobodyTouchedItForHours() {

@@ -57,11 +57,11 @@ class Player(private val context: Context, val store: Store, private val scope: 
         private set
     var failure by mutableStateOf<String?>(null)
         private set
-    var queue by mutableStateOf(Queue(repeat = Repeat.valueOf(settings.getString("repeat", null) ?: "Off"), isShuffled = settings.getBoolean("shuffle", false)))
+    var queue by mutableStateOf(Queue(isShuffled = settings.getBoolean("shuffle", false)))
         private set
     var sleep by mutableStateOf<Sleep?>(null)
         private set
-    var speed by mutableStateOf(settings.getFloat("speed", 1f))
+    var speed by mutableStateOf(1f)
         private set
     /** Languages and subtitles, when there is something to choose. */
     var choices by mutableStateOf<List<Choice>>(emptyList())
@@ -135,6 +135,31 @@ class Player(private val context: Context, val store: Store, private val scope: 
         films.getOrNull(new)?.let { at = new; watch(it, opens) }
     }
 
+    // How he likes it: apart for his own library and for YouTube, where a video that repeats is not what he wants after a song that does
+
+    private val isYouTube get() = films.isNotEmpty()
+    private fun habit(name: String) = if (isYouTube) "$name YouTube" else name
+
+    private fun takeHabits() {
+        queue = queue.copy(repeat = Repeat.valueOf(settings.getString(habit("repeat"), null) ?: "Off"))
+        speed = settings.getFloat(habit("speed"), 1f)
+    }
+
+    /** Seconds that the two round buttons jump. */
+    var back by mutableStateOf(settings.getInt("back", 15))
+        private set
+    var ahead by mutableStateOf(settings.getInt("ahead", 15))
+        private set
+    fun jumpBack(seconds: Int) { back = seconds; settings.edit { putInt("back", seconds) }; onChange() }
+    fun jumpAhead(seconds: Int) { ahead = seconds; settings.edit { putInt("ahead", seconds) }; onChange() }
+    fun skipBack() = skip(-back * 1000L)
+    fun skipAhead() = skip(ahead * 1000L)
+
+    /** The phone's own line of clock, battery and signs stays away. */
+    var hidesClock by mutableStateOf(settings.getBoolean("hidesClock", true))
+        private set
+    fun hideClock(on: Boolean) { hidesClock = on; settings.edit { putBoolean("hidesClock", on) } }
+
     // Starting something
 
     /** Plays one item; the rest of what he is looking at follows it. */
@@ -168,7 +193,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
         start(item, fromStart, opens)
     }
 
-    /** What he picks goes on where he left it. A song that only comes next in the row starts at its start. */
+    /** What he picks or goes back to goes on where he left it. A song that only comes next in the row starts at its start. */
     private fun start(item: Item, fromStart: Boolean = false, opens: Boolean = true) {
         val uri = item.uri ?: return
         if (!store.has(uri)) return store.say(tr("“{}” is no longer where it was.", item.title ?: tr("That file")))
@@ -248,6 +273,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     private fun begin(new: Now) {
         keepPlace()
+        takeHabits()
         asks = false
         asking?.cancel()
         backend?.close()
@@ -416,33 +442,29 @@ class Player(private val context: Context, val store: Store, private val scope: 
 
     fun skip(by: Long) = seek(time + by)
 
-    fun next() { follower(auto = false)?.let(::skip) }
-
-    /** A song he skips is done with; it does not wait in its middle. */
-    private fun skip(to: () -> Unit) {
-        if (length in 1..LONG) time = 0
-        to()
-    }
+    fun next() { follower(auto = false)?.invoke() }
 
     /** As on every player: back to the start first, then to the one before. */
     fun previous() {
         val before = queue.previous()
-        if (time > 3_000 || (before == null && at == 0)) seek(0) else skip { if (before != null) playQueued(before, fromStart = true) else see(at - 1) }
+        if (time > 3_000 || (before == null && at == 0)) seek(0) else before()
     }
 
     /** The lock screen knows two buttons here: this one never goes to the start. */
-    fun before() = skip { queue.previous()?.let { playQueued(it, fromStart = true) } ?: see(at - 1) }
+    fun before() { queue.previous()?.let { playQueued(it) } ?: see(at - 1) }
 
     fun playAt(new: Float) {
         speed = ((new * 20).roundToInt() / 20f).coerceIn(SPEEDS)
-        settings.edit { putFloat("speed", speed) }
+        settings.edit { putFloat(habit("speed"), speed) }
         backend?.speed(speed)
         onChange()
     }
 
     fun turnRepeat() {
-        queue = queue.copy(repeat = Repeat.entries[(queue.repeat.ordinal + 1) % 3])
-        settings.edit { putString("repeat", queue.repeat.name) }
+        // YouTube has no list of his to start over.
+        val turns = if (isYouTube) listOf(Repeat.Off, Repeat.One) else Repeat.entries
+        queue = queue.copy(repeat = turns[(turns.indexOf(queue.repeat) + 1) % turns.size])
+        settings.edit { putString(habit("repeat"), queue.repeat.name) }
         onChange()
     }
 
@@ -551,6 +573,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
         length = last.length
         films = last.films
         at = last.at
+        takeHabits()
     }
 
     private fun followStore() {
@@ -598,7 +621,12 @@ class Player(private val context: Context, val store: Store, private val scope: 
         else if (now.link != null) settings.edit { if (place > 0) putLong(place(now.link), place) else remove(place(now.link)) }
     }
 
-    init { bringBack() }
+    init {
+        // Until 2.10 there was one speed for both.
+        if ("speed YouTube" !in settings) settings.edit { putFloat("speed YouTube", settings.getFloat("speed", 1f)) }
+        takeHabits()
+        bringBack()
+    }
 
     companion object {
         /** Longer than this is no song: it goes on where he left it even when it only comes next. */

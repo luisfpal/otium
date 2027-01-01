@@ -124,9 +124,9 @@ public partial class LibraryView : UserControl
         return into;
     }
 
-    private MenuItem Deleting(IReadOnlyList<string> ids)
+    public static MenuItem Deleting(Action act)
     {
-        var delete = Look.Do(tr("Move to Recycle Bin"), () => Discard(ids, withFiles: true));
+        var delete = Look.Do(tr("Move to Recycle Bin"), act);
         delete.SetResourceReference(ForegroundProperty, "Bad");
         return delete;
     }
@@ -141,7 +141,7 @@ public partial class LibraryView : UserControl
         new Separator(),
         List is { } list ? Look.Do(tr("Take out of playlist"), () => store.Take(ids, list.Id)) : null,
         Look.Do(tr("Remove from library"), () => Discard(ids, withFiles: false)),
-        AreOurs(ids) ? Deleting(ids) : null);
+        AreOurs(ids) ? Deleting(() => Discard(ids, withFiles: true)) : null);
 
     private ContextMenu MenuOf(Item item)
     {
@@ -157,14 +157,25 @@ public partial class LibraryView : UserControl
             list is not null && list.Items.LastOrDefault() != item.Id ? Look.Do(tr("Move down"), () => store.Move(item.Id, list.Id, 1)) : null,
             list is not null ? Look.Do(tr("Take out of playlist"), () => store.Take([item.Id], list.Id)) : null,
             Look.Do(tr("Remove from library"), () => Discard([item.Id], withFiles: false)),
-            store.IsOurs(item) ? Deleting([item.Id]) : null);
+            store.IsOurs(item) ? Deleting(() => Discard([item.Id], withFiles: true)) : null);
     }
 
-    private void Discard(IReadOnlyList<string> ids, bool withFiles) => store.Discard(ids, !withFiles ? null : file =>
+    private void Discard(IReadOnlyList<string> ids, bool withFiles) => Discard(store, ids, withFiles);
+
+    public static void Discard(Store store, IReadOnlyList<string> ids, bool withFiles) => store.Discard(ids, !withFiles ? null : file =>
     {
+        LetGo(file);
         try { FileSystem.DeleteFile(file, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing); }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { store.Say(tr("Windows did not let go of “{}”. It is still in its folder.", System.IO.Path.GetFileName(file))); }
     });
+
+    /// <summary>VLC closes the file that played a moment after it is told to, and Windows deletes no file that is open.</summary>
+    private static void LetGo(string file)
+    {
+        for (var tries = 0; tries < 40 && System.IO.File.Exists(file); tries++)
+            try { using (System.IO.File.Open(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None)) return; }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
+    }
 
     private void MakeList(IReadOnlyList<string> ids) { if (NameWindow.Ask(Window.GetWindow(this)!, tr("New playlist"), "", tr("Create")) is { } name) store.AddPlaylist(name, ids); }
 

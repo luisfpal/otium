@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -67,6 +66,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
         if (onYouTube && app.youTube.canGoBack) app.youTube.goBack() else if (onYouTube) onYouTube = false else list = null
     }
 
+    if (!player.isOpen || player.now == null) SystemBars(clock = player.hidesClock)
     val menu = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     LaunchedEffect(menu) { app.youTube.onMenu = { scope.launch { menu.open() } } }
@@ -100,12 +100,14 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
         AnimatedVisibility(player.isOpen && player.now != null, enter = slideInVertically(spring(stiffness = 400f)) { it }, exit = slideOutVertically(spring(stiffness = 400f)) { it }) {
             PlayerScreen(player, false, float, app.youTube) { player.isOpen = false; onYouTube = true; app.youTube.show(it) }
         }
-        if (player.isOpen) Notice(store.notice, store.undo, Modifier.align(Alignment.TopCenter).statusBarsPadding())
+        if (player.isOpen) Notice(store.notice, store.undo, Modifier.align(Alignment.TopCenter).underTheClock())
         else Notice(store.notice, store.undo, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (player.now == null) 56.dp else 120.dp))
     } } }
-    MarkSheet(app.youTube)
-    if (showsSettings) Settings(player, app.update, app.youTube::speak) { showsSettings = false }
-    if (app.isAdding) AddSheet(store, { app.isAdding = false; store.endChoosing() }, onPaste, onSave)
+    CompositionLocalProvider(LocalHidesClock provides player.hidesClock) {
+        MarkSheet(app.youTube)
+        if (showsSettings) Settings(player, app.update, app.youTube::speak) { showsSettings = false }
+        if (app.isAdding) AddSheet(store, { app.isAdding = false; store.endChoosing() }, onPaste, onSave)
+    }
 }
 
 @Composable

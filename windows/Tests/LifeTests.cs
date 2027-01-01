@@ -304,9 +304,9 @@ public class LifeTests
         player.Play(film, [film]);
         Assert.True(player.IsOpen);
         desk.Backend.Say(new Report.Length(7200), new Report.Playing(true), new Report.Time(3000));
-        player.Skip(1);
+        player.SkipAhead();
         Assert.Equal("seek 3015", desk.Backend.Did[^1]);
-        player.Skip(-1);
+        player.SkipBack();
         player.Stop();
         player.Play(store.Item(film.Id)!, store.Items);
         Assert.Equal("open film.mkv 3000 0", desk.Backend.Did[^1]);
@@ -328,11 +328,11 @@ public class LifeTests
         second.Seek(100);
         second.Show();
         Assert.Equal("open a.mp3 100 0", desk.Backend.Did[^1]);
-        // Skipped, it is done with, and the next one starts at its start.
+        // Skipped, it keeps his place, and the next one starts at its start.
         desk.Backend.Say(new Report.Length(180), new Report.Time(120));
         second.Next();
         Assert.Equal("open b.mp3 0 0", desk.Backend.Did[^1]);
-        Assert.Equal(0, later.Item(songs[0].Id)!.Position);
+        Assert.Equal(120_000, later.Item(songs[0].Id)!.Position);
         // Closed by himself, it does not come back.
         second.Stop();
         Assert.Null(desk.Player(desk.Store()).Now);
@@ -438,6 +438,54 @@ public class LifeTests
         Assert.Equal((4, 3), (desk.Player(store).Films.Count, desk.Player(store).At));
         player.Play(items[0], items);
         Assert.Empty(player.Films);
+    });
+
+    [Fact] public void ASongOnRepeatLeavesYouTubeAlone() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var items = await desk.Files(desk.Store(), "song.mp3", "a.mp4", "b.mp4");
+        var films = new[] { 1, 2 }.Select(at => new Film($"https://www.youtube.com/watch?v=aaaaaaaaaa{at}", $"{at}")).ToList();
+        items = [items[0], items[1] with { Link = films[0].Link }, items[2] with { Link = films[1].Link }];
+        new Kept<List<Item>>(Path.Combine(desk.Folder, "state", "items.json"), () => []).Save(items);
+        var store = desk.Store();
+        var player = desk.Player(store);
+        player.Play(items[0], items);
+        player.TurnRepeat();
+        player.TurnRepeat();
+        player.SetSpeed(1.5);
+        Assert.Equal((Repeat.One, 1.5), (player.Queue.Repeat, player.Speed));
+        await player.Watch(films[0].Link, "1", [films[1]]);
+        Assert.Equal((Repeat.Off, 1.0), (player.Queue.Repeat, player.Speed));
+        desk.Clock = desk.Clock.AddMinutes(1);
+        desk.Backend.Say(new Report.Playing(true), new Report.Time(3), new Report.Ended());
+        Assert.Equal(items[2].Id, player.Now?.Id);
+        player.TurnRepeat();
+        Assert.Equal(Repeat.One, player.Queue.Repeat);
+        player.TurnRepeat();
+        Assert.Equal(Repeat.Off, player.Queue.Repeat);
+        player.Play(items[0], items);
+        Assert.Equal((Repeat.One, 1.5), (player.Queue.Repeat, player.Speed));
+    });
+
+    [Fact] public void EachOneIsWhereHeLeftIt() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        var store = desk.Store();
+        var player = desk.Player(store);
+        var items = await desk.Files(store, "a.mp3", "b.mp3");
+        void At(double seconds) => desk.Backend.Say(new Report.Length(120), new Report.Playing(true), new Report.Time(seconds));
+        player.Play(items[0], items);
+        At(60);
+        player.Next();
+        Assert.Equal("open b.mp3 0 0", desk.Backend.Did[^1]);
+        At(40);
+        player.Play(items[0], items);
+        Assert.Equal("open a.mp3 60 0", desk.Backend.Did[^1]);
+        player.Play(items[1], items);
+        Assert.Equal("open b.mp3 40 0", desk.Backend.Did[^1]);
+        At(1);
+        player.Previous();
+        Assert.Equal("open a.mp3 60 0", desk.Backend.Did[^1]);
     });
 
     [Fact] public void EveryLanguageHasEveryWord()

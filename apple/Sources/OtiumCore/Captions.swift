@@ -19,10 +19,12 @@ public struct Caption: Codable, Sendable, Equatable, Identifiable {
     static func root(_ language: String) -> String { language.split(separator: "-").first.map(String.init) ?? language }
 
     /// The language that is spoken first, a person's words before the automatic ones, the rest by name.
+    /// YouTube dubs some videos into many languages and hears words in each dub: only those of the real voice count.
     static func sort(_ written: [Caption], heard: [Caption], spoken: String?) -> [Caption] {
         let root = spoken.map(Self.root)
         let own = written.filter { $0.root == root }.sorted { ($0.language != spoken ? 1 : 0, $0.language) < ($1.language != spoken ? 1 : 0, $1.language) }
-        return own + heard + written.filter { $0.root != root }.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+        let real = heard.filter { $0.root == root }
+        return own + (real.isEmpty ? heard : real) + written.filter { $0.root != root }.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
 
     /// The words and when they are said, or nothing without a connection.
@@ -59,7 +61,9 @@ public struct Cue: Codable, Sendable, Equatable {
 public struct Words: Codable, Sendable, Equatable {
     public let caption: Caption
     public let cues: [Cue]
-    public init(caption: Caption, cues: [Cue]) { self.caption = caption; self.cues = cues }
+    /// Kept since the app tells the real voice from a dub. Older automatic ones can be in any language.
+    public var isReal: Bool?
+    public init(caption: Caption, cues: [Cue], isReal: Bool? = nil) { (self.caption, self.cues, self.isReal) = (caption, cues, isReal) }
 }
 
 public extension [Cue] {

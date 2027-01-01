@@ -65,12 +65,12 @@ struct PlayerView: View {
         .focusable(player.isOpen).focusEffectDisabled().focused($hasKeys)
         .onChange(of: player.isOpen, initial: true) { hasKeys = player.isOpen }
         .onKeyPress(.space) { player.toggle(); return .handled }
-        .onKeyPress(.leftArrow) { player.skip(-15); touch(); return .handled }
-        .onKeyPress(.rightArrow) { player.skip(15); touch(); return .handled }
+        .onKeyPress(.leftArrow) { player.skipBack(); touch(); return .handled }
+        .onKeyPress(.rightArrow) { player.skipAhead(); touch(); return .handled }
         .onKeyPress(.escape) { player.isOpen = false; return .handled }
         .onKeyPress("f") { NSApp.keyWindow?.toggleFullScreen(nil); return .handled }
-        .onKeyPress("j") { player.skip(-15); touch(); return .handled }
-        .onKeyPress("l") { player.skip(15); touch(); return .handled }
+        .onKeyPress("j") { player.skipBack(); touch(); return .handled }
+        .onKeyPress("l") { player.skipAhead(); touch(); return .handled }
         .onKeyPress("k") { player.toggle(); return .handled }
         .onContinuousHover { _ in touch() }
         #endif
@@ -214,7 +214,7 @@ struct PlayerView: View {
             #endif
             if isVideo, player.choices.contains(where: { $0.kind == .words }) || player.choices.count > 1 || player.now?.file != nil { ChoiceMenu(player: player, read: read) }
             if let link = player.now?.watched, !player.isLive { SaveMenu(player: player, link: link, read: read) }
-            if let item = player.now?.id.flatMap(player.store.item) { OwnMenu(store: player.store, item: item, read: read) }
+            if let item = player.now?.id.flatMap(player.store.item) { OwnMenu(store: player.store, item: item, read: read).id(item.id) } // Closes when the next one starts: a tap meant for this one must not delete the other.
         }
     }
 
@@ -269,14 +269,14 @@ struct PlayerView: View {
             }
             HStack {
                 IconButton(name: tr("Previous"), symbol: "backward.fill", size: 20) { player.previous(); touch() }.frame(maxWidth: .infinity)
-                IconButton(name: tr("Back 15 seconds"), symbol: "15.arrow.trianglehead.counterclockwise", size: 22) { player.skip(-15); touch() }.frame(maxWidth: .infinity)
+                IconButton(name: tr("Back {} seconds", player.back), symbol: "\(player.back).arrow.trianglehead.counterclockwise", size: 22) { player.skipBack(); touch() }.frame(maxWidth: .infinity)
                 Button { player.toggle(); touch() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26)).foregroundStyle(.black)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 64, height: 64).background(.white, in: .circle)
                 }
                 .buttonStyle(Press()).accessibilityLabel(player.isPlaying ? tr("Pause") : tr("Play")).frame(maxWidth: .infinity)
-                IconButton(name: tr("Forward 15 seconds"), symbol: "15.arrow.trianglehead.clockwise", size: 22) { player.skip(15); touch() }.frame(maxWidth: .infinity)
+                IconButton(name: tr("Forward {} seconds", player.ahead), symbol: "\(player.ahead).arrow.trianglehead.clockwise", size: 22) { player.skipAhead(); touch() }.frame(maxWidth: .infinity)
                 IconButton(name: tr("Next"), symbol: "forward.fill", size: 20) { player.next(); touch() }.frame(maxWidth: .infinity)
                     .disabled(!player.hasNext).opacity(player.hasNext ? 1 : 0.3)
             }
@@ -461,6 +461,10 @@ private struct OwnMenu: View {
                 #if os(macOS)
                 if let file = item.file { Button(Device.showName, systemImage: "folder") { Device.show([file]) } }
                 #endif
+            }
+            Section {
+                Button(tr("Remove from Library"), systemImage: "eye.slash") { store.discard([item.id], withFiles: false) }
+                if item.file != nil { Button(Device.deleteName, systemImage: "trash", role: .destructive) { store.discard([item.id], withFiles: true) } }
             }
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(minWidth: 44, minHeight: 44).contentShape(.rect)

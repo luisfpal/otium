@@ -38,7 +38,6 @@
    "already on its way.": "Ya está en camino.",
    "at the end of this one": "Al terminar este",
    "auto": "Auto",
-   "back 15 seconds": "Retroceder 15 segundos",
    "back": "Atrás",
    "back to the window": "Volver a la ventana",
    "cancel": "Cancelar",
@@ -74,7 +73,6 @@
    "fold": "Plegar",
    "unfold": "Desplegar",
    "format of this one": "Formato de este",
-   "forward 15 seconds": "Avanzar 15 segundos",
    "from a file": "Desde un archivo",
    "full screen": "Pantalla completa",
    "leave full screen": "Salir de pantalla completa",
@@ -287,7 +285,14 @@
    "this has not aired yet.": "Aún no se ha emitido.",
    "there is no space left on this device.": "No queda espacio en este dispositivo.",
    "this video is no longer available.": "Este vídeo ya no está disponible.",
-   "checking…": "Buscando…"
+   "checking…": "Buscando…",
+   "back {} seconds": "Retroceder {} segundos",
+   "forward {} seconds": "Avanzar {} segundos",
+   "{} seconds": "{} segundos",
+   "skip back": "Saltar hacia atrás",
+   "skip forward": "Saltar hacia delante",
+   "hide the clock and battery": "Ocultar la hora y la batería",
+   "swipe down from the top edge to see them.": "Desliza desde el borde de arriba para verlas."
   },
   "pt": {
    "library": "Biblioteca",
@@ -319,7 +324,6 @@
    "already on its way.": "Já está a caminho.",
    "at the end of this one": "No fim deste",
    "auto": "Auto",
-   "back 15 seconds": "Voltar 15 segundos",
    "back": "Voltar",
    "back to the window": "Voltar à janela",
    "cancel": "Cancelar",
@@ -355,7 +359,6 @@
    "fold": "Recolher",
    "unfold": "Expandir",
    "format of this one": "Formato deste",
-   "forward 15 seconds": "Avançar 15 segundos",
    "from a file": "De um arquivo",
    "full screen": "Tela cheia",
    "leave full screen": "Sair da tela cheia",
@@ -568,7 +571,14 @@
    "this has not aired yet.": "Ainda não foi ao ar.",
    "there is no space left on this device.": "Não há mais espaço neste dispositivo.",
    "this video is no longer available.": "Este vídeo não está mais disponível.",
-   "checking…": "Verificando…"
+   "checking…": "Verificando…",
+   "back {} seconds": "Voltar {} segundos",
+   "forward {} seconds": "Avançar {} segundos",
+   "{} seconds": "{} segundos",
+   "skip back": "Saltar para trás",
+   "skip forward": "Saltar para a frente",
+   "hide the clock and battery": "Ocultar a hora e a bateria",
+   "swipe down from the top edge to see them.": "Deslize a partir da borda superior para vê-las."
   },
   "fr": {
    "library": "Bibliothèque",
@@ -600,7 +610,6 @@
    "already on its way.": "Déjà en route.",
    "at the end of this one": "À la fin de celui-ci",
    "auto": "Auto",
-   "back 15 seconds": "Reculer de 15 secondes",
    "back": "Retour",
    "back to the window": "Revenir à la fenêtre",
    "cancel": "Annuler",
@@ -636,7 +645,6 @@
    "fold": "Replier",
    "unfold": "Déplier",
    "format of this one": "Format de celui-ci",
-   "forward 15 seconds": "Avancer de 15 secondes",
    "from a file": "Depuis un fichier",
    "full screen": "Plein écran",
    "leave full screen": "Quitter le plein écran",
@@ -849,7 +857,14 @@
    "this has not aired yet.": "Pas encore diffusée.",
    "there is no space left on this device.": "Il n’y a plus de place sur cet appareil.",
    "this video is no longer available.": "Cette vidéo n’est plus disponible.",
-   "checking…": "Recherche…"
+   "checking…": "Recherche…",
+   "back {} seconds": "Reculer de {} secondes",
+   "forward {} seconds": "Avancer de {} secondes",
+   "{} seconds": "{} secondes",
+   "skip back": "Saut en arrière",
+   "skip forward": "Saut en avant",
+   "hide the clock and battery": "Masquer l’heure et la batterie",
+   "swipe down from the top edge to see them.": "Balayez depuis le bord supérieur pour les voir."
   },
   "it": {
    "library": "Libreria",
@@ -881,7 +896,6 @@
    "already on its way.": "È già in arrivo.",
    "at the end of this one": "Alla fine di questo",
    "auto": "Auto",
-   "back 15 seconds": "Indietro di 15 secondi",
    "back": "Indietro",
    "back to the window": "Torna alla finestra",
    "cancel": "Annulla",
@@ -917,7 +931,6 @@
    "fold": "Comprimi",
    "unfold": "Espandi",
    "format of this one": "Formato di questo",
-   "forward 15 seconds": "Avanti di 15 secondi",
    "from a file": "Da un file",
    "full screen": "Schermo intero",
    "leave full screen": "Esci da schermo intero",
@@ -1130,7 +1143,14 @@
    "this has not aired yet.": "Non è ancora andato in onda.",
    "there is no space left on this device.": "Non c’è più spazio su questo dispositivo.",
    "this video is no longer available.": "Questo video non è più disponibile.",
-   "checking…": "Controllo…"
+   "checking…": "Controllo…",
+   "back {} seconds": "Indietro di {} secondi",
+   "forward {} seconds": "Avanti di {} secondi",
+   "{} seconds": "{} secondi",
+   "skip back": "Salto indietro",
+   "skip forward": "Salto in avanti",
+   "hide the clock and battery": "Nascondi l’ora e la batteria",
+   "swipe down from the top edge to see them.": "Scorri dal bordo superiore per vederle."
   },
   "de": {
    "library": "Mediathek",
@@ -1162,7 +1182,6 @@
    "already on its way.": "Ist schon unterwegs.",
    "at the end of this one": "Am Ende von diesem",
    "auto": "Auto",
-   "back 15 seconds": "15 Sekunden zurück",
    "back": "Zurück",
    "back to the window": "Zurück zum Fenster",
    "cancel": "Abbrechen",
@@ -1198,7 +1217,6 @@
    "fold": "Einklappen",
    "unfold": "Ausklappen",
    "format of this one": "Format von diesem",
-   "forward 15 seconds": "15 Sekunden vor",
    "from a file": "Aus einer Datei",
    "full screen": "Vollbild",
    "leave full screen": "Vollbild verlassen",
@@ -1411,7 +1429,14 @@
    "this has not aired yet.": "Das wurde noch nicht gesendet.",
    "there is no space left on this device.": "Auf diesem Gerät ist kein Platz mehr.",
    "this video is no longer available.": "Dieses Video ist nicht mehr verfügbar.",
-   "checking…": "Suche…"
+   "checking…": "Suche…",
+   "back {} seconds": "{} Sekunden zurück",
+   "forward {} seconds": "{} Sekunden vor",
+   "{} seconds": "{} Sekunden",
+   "skip back": "Zurückspringen",
+   "skip forward": "Vorspringen",
+   "hide the clock and battery": "Uhrzeit und Akku ausblenden",
+   "swipe down from the top edge to see them.": "Zum Anzeigen vom oberen Rand nach unten wischen."
   }
  }
 }

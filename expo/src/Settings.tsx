@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { Platform, ScrollView, Switch, Text, View } from 'react-native';
 import { Icon, Sheet, SheetTitle, Tap, ask, space, type, useLook } from './look';
 import { NewVersion } from './NewVersion';
 import { Notice } from './Notice';
-import { remember, speak, useStore } from './store';
+import { type Jump, jumps, remember, speak, useStore } from './store';
 import { names, tr } from './tongue';
 import { look as lookNow, useVersion, version } from './version';
 
@@ -21,6 +21,10 @@ function Inside({ close }: { close: () => void }) {
       <ScrollView>
         <GoesOn />
         <SettingSwitch name={tr("Ask if I'm still there")} says={tr('After 2 hours of YouTube, or 4 hours of your own files, without a touch.')} isOn={!habits.neverAsks} turn={on => remember({ neverAsks: !on })} />
+        <Seconds name={tr('Skip back')} now={habits.back ?? 15} choose={back => remember({ back })} />
+        <Seconds name={tr('Skip forward')} now={habits.ahead ?? 15} choose={ahead => remember({ ahead })} />
+        {/* From iOS 27 on Expo Go cannot hide it; lying on its side an iPhone does by itself. */}
+        {parseInt(String(Platform.Version)) < 27 && <SettingSwitch name={tr('Hide the clock and battery')} isOn={!habits.showsClock} turn={on => remember({ showsClock: !on })} />}
         <Row name={tr('Language')} onPress={choose}><Value icon>{chosen ? names[chosen]! : tr('As on this device')}</Value></Row>
         <Row name={version} hint={`${tr(says)}. ${tr('Check for a newer version')}`} onPress={() => void lookNow()}><Value>{tr(says)}</Value></Row>
         <View style={{ paddingHorizontal: space.edge }}><NewVersion /></View>
@@ -29,6 +33,11 @@ function Inside({ close }: { close: () => void }) {
     </>
   );
 }
+
+/** How far one of the round buttons of the player jumps. */
+const Seconds = ({ name, now, choose }: { name: string; now: Jump; choose: (to: Jump) => void }) => (
+  <Row name={name} hint={tr('{} seconds', now)} onPress={() => ask(jumps.map(one => ({ name: `${one === now ? '✓ ' : ''}${tr('{} seconds', one)}`, do: () => choose(one) })), name)}><Value icon>{tr('{} seconds', now)}</Value></Row>
+);
 
 /** Also at the top of what comes next, where he thinks of it. */
 export function GoesOn() {

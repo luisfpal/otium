@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { intoPlaylist, sharing } from './Library';
+import { drop, intoPlaylist, sharing } from './Library';
 import { GoesOn } from './Settings';
 import { formats } from './engine';
 import { Cover, Glass, Icon, IconButton, Sheet, SheetTitle, Tap, ask, clock, film, space, type, useEdges, useLook } from './look';
@@ -67,7 +67,7 @@ function Inside({ visit }: { visit: (link: string) => void }) {
         onPress={() => void Screen.lockAsync(isWide ? Screen.OrientationLock.PORTRAIT_UP : Screen.OrientationLock.LANDSCAPE_RIGHT)} />}
       {isVideo && <Words touch={touch} />}
       {!now!.id && !now!.isLive && <IconButton name={tr('Save')} icon="arrow.down.to.line" color={film.ink} onPress={() => ask(formats.map(one => ({ name: one.kind === 'audio' ? `${tr('Only sound')}, ${one.label}` : `${tr('Video')}, ${one.label}`, do: () => saveNow(now!, one.id) })), tr('Save to your library'))} />}
-      {own && <IconButton name={tr('More')} icon="ellipsis" color={film.ink} onPress={() => { touch(); ask([{ name: tr('Add to a playlist'), do: () => intoPlaylist([own.id]) }, ...sharing(own)], own.title); }} />}
+      {own && <IconButton name={tr('More')} icon="ellipsis" color={film.ink} onPress={() => { touch(); ask([{ name: tr('Add to a playlist'), do: () => intoPlaylist([own.id]) }, ...sharing(own), { name: tr('Delete'), do: () => drop([own]), isLoss: true }], own.title); }} />}
     </View>
   );
   const problem = (why || asks) && (
@@ -82,7 +82,7 @@ function Inside({ visit }: { visit: (link: string) => void }) {
     <GestureDetector gesture={pull}>
       <Animated.View entering={SlideInDown.springify().duration(350).dampingRatio(1)} exiting={SlideOutDown.duration(220)} accessibilityViewIsModal onAccessibilityEscape={() => setOpen(false)}
         style={[{ position: 'absolute', inset: 0, backgroundColor: '#000' }, moved]}>
-        <StatusBar style="light" hidden={isVideo && !shows} />
+        <StatusBar style="light" hidden />
         <View onTouchEnd={() => { if (isVideo && isWide && shows) setShows(false); else touch(); }}
           style={isWide ? { position: 'absolute', inset: 0 } : { position: 'absolute', left: 0, right: 0, top: (height - pictureHeight) * 0.3, height: pictureHeight, alignItems: 'center', justifyContent: 'center' }}>
           {isVideo ? <VideoView ref={picture} player={video} nativeControls={false} allowsPictureInPicture startsPictureInPictureAutomatically contentFit="contain" style={{ width: '100%', height: '100%' }} />
@@ -110,6 +110,7 @@ function Inside({ visit }: { visit: (link: string) => void }) {
 
 function Controls({ touch, openQueue }: { touch: () => void; openQueue: () => void }) {
   const { isPlaying, length, time, speed, sleep, queue, now, films } = usePlayer(), [held, setHeld] = useState<number | null>(null);
+  const { back = 15, ahead = 15 } = useStore().habits;
   const at = held ?? time, then = (go: () => void) => () => { go(); touch(); };
   const chip = (name: string, isOn: boolean, onPress: () => void, inside: React.ReactNode) => <Tap label={name} selected={isOn} onPress={onPress} style={{ minWidth: 60, height: space.touch, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 }}>{inside}</Tap>;
   const words = (text: string, isOn: boolean) => <Text style={[type.title, { fontWeight: '600', fontVariant: ['tabular-nums'], color: isOn ? film.accent : film.faint }]}>{text}</Text>;
@@ -127,9 +128,9 @@ function Controls({ touch, openQueue }: { touch: () => void; openQueue: () => vo
       )}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 440, alignSelf: 'center' }}>
         <IconButton name={tr('Previous')} icon="backward.fill" size={24} color={film.ink} onPress={then(previous)} />
-        <IconButton name={tr('Back 15 seconds')} icon="gobackward.15" size={28} color={film.ink} onPress={then(() => skip(-15))} />
+        <IconButton name={tr('Back {} seconds', back)} icon={`gobackward.${back}`} size={28} color={film.ink} onPress={then(() => skip(-back))} />
         <Tap label={isPlaying ? tr('Pause') : tr('Play')} onPress={then(toggle)} style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Icon name={isPlaying ? 'pause.fill' : 'play.fill'} size={30} color="#000" /></Tap>
-        <IconButton name={tr('Forward 15 seconds')} icon="goforward.15" size={28} color={film.ink} onPress={then(() => skip(15))} />
+        <IconButton name={tr('Forward {} seconds', ahead)} icon={`goforward.${ahead}`} size={28} color={film.ink} onPress={then(() => skip(ahead))} />
         <IconButton name={tr('Next')} icon="forward.fill" size={24} color={film.ink} disabled={!hasNext()} onPress={then(next)} />
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%', maxWidth: 440, alignSelf: 'center' }}>

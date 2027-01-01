@@ -120,8 +120,8 @@ public partial class PlayerView : UserControl
         switch (key)
         {
             case Key.Space or Key.K: player.Toggle(); break;
-            case Key.Left or Key.J: player.Skip(-1); break;
-            case Key.Right or Key.L: player.Skip(1); break;
+            case Key.Left or Key.J: player.SkipBack(); break;
+            case Key.Right or Key.L: player.SkipAhead(); break;
             case Key.Up: ChangeVolume(5); return true;
             case Key.Down: ChangeVolume(-5); return true;
             case Key.F or Key.F11: if (IsVideo) FullAsked?.Invoke(); break;
@@ -135,9 +135,20 @@ public partial class PlayerView : UserControl
 
     // What is shown
 
+    private static void ShowJump(Button button, Icon icon, string name, int seconds)
+    {
+        icon.Number = seconds;
+        button.ToolTip = tr(name, seconds);
+        AutomationProperties.SetName(button, tr(name, seconds));
+    }
+
     public void Show()
     {
         if (player.Now is not { } now) return;
+        ShowJump(BackButton, BackIcon, "Back {} seconds", player.Store.Settings.Back);
+        ShowJump(ForwardButton, ForwardIcon, "Forward {} seconds", player.Store.Settings.Ahead);
+        // The next one started under an open menu: a click meant for the one before must not delete it.
+        if (ownMenu is { IsOpen: true } menu && !Equals(menu.Tag, now.Id)) menu.IsOpen = false;
         var isVideo = now.Kind == Kind.Video;
         (TitleText.Text, ChannelText.Text) = (now.Title, now.Channel ?? "");
         ChannelLink.Visibility = string.IsNullOrEmpty(now.Channel) ? Visibility.Collapsed : Visibility.Visible;
@@ -366,14 +377,28 @@ public partial class PlayerView : UserControl
         var store = player.Store;
         if (store.Item(player.Now?.Id) is not { } item) return;
         var window = Window.GetWindow(this)!;
-        Ask(Look.Menu([
+        ownMenu = Look.Menu([
             Look.Heading(tr("Add to playlist")),
             .. store.Playlists.Select(list => { var isIn = list.Items.Contains(item.Id); return Look.Do(list.Name, () => { if (isIn) store.Take([item.Id], list.Id); else store.Put([item.Id], list.Id); }, isIn); }),
             Look.Do(tr("New playlist"), () => { if (NameWindow.Ask(window, tr("New playlist"), "", tr("Create")) is { } name) store.AddPlaylist(name, [item.Id]); }, icon: "add"),
             new Separator(),
             item.Link is null ? null : Look.Do(tr("Share link"), () => Sharing.Link(window, item.Link, item.Title, Say), icon: "share"),
             item.File is null ? null : Look.Do(tr("Show in Explorer"), () => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{item.File}\"")),
-        ]), OwnButton);
+            new Separator(),
+            Look.Do(tr("Remove from library"), () => Discard(item, withFile: false)),
+            store.IsOurs(item) ? LibraryView.Deleting(() => Discard(item, withFile: true)) : null,
+        ]);
+        ownMenu.Tag = item.Id;
+        Ask(ownMenu, OwnButton);
+    }
+
+    private ContextMenu? ownMenu;
+
+    /// <summary>Stopped first: Windows deletes no file that plays.</summary>
+    private void Discard(Item item, bool withFile)
+    {
+        player.Stop();
+        LibraryView.Discard(player.Store, [item.Id], withFile);
     }
 
     private void AskQuality(object sender, RoutedEventArgs e)
@@ -471,8 +496,8 @@ public partial class PlayerView : UserControl
     private void Toggle(object sender, RoutedEventArgs e) => player.Toggle();
     private void Again(object sender, RoutedEventArgs e) => player.Play();
     private void OnPage(object sender, RoutedEventArgs e) => player.WatchOnYouTube();
-    private void Back(object sender, RoutedEventArgs e) => player.Skip(-1);
-    private void Forward(object sender, RoutedEventArgs e) => player.Skip(1);
+    private void Back(object sender, RoutedEventArgs e) => player.SkipBack();
+    private void Forward(object sender, RoutedEventArgs e) => player.SkipAhead();
     private void Previous(object sender, RoutedEventArgs e) => player.Previous();
     private void Next(object sender, RoutedEventArgs e) => player.Next();
 }

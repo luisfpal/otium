@@ -83,6 +83,15 @@ class CoreTest {
         assertEquals(listOf("youtube en", "youtube en automatic", "youtube ar"), stream.captions.map { it.id })
     }
 
+    /** As YouTube answers for a video in English that it dubs into twenty languages: it hears words in each dub. */
+    @Test fun `a dub is not the language that is spoken`() {
+        fun heard(vararg codes: String) = codes.joinToString { """"$it-orig":[{"ext":"json3","url":"https://a/$it","name":"$it"}]""" }
+        fun captions(language: String, heard: String) = Engine.parseStream("""{"title":"T",$language"automatic_captions":{$heard},"formats":[{"url":"https://a/1","vcodec":"avc1","acodec":"mp4a"}]}""")!!.captions.map { it.language }
+        assertEquals(listOf("en"), captions(""""language":"en-US",""", heard("ar", "bn", "nl", "en", "fr")))
+        assertEquals(listOf("es"), captions("", heard("es")))
+        assertEquals(listOf("ar", "en"), captions("", heard("ar", "en")))
+    }
+
     @Test fun `an answer is used again, and the next one is there before he wants it`() = runBlocking {
         val questions = mutableListOf<String>()
         var now = 0L

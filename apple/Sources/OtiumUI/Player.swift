@@ -58,7 +58,7 @@ enum Sleep: Equatable {
     @ObservationIgnored var onPage: (URL) -> Void = { _ in }
     private(set) var queue = Queue()
     private(set) var sleep: Sleep?
-    private(set) var speed: Double
+    private(set) var speed = 1.0
     /// Languages and subtitles, when there is something to choose.
     private(set) var choices: [Choice] = []
     /// Heights this video comes in, for one watched from YouTube.
@@ -97,16 +97,38 @@ enum Sleep: Equatable {
         backend = system
         goesOn = settings.object(forKey: "goesOn") as? Bool ?? true
         minds = settings.object(forKey: "minds") as? Bool ?? true
-        speed = settings.object(forKey: "speed") as? Double ?? 1
+        back = settings.object(forKey: "back") as? Int ?? 15
+        ahead = settings.object(forKey: "ahead") as? Int ?? 15
+        // Until 2.10 there was one speed for both.
+        if settings.object(forKey: "speed YouTube") == nil { settings.set(settings.object(forKey: "speed") as? Double ?? 1, forKey: "speed YouTube") }
         quality = settings.object(forKey: "quality") as? Int
         places = settings.dictionary(forKey: "places") as? [String: Double] ?? [:]
-        queue.repeat = settings.string(forKey: "repeat").flatMap(Repeat.init) ?? .off
         queue.shuffle(settings.bool(forKey: "shuffle"))
         listen(to: system)
         obeyTheSystem()
         store.onRemoved = { [weak self] in self?.forgetRemoved() }
         bringBack()
+        takeHabits()
     }
+
+    // MARK: How he likes it: apart for his own library and for YouTube, where a video that repeats is not what he wants after a song that does
+
+    private var isYouTube: Bool { !films.isEmpty }
+    private func habit(_ name: String) -> String { isYouTube ? name + " YouTube" : name }
+
+    private func takeHabits() {
+        queue.repeat = settings.string(forKey: habit("repeat")).flatMap(Repeat.init) ?? .off
+        speed = settings.object(forKey: habit("speed")) as? Double ?? 1
+    }
+
+    /// Seconds that the two round buttons jump.
+    static let jumps = [5, 10, 15, 30, 45, 60]
+    private(set) var back: Int
+    private(set) var ahead: Int
+    func jumpBack(_ seconds: Int) { back = seconds; settings.set(seconds, forKey: "back"); tellTheSystem() }
+    func jumpAhead(_ seconds: Int) { ahead = seconds; settings.set(seconds, forKey: "ahead"); tellTheSystem() }
+    func skipBack() { skip(-Double(back)) }
+    func skipAhead() { skip(Double(ahead)) }
 
     private func bringBack() {
         guard let kept = settings.data(forKey: "last"), let last = try? JSONDecoder().decode(Last.self, from: kept) else { return }
@@ -174,7 +196,7 @@ enum Sleep: Equatable {
         touch()
         (films, at) = ([], 0)
         queue.play(item.id, among: items.filter { $0.file != nil }.map(\.id))
-        start(item)
+        start(store.item(item.id) ?? item) // As it is now: his place may be newer than what was on the screen.
     }
 
     func playAll(_ items: [Item], shuffled: Bool = false) {
@@ -199,7 +221,7 @@ enum Sleep: Equatable {
         start(item, fromStart: fromStart, opens: opens)
     }
 
-    /// What he picks goes on where he left it. A song that only comes next in the row starts at its start.
+    /// What he picks or goes back to goes on where he left it. A song that only comes next in the row starts at its start.
     private func start(_ item: Item, fromStart: Bool = false, opens: Bool = true) {
         guard let file = item.file, FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
             store.say(tr("“{}” is no longer where it was.", item.title ?? tr("That file")))
@@ -285,6 +307,7 @@ enum Sleep: Equatable {
         backend.close()
         address = nil
         now = new
+        takeHabits()
         asks = false
         time = 0
         length = 0
@@ -554,34 +577,27 @@ enum Sleep: Equatable {
 
     func next() {
         touch()
-        guard let next = follower(auto: false) else { return }
-        if length <= Self.long { time = 0 }
-        next()
-    }
-
-    /// A song he skips is done with; it does not wait in its middle.
-    private func skip(to id: Item.ID) {
-        if length <= Self.long { time = 0 }
-        play(queued: id, fromStart: true)
+        follower(auto: false)?()
     }
 
     /// As on every player: back to the start first, then to the one before.
     func previous() {
         touch()
         if time > 3 || !hasPrevious { return seek(to: 0) }
-        if at > 0 { see(at - 1) } else { queue.previous().map(skip(to:)) }
+        if at > 0 { see(at - 1) } else { queue.previous().map { play(queued: $0) } }
     }
 
     func set(speed new: Double) {
         speed = min(max(Self.speeds.lowerBound, (new * 20).rounded() / 20), Self.speeds.upperBound)
-        settings.set(speed, forKey: "speed")
+        settings.set(speed, forKey: habit("speed"))
         backend.set(speed: speed)
         tellTheSystem()
     }
 
     func turnRepeat() {
-        queue.repeat = switch queue.repeat { case .off: .all; case .all: .one; case .one: .off }
-        settings.set(queue.repeat.rawValue, forKey: "repeat")
+        // YouTube has no list of his to start over.
+        queue.repeat = switch queue.repeat { case .off: isYouTube ? .one : .all; case .all: .one; case .one: .off }
+        settings.set(queue.repeat.rawValue, forKey: habit("repeat"))
     }
 
     func shuffle(_ on: Bool) {
@@ -682,10 +698,8 @@ enum Sleep: Equatable {
         on(center.togglePlayPauseCommand) { player, _ in player.toggle() }
         on(center.nextTrackCommand) { player, _ in player.next() }
         on(center.previousTrackCommand) { player, _ in player.previous() }
-        center.skipBackwardCommand.preferredIntervals = [15]
-        center.skipForwardCommand.preferredIntervals = [15]
-        on(center.skipBackwardCommand) { player, _ in player.skip(-15) }
-        on(center.skipForwardCommand) { player, _ in player.skip(15) }
+        on(center.skipBackwardCommand) { player, _ in player.skipBack() }
+        on(center.skipForwardCommand) { player, _ in player.skipAhead() }
         on(center.changePlaybackPositionCommand) { player, event in
             if let event = event as? MPChangePlaybackPositionCommandEvent { player.seek(to: event.positionTime) }
         }
@@ -708,6 +722,8 @@ enum Sleep: Equatable {
     private func tellTheSystem() {
         guard let now else { return }
         let center = MPRemoteCommandCenter.shared(), long = length > Self.long || now.id == nil
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: back)]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: ahead)]
         center.skipBackwardCommand.isEnabled = long
         center.skipForwardCommand.isEnabled = long
         center.nextTrackCommand.isEnabled = !long

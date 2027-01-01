@@ -8,6 +8,12 @@ import { type Item, type Playlist, addFiles, addPlaylist, again, choose, coverOf
 import { NewVersion } from './NewVersion';
 import { tr } from './tongue';
 
+/** Out of the library, with its file. It stops playing too. */
+export function drop(some: Item[]) {
+  const gone = some.map(one => one.id); forget(gone);
+  if (some.every(one => one.state !== 'saved')) remove(gone); else discard(gone);
+}
+
 /** Asks which of his playlists they go into. */
 export const intoPlaylist = (ids: string[], from?: string) => ask([
   ...library().playlists.filter(one => one.id !== from).map(one => ({ name: one.name, do: () => put(ids, one.id) })),
@@ -36,7 +42,6 @@ export function Library({ list, openList, openAdd, openSettings, isWide, below }
   const chosen = shown.filter(one => picked.includes(one.id)), ids = chosen.map(one => one.id), done = () => setPicked([]);
   const pick = (id: string) => setPicked(ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]);
   useEffect(done, [list?.id]);
-  const drop = (some: Item[]) => { const gone = some.map(one => one.id); forget(gone); if (some.every(one => one.state !== 'saved')) remove(gone); else discard(gone); };
 
   const menu = (one: Item) => ask([
     ...(one.state === 'saved' ? [

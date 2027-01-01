@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -378,7 +377,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
 }
 
 @Composable
-fun YouTubeScreen(youTube: YouTube, waiting: Int, openMenu: () -> Unit, onList: (String) -> Unit, onSave: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+fun YouTubeScreen(youTube: YouTube, waiting: Int, openMenu: () -> Unit, onList: (String) -> Unit, onSave: () -> Unit) = Column(Modifier.fillMaxSize().underTheClock()) {
     LaunchedEffect(Unit) { youTube.start() }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(Look.touch), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(R.drawable.ic_menu, tr("Your YouTube"), colors.onBackground, action = openMenu)

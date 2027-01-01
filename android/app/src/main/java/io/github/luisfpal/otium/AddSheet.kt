@@ -22,9 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +44,7 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddSheet(store: Store, close: () -> Unit, onPaste: () -> Unit, onSave: () -> Unit) =
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.background) {
+    Sheet(close) {
         val ready = store.ready
         // A playlist that was read well speaks through its videos.
         val readings = store.readings.filter { it.result != Reading.Result.Found }
@@ -56,7 +54,7 @@ fun AddSheet(store: Store, close: () -> Unit, onPaste: () -> Unit, onSave: () ->
                 Capsule(colors.primary, onPaste, Modifier.width(200.dp)) { PasteLabel() }
                 store.notice?.let { Text(it, style = Look.detail, color = colors.onSurfaceVariant) }
             }
-            return@ModalBottomSheet
+            return@Sheet
         }
         if (ready.size > 1) Row(Modifier.fillMaxWidth().padding(start = Look.edge, end = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(tr("{} to save", ready.size), style = Look.headline, color = colors.onBackground)

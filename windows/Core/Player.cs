@@ -77,14 +77,16 @@ public sealed class Player
         (Store, this.backend, this.clock) = (store, backend, clock ?? (() => DateTime.UtcNow));
         placesFile = new(placesPath, () => []);
         places = placesFile.Load();
-        Queue = new Queue { Repeat = store.Settings.Repeat }.Shuffle(store.Settings.IsShuffled);
+        Queue = new Queue().Shuffle(store.Settings.IsShuffled);
         touched = this.clock();
         Quiet = () => (this.clock() - touched).TotalSeconds;
         backend.Reported += Heard;
         store.Changed += FollowTheList;
         backend.SetVolume(Volume);
         lastFile = new(Path.Combine(Path.GetDirectoryName(placesPath)!, "last.json"), () => new(null, new(), 0, 0));
+        if (store.Settings.SpeedYouTube is null) store.Set(store.Settings with { SpeedYouTube = store.Settings.Speed });
         BringBack(lastFile.Load());
+        TakeRepeat();
     }
 
     private void BringBack(Last last)
@@ -112,7 +114,10 @@ public sealed class Player
     public IReadOnlyList<int> Qualities { get; private set; } = [];
     /// <summary>Height of the picture on the screen now.</summary>
     public int Height { get; private set; }
-    public double Speed => Store.Settings.Speed;
+    /// <summary>How he likes it: apart for his own library and for YouTube, where a video that repeats is not what he wants after a song that does.</summary>
+    private bool IsYouTube => Films.Count > 0;
+    public double Speed => IsYouTube ? Store.Settings.SpeedYouTube ?? 1 : Store.Settings.Speed;
+    private void TakeRepeat() => Queue = Queue with { Repeat = IsYouTube ? Store.Settings.RepeatYouTube : Store.Settings.Repeat };
     public int Quality => Store.Settings.Quality;
     public double Volume => Store.Settings.Volume;
     /// <summary>The words being said now.</summary>
@@ -156,7 +161,7 @@ public sealed class Player
         Touch();
         (Films, At) = ([], 0);
         Queue = Queue.Play(item.Id, among.Where(one => one.File is not null).Select(one => one.Id));
-        Start(item);
+        Start(Store.Item(item.Id) ?? item); // As it is now: his place may be newer than what was on the screen.
     }
 
     public void PlayAll(IEnumerable<Item> items, bool shuffled = false)
@@ -186,7 +191,7 @@ public sealed class Player
         Start(item, fromStart, opens);
     }
 
-    /// <summary>What he picks goes on where he left it. A song that only comes next in the row starts at its start.</summary>
+    /// <summary>What he picks or goes back to goes on where he left it. A song that only comes next in the row starts at its start.</summary>
     private void Start(Item item, bool fromStart = false, bool opens = true)
     {
         if (item.File is null || !File.Exists(item.File)) { Store.Say(tr("“{}” is no longer where it was.", item.Title ?? tr("That file"))); return; }
@@ -273,6 +278,7 @@ public sealed class Player
         asking.Cancel();
         asking = new();
         backend.Close();
+        TakeRepeat();
         Asks = false;
         (Now, Time, Length, IsLive, Failure, IsPlaying, Height, address, words) = (now, 0, 0, false, null, false, 0, null, null);
         (Choices, Qualities, captions, ads) = ([], [], [], []);
@@ -415,8 +421,10 @@ public sealed class Player
         TimeChanged?.Invoke();
     }
 
-    /// <summary>15 seconds, the same both ways.</summary>
-    public void Skip(int direction) => Seek(Time + 15 * direction);
+    /// <summary>What the two round buttons can jump, in seconds.</summary>
+    public static readonly int[] Jumps = [5, 10, 15, 30, 45, 60];
+    public void SkipBack() => Seek(Time - Store.Settings.Back);
+    public void SkipAhead() => Seek(Time + Store.Settings.Ahead);
 
     /// <summary>With one song on repeat, Next would only start it again.</summary>
     public bool HasNext => (Queue.Next(auto: false) is { } next && next != Queue.Now) || NextFilm is not null;
@@ -424,16 +432,7 @@ public sealed class Player
     public void Next()
     {
         Touch();
-        if (Follower(auto: false) is not { } next) return;
-        if (Length <= Long) Time = 0;
-        next();
-    }
-
-    /// <summary>A song he skips is done with; it does not wait in its middle.</summary>
-    private void SkipTo(string id)
-    {
-        if (Length <= Long) Time = 0;
-        PlayQueued(id, fromStart: true);
+        Follower(auto: false)?.Invoke();
     }
 
     /// <summary>As on every player: back to the start first, then to the one before.</summary>
@@ -441,12 +440,13 @@ public sealed class Player
     {
         Touch();
         if (Time <= 3 && At > 0) _ = See(At - 1);
-        else if (Time <= 3 && Queue.Previous() is { } before) SkipTo(before); else Seek(0);
+        else if (Time <= 3 && Queue.Previous() is { } before) PlayQueued(before); else Seek(0);
     }
 
     public void SetSpeed(double speed)
     {
-        Store.Set(Store.Settings with { Speed = Math.Clamp(Math.Round(speed * 20) / 20, Slowest, Fastest) });
+        speed = Math.Clamp(Math.Round(speed * 20) / 20, Slowest, Fastest);
+        Store.Set(IsYouTube ? Store.Settings with { SpeedYouTube = speed } : Store.Settings with { Speed = speed });
         backend.SetSpeed(Speed);
         Changed?.Invoke();
     }
@@ -467,8 +467,9 @@ public sealed class Player
 
     public void TurnRepeat()
     {
-        Queue = Queue with { Repeat = (Repeat)(((int)Queue.Repeat + 1) % 3) };
-        Store.Set(Store.Settings with { Repeat = Queue.Repeat });
+        // YouTube has no list of his to start over.
+        Queue = Queue with { Repeat = IsYouTube ? Queue.Repeat == Repeat.One ? Repeat.Off : Repeat.One : (Repeat)(((int)Queue.Repeat + 1) % 3) };
+        Store.Set(IsYouTube ? Store.Settings with { RepeatYouTube = Queue.Repeat } : Store.Settings with { Repeat = Queue.Repeat });
         Changed?.Invoke();
     }
 

@@ -64,4 +64,9 @@ await run(`__back()`); await wait(1500); equal('and fills itself when it is back
 // From one channel to another without a new page, then a pass that ran out.
 await run(`otiumPage.pass('old')`); await wait(1200); console.log('old pass says stale:', await run(`__said.some(x => x.stale)`));
 await run(`otiumPage.pass(null)`); await wait(300); console.log('signed out:', await run(`document.documentElement.hasAttribute('otium-in') + ' ' + localStorage.getItem('otium-in') + ' ' + !!document.getElementById('otium-mine')`));
+// The app has the same menu beside the page: YouTube's own must not stand next to it, also without the pass and in a wide window.
+if (wide) {
+  await call('Emulation.setDeviceMetricsOverride', { width: 1500, height: 860, deviceScaleFactor: 1, mobile: false }); await call('Page.navigate', { url: 'https://www.youtube.com/@3blue1brown/videos' }); await wait(5000); await shoot('menu');
+  equal('no second menu', await run(`[...document.querySelectorAll('#guide-button,tp-yt-app-drawer,ytd-guide-renderer,ytd-mini-guide-renderer')].filter(x => x.checkVisibility() && x.offsetWidth).length + ' ' + document.querySelector('ytd-page-manager').getBoundingClientRect().left`), '0 0');
+}
 console.log('pictures:', dir); b.kill(); await wait(400); fs.rmSync(home, { recursive: true, force: true }); process.exit();

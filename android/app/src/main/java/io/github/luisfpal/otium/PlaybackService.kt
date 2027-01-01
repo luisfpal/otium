@@ -66,7 +66,7 @@ class PlaybackService : MediaSessionService() {
                 .setPlayWhenReady(player.isOn, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                 .setPlaybackState(if (player.failure != null) STATE_IDLE else if (player.isWaiting) STATE_BUFFERING else STATE_READY)
                 .setContentPositionMs(if (player.isPlaying && !player.isWaiting) PositionSupplier.getExtrapolating(player.time, player.speed) else PositionSupplier.getConstant(player.time))
-                .setPlaybackParameters(PlaybackParameters(player.speed)).setSeekBackIncrementMs(15_000).setSeekForwardIncrementMs(15_000)
+                .setPlaybackParameters(PlaybackParameters(player.speed)).setSeekBackIncrementMs(player.back * 1000L).setSeekForwardIncrementMs(player.ahead * 1000L)
                 .build()
         }
 

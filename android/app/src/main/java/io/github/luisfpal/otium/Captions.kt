@@ -32,17 +32,21 @@ data class Caption(val language: String, val name: String?, val address: String,
     }
 
     companion object {
-        /** The language that is spoken first, a person's words before the automatic ones, the rest by name. */
+        /** The language that is spoken first, a person's words before the automatic ones, the rest by name.
+         *  YouTube dubs some videos into many languages and hears words in each dub: only those of the real voice count. */
         fun sort(written: List<Caption>, heard: List<Caption>, spoken: String?): List<Caption> {
             val (own, others) = written.partition { it.root == spoken?.substringBefore('-') }
-            return own.sortedWith(compareBy({ it.language != spoken }, { it.language })) + heard + others.sortedBy { it.label }
+            val real = heard.filter { it.root == spoken?.substringBefore('-') }.ifEmpty { heard }
+            return own.sortedWith(compareBy({ it.language != spoken }, { it.language })) + real + others.sortedBy { it.label }
         }
     }
 }
 
 /** One set of captions with everything that is said. */
 @Serializable
-data class Words(val caption: Caption, val cues: List<Cue>)
+data class Words(val caption: Caption, val cues: List<Cue>,
+    /** Kept since the app tells the real voice from a dub. Older automatic ones can be in any language. */
+    val isReal: Boolean = false)
 
 /** Times are milliseconds. */
 @Serializable

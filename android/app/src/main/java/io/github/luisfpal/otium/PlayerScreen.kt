@@ -44,7 +44,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -67,9 +66,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -82,8 +83,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -119,7 +118,16 @@ fun PlayerScreen(player: Player, floating: Boolean, float: () -> Unit, youTube: 
         line = Line.Time
         if (isVideo && player.isPlaying) shows = false
     }
-    SystemBars(hidden = isVideo && wide && !shows)
+    // The strip with Android's own buttons stays for a song; over a picture nothing does.
+    if (!floating) SystemBars(clock = true, buttons = isVideo)
+    val window = LocalActivity.current?.window
+    DisposableEffect(window) {
+        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val were = bars?.isAppearanceLightStatusBars ?: false
+        bars?.isAppearanceLightStatusBars = false
+        bars?.isAppearanceLightNavigationBars = false
+        onDispose { bars?.isAppearanceLightStatusBars = were; bars?.isAppearanceLightNavigationBars = were }
+    }
 
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(
@@ -216,7 +224,8 @@ private fun Top(player: Player, isVideo: Boolean, wide: Boolean, float: () -> Un
         }
     }
     if (now?.watched != null && !player.isLive) SaveMenu(player, now.watched!!, onMenu)
-    now?.id?.let(player.store::item)?.let { OwnMenu(player.store, it, onMenu) }
+    // When the next one starts, the menu of this one closes: a tap meant for it must not delete the other.
+    now?.id?.let(player.store::item)?.let { key(it.id) { OwnMenu(player.store, it, onMenu) } }
 }
 
 /** What he can do with something of his own while it plays. */
@@ -233,6 +242,10 @@ private fun OwnMenu(store: Store, item: Item, onMenu: (Boolean) -> Unit) {
         HorizontalDivider(color = colors.outlineVariant)
         item.link?.let { link -> MenuRow(tr("Share link")) { close(); store.share(link) } }
         MenuRow(tr("Share file")) { close(); store.share(item) }
+        HorizontalDivider(color = colors.outlineVariant)
+        // Seen and done with. It can be taken back for a moment.
+        if (store.isOurs(item)) MenuRow(tr("Delete file"), colors.error, R.drawable.ic_delete) { close(); store.delete(item) }
+        else MenuRow(tr("Remove from library"), icon = R.drawable.ic_delete) { close(); store.discard(setOf(item.id), withFiles = false) }
     }
     if (naming) NameDialog(tr("New playlist"), "", tr("Create"), { naming = false }) { store.addPlaylist(it, listOf(item.id)) }
 }
@@ -352,12 +365,19 @@ private fun ValueLine(value: Float, range: ClosedFloatingPointRange<Float>, step
 @Composable
 private fun Buttons(player: Player, touch: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     RoundButton(R.drawable.ic_previous, tr("Previous"), size = 34.dp) { player.previous(); touch() }
-    RoundButton(R.drawable.ic_back, tr("Back 15 seconds"), size = 30.dp) { player.skip(-15_000); touch() }
+    JumpButton(R.drawable.ic_back, tr("Back {} seconds", player.back), player.back) { player.skipBack(); touch() }
     Capsule(Color.White, { player.toggle(); touch() }, Modifier.size(68.dp).semantics { contentDescription = if (player.isOn) tr("Pause") else tr("Play") }, 68.dp) {
         Icon(painterResource(if (player.isOn) R.drawable.ic_pause else R.drawable.ic_play), null, Modifier.size(36.dp), tint = Color.Black)
     }
-    RoundButton(R.drawable.ic_forward, tr("Forward 15 seconds"), size = 30.dp) { player.skip(15_000); touch() }
+    JumpButton(R.drawable.ic_forward, tr("Forward {} seconds", player.ahead), player.ahead) { player.skipAhead(); touch() }
     RoundButton(R.drawable.ic_next, tr("Next"), size = 34.dp, enabled = player.hasNext) { player.next(); touch() }
+}
+
+/** An arrow around the number of seconds it jumps. */
+@Composable
+private fun JumpButton(icon: Int, name: String, seconds: Int, jump: () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    RoundButton(icon, name, size = 32.dp, action = jump)
+    Text("$seconds", Modifier.clearAndSetSemantics {}.offset(y = 1.5.dp), fontSize = with(LocalDensity.current) { 10.5.dp.toSp() }, fontWeight = FontWeight.Bold, lineHeight = 1.em)
 }
 
 @Composable
@@ -425,8 +445,8 @@ private fun Films(player: Player) {
 /** What plays after this. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueSheet(player: Player, close: () -> Unit) = ModalBottomSheet(close, containerColor = colors.background) {
-    if (player.films.size > 1) return@ModalBottomSheet Films(player)
+private fun QueueSheet(player: Player, close: () -> Unit) = Sheet(close, opensHalf = true) {
+    if (player.films.size > 1) return@Sheet Films(player)
     val items = player.queue.items.mapNotNull(player.store::item)
     Row(Modifier.fillMaxWidth().padding(start = Look.edge, end = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(tr("Up next"), style = Look.headline, color = colors.onBackground)
@@ -434,25 +454,5 @@ private fun QueueSheet(player: Player, close: () -> Unit) = ModalBottomSheet(clo
     }
     LazyColumn(state = rememberLazyListState(items.indexOfFirst { it.id == player.now?.id }.coerceAtLeast(0))) {
         items(items, key = { it.id }) { ItemRow(it, player.store, player, Modifier.animateItem(), { player.playQueued(it.id) }, menu = null) }
-    }
-}
-
-@Composable
-private fun SystemBars(hidden: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    val bars = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
-    LaunchedEffect(hidden) {
-        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hidden) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
-    }
-    DisposableEffect(Unit) {
-        val were = bars.isAppearanceLightStatusBars
-        bars.isAppearanceLightStatusBars = false
-        bars.isAppearanceLightNavigationBars = false
-        onDispose {
-            bars.isAppearanceLightStatusBars = were
-            bars.isAppearanceLightNavigationBars = were
-            bars.show(WindowInsetsCompat.Type.systemBars())
-        }
     }
 }

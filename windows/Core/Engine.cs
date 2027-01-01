@@ -113,7 +113,7 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
             .Where(track => track.Form?.Url is not null)
             .Select(track => new Caption(track.Code.EndsWith("-orig") ? track.Code[..^5] : track.Code, track.Form!.Name, track.Form.Url!, isAutomatic)).ToList();
         var heard = Read((video.Automatic ?? []).Where(track => track.Key.EndsWith("-orig")), true);
-        return Caption.Sort(Read((video.Subtitles ?? []).Where(track => track.Key != "live_chat"), false), heard, video.Language ?? heard.FirstOrDefault()?.Language);
+        return Caption.Sort(Read((video.Subtitles ?? []).Where(track => track.Key != "live_chat"), false), heard, video.Language ?? (heard.Count == 1 ? heard[0].Language : null));
     }
 
     public static VideoList? ParseEntries(string json)

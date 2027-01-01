@@ -274,13 +274,17 @@ struct Reading: Identifiable, Equatable {
     @discardableResult func words(of item: Item) async -> Words? {
         guard item.kind == .video, let link = item.link else { return nil }
         let place = wordsFile(item.id)
-        if let data = try? Data(contentsOf: place), let kept = try? JSONDecoder().decode(Words?.self, from: data) { return kept }
-        guard let stream = try? await asked.of(link) else { return nil }
+        var old: Words?
+        if let data = try? Data(contentsOf: place), let kept = try? JSONDecoder().decode(Words?.self, from: data) {
+            guard kept.isReal != true, kept.caption.isAutomatic else { return kept }
+            old = kept
+        }
+        guard let stream = try? await asked.of(link) else { return old }
         var words: Words?
         if let caption = stream.captions.first {
             let cues = await caption.cues()
-            guard !cues.isEmpty else { return nil }
-            words = Words(caption: caption, cues: cues)
+            guard !cues.isEmpty else { return old }
+            words = Words(caption: caption, cues: cues, isReal: true)
         }
         guard self.item(item.id) != nil else { return nil }
         do {

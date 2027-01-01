@@ -44,9 +44,9 @@
         </DockPanel>
         <UniformGrid Rows="1" Margin="0,4">
           <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Previous}" AutomationProperties.Name="{o:Say Previous}" Click="Previous"><o:Icon Is="previous" Size="32"/></Button>
-          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Back 15 seconds}" AutomationProperties.Name="{o:Say Back 15 seconds}" Click="Back"><o:Icon Is="back" Size="30"/></Button>
+          <Button x:Name="BackButton" Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" Click="Back"><o:Icon x:Name="BackIcon" Is="back" Size="30"/></Button>
           <Button x:Name="PlayButton" Style="{StaticResource Round}" Width="68" Height="68" o:Look.Roundness="34" Background="White" Foreground="Black" Click="Toggle"><o:Icon x:Name="PlayIcon" Is="play" Size="36"/></Button>
-          <Button Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Forward 15 seconds}" AutomationProperties.Name="{o:Say Forward 15 seconds}" Click="Forward"><o:Icon Is="forward" Size="30"/></Button>
+          <Button x:Name="ForwardButton" Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" Click="Forward"><o:Icon x:Name="ForwardIcon" Is="forward" Size="30"/></Button>
           <Button x:Name="NextButton" Style="{StaticResource Round}" Width="56" Height="56" o:Look.Roundness="28" ToolTip="{o:Say Next}" AutomationProperties.Name="{o:Say Next}" Click="Next"><o:Icon Is="next" Size="32"/></Button>
         </UniformGrid>
         <UniformGrid Rows="1">

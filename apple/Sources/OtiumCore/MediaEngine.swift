@@ -73,7 +73,7 @@ public enum EngineAnswer {
             }
         }
         let heard = read(node.automatic_captions?.filter { $0.key.hasSuffix("-orig") }, true)
-        let spoken = node.language ?? heard.first?.language
+        let spoken = node.language ?? (heard.count == 1 ? heard[0].language : nil)
         return Caption.sort(read(node.subtitles, false), heard: heard, spoken: spoken)
     }
 

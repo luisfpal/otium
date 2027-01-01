@@ -17,9 +17,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +37,7 @@ import androidx.compose.ui.unit.dp
 fun MarkSheet(youTube: YouTube) {
     val now = youTube.marking ?: return
     var naming by remember { mutableStateOf(false) }
-    ModalBottomSheet(youTube::closeMarks, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.background) {
+    Sheet(youTube::closeMarks) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Look.edge).padding(bottom = Look.gap)) {
             Text(tr("Add to a playlist"), style = Look.headline, color = colors.onBackground)
             now.title?.let { Text(it, style = Look.detail, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
