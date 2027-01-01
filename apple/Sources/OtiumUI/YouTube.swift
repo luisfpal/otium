@@ -51,7 +51,8 @@ import WebKit
         skipsSignIn = settings.bool(forKey: "skipsSignIn")
         account = Account(place: pass)
         let settings = WKWebViewConfiguration()
-        settings.mediaTypesRequiringUserActionForPlayback = .all
+        // The script stops whatever he did not send here.
+        settings.mediaTypesRequiringUserActionForPlayback = []
         // A long playlist is read to its end also when he looks at something else meanwhile.
         settings.preferences.inactiveSchedulingPolicy = .none
         // Safari's name with ours at the end, as Brave does.
@@ -93,7 +94,7 @@ import WebKit
     }
     func goHome() { page.load(URLRequest(url: Self.home)) }
     func goBack() { page.goBack() }
-    func watch(_ link: URL) { allowed = link; skipsSignIn = true; go(link.absoluteString + "#otium") }
+    func watch(_ link: URL, at: Double) { allowed = link; skipsSignIn = true; go(link.absoluteString + "&t=\(Int(at))#otium") }
 
     func signIn() {
         Task {

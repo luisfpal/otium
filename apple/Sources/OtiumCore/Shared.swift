@@ -57,6 +57,7 @@ public struct Failures: Decodable, Sendable {
     struct Known: Decodable, Sendable {
         let match: [String]
         let say: String
+        let onPage: Bool?
     }
     public let nothingSaved: String
     let unknown: String
@@ -65,7 +66,7 @@ public struct Failures: Decodable, Sendable {
     public func explain(_ log: String) -> DownloadFailure {
         let text = log.lowercased()
         if let hit = known.first(where: { $0.match.contains { text.contains($0) } }) {
-            return DownloadFailure(message: hit.say, engineMayBeOld: false, log: log)
+            return DownloadFailure(message: hit.say, engineMayBeOld: false, log: log, isForPage: hit.onPage ?? false)
         }
         return DownloadFailure(message: unknown, engineMayBeOld: true, log: log)
     }
@@ -75,10 +76,13 @@ public struct DownloadFailure: Error, Equatable, Sendable {
     public let message: String
     public let engineMayBeOld: Bool
     public let log: String
+    /// YouTube refuses the app, and its own page still plays the video.
+    public let isForPage: Bool
 
-    public init(message: String, engineMayBeOld: Bool, log: String) {
+    public init(message: String, engineMayBeOld: Bool, log: String, isForPage: Bool = false) {
         self.message = message
         self.engineMayBeOld = engineMayBeOld
         self.log = log
+        self.isForPage = isForPage
     }
 }

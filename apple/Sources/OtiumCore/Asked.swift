@@ -9,6 +9,7 @@ import Foundation
     private let ask: @Sendable (URL) async throws -> Stream
     private var answers: [(link: URL, at: ContinuousClock.Instant, stream: Stream)] = []
     private var coming: (link: URL, task: Task<Stream?, Never>)?
+    private var forgotten: (link: URL, at: ContinuousClock.Instant)?
 
     public init(clock: @escaping () -> ContinuousClock.Instant = { .now }, _ ask: @escaping @Sendable (URL) async throws -> Stream) {
         self.clock = clock
@@ -46,9 +47,12 @@ import Foundation
         })
     }
 
-    /// An answer did not play. True when it was an old one, so that asking again can help.
+    /// An answer did not play. True when asking again can help: once, and not again within a minute.
     public func forget(_ link: URL) -> Bool {
+        let isFirst = forgotten.map { $0.link != link || $0.at.duration(to: clock()) > Self.fresh } ?? true
+        forgotten = (link, clock())
         guard let at = answers.firstIndex(where: { $0.link == link }) else { return false }
-        return answers.remove(at: at).at.duration(to: clock()) > Self.fresh
+        answers.remove(at: at)
+        return isFirst
     }
 }

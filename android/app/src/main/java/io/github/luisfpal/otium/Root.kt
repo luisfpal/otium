@@ -61,7 +61,7 @@ fun Root(app: OtiumApp, floating: Boolean, float: () -> Unit, onLinks: () -> Uni
     var showsSettings by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(onYouTube) { if (onYouTube) store.engine.wake() }
     LaunchedEffect(player.now, player.isOpen, app.youTube.isSignedIn) { if (player.isOpen) app.youTube.lookAt(player.now?.watched) }
-    LaunchedEffect(player) { app.youTube.onSay = store::say; player.onPage = { onYouTube = true; app.youTube.watch(it) } }
+    LaunchedEffect(player) { app.youTube.onSay = store::say; player.onPage = { link, at -> onYouTube = true; app.youTube.watch(link, at) } }
     BackHandler(onYouTube || list != null) {
         if (onYouTube && app.youTube.canGoBack) app.youTube.goBack() else if (onYouTube) onYouTube = false else list = null
     }

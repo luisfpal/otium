@@ -3,12 +3,13 @@ import * as Screen from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { type SubtitleTrack, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Platform, Share, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { drop, intoPlaylist, sharing } from './Library';
 import { GoesOn } from './Settings';
 import { formats } from './engine';
+import { isForPage } from './failures';
 import { Cover, Glass, Icon, IconButton, Sheet, SheetTitle, Tap, ask, clock, film, space, type, useEdges, useLook } from './look';
 import { follow, mark, rate, useAbout, useLike } from './marks';
 import { type Sleep, close, hasNext, next, play, player, previous, see, seek, setOpen, setSleep, setSpeed, show, skip, toggle, tryAgain, turnRepeat, upNext, usePlayer, video } from './player';
@@ -70,11 +71,14 @@ function Inside({ visit }: { visit: (link: string) => void }) {
       {own && <IconButton name={tr('More')} icon="ellipsis" color={film.ink} onPress={() => { touch(); ask([{ name: tr('Add to a playlist'), do: () => intoPlaylist([own.id]) }, ...sharing(own), { name: tr('Delete'), do: () => drop([own]), isLoss: true }], own.title); }} />}
     </View>
   );
+  const toPage = () => { const link = `${now!.link}&t=${Math.floor(player().time)}#otium`; close(); visit(link); };
+  const refused = !now!.id && isForPage(why);
+  useEffect(() => { if (refused && AppState.currentState === 'active') toPage(); }, [refused]);
   const problem = (why || asks) && (
     <View style={{ position: 'absolute', alignSelf: 'center', top: (isWide ? 0 : (height - pictureHeight) * 0.3) + pictureHeight / 2 - 60, alignItems: 'center', gap: 12, padding: 20, borderRadius: space.big, backgroundColor: 'rgba(0,0,0,.75)', maxWidth: 340 }}>
       <Text style={[type.title, { color: film.ink, textAlign: 'center' }]}>{asks ? tr('Are you still there?') : tr(why!)}</Text>
       <Tap onPress={asks ? toggle : tryAgain} style={{ height: space.touch, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center', backgroundColor: asks ? '#fff' : film.fill }}><Text style={[type.title, { fontWeight: '600', color: asks ? '#000' : film.ink }]}>{asks ? tr('Keep playing') : tr('Try again')}</Text></Tap>
-      {!asks && !now!.id && <Tap onPress={() => { const link = now!.link; close(); visit(`${link}#otium`); }} style={{ height: space.touch, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center', backgroundColor: film.fill }}><Text style={[type.title, { fontWeight: '600', color: film.ink }]}>{tr('Watch on YouTube')}</Text></Tap>}
+      {!asks && !now!.id && <Tap onPress={toPage} style={{ height: space.touch, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center', backgroundColor: film.fill }}><Text style={[type.title, { fontWeight: '600', color: film.ink }]}>{tr('Watch on YouTube')}</Text></Tap>}
     </View>
   );
 

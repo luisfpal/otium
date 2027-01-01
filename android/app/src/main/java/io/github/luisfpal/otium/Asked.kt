@@ -13,6 +13,7 @@ class Asked(private val scope: CoroutineScope, private val clock: () -> Long, pr
 
     private val answers = LinkedHashMap<String, Answer>()
     private var coming: Coming? = null
+    private var forgotten: Pair<String, Long>? = null
 
     private fun kept(link: String) = synchronized(answers) { answers[link]?.takeIf { clock() - it.at < GOOD }?.stream }
 
@@ -39,7 +40,11 @@ class Asked(private val scope: CoroutineScope, private val clock: () -> Long, pr
         coming = Coming(link, job, stream)
     }
 
-    fun forget(link: String): Boolean = synchronized(answers) { answers.remove(link)?.let { clock() - it.at > FRESH } ?: false }
+    fun forget(link: String): Boolean = synchronized(answers) {
+        val isFirst = forgotten?.let { it.first != link || clock() - it.second > FRESH } ?: true
+        forgotten = link to clock()
+        answers.remove(link) != null && isFirst
+    }
 
     private companion object {
         /** An address belongs to one connection and ends after six hours. */

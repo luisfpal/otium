@@ -57,6 +57,9 @@ public struct Engine: MediaEngine {
             let result = try await Self.run(tool, tools.arguments + arguments + ["--", link.absoluteString]) { _ in }
             if result.status == 0, let stream = try EngineAnswer.stream(Data(result.output.joined(separator: "\n").utf8)) { return stream }
             log = result.errors
+            // The slower way would hear the same, seconds later.
+            let why = shared.failures.explain(log)
+            if why.isForPage || why.message == "No connection." { throw why }
         }
         throw shared.failures.explain(log)
     }

@@ -86,7 +86,7 @@ public partial class YouTubeView : UserControl
         Room.Child = page;
         try
         {
-            await page.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(folder, "page")));
+            await page.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(folder, "page"), new("--autoplay-policy=no-user-gesture-required")));
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -414,12 +414,12 @@ public partial class YouTubeView : UserControl
         ShowPlace();
     }
 
-    public async Task Watch(string link)
+    public async Task Watch(string link, double at)
     {
         isSent = true;
         await Start();
         allowed = link;
-        Go(link + "#otium");
+        Go($"{link}&t={(int)at}#otium");
     }
 
     private void Go(string address) => page?.CoreWebView2?.Navigate(address);

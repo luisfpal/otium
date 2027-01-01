@@ -74,7 +74,7 @@ public struct RootView: View {
         .onAppear {
             store.readSignedIn = youTube.read
             player.suggest = { link in youTube.about.flatMap { $0.id == Links.videoID(link) ? $0.next : nil } }
-            player.onPage = { place = .youTube; youTube.watch($0) }
+            player.onPage = { place = .youTube; youTube.watch($0, at: $1) }
         }
         .onOpenURL { url in
             if url.isFileURL {

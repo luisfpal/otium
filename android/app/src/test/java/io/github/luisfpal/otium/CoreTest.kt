@@ -110,12 +110,13 @@ class CoreTest {
         asked.ahead("gone")
         assertEquals("Gone.", runCatching { asked.of("gone") }.exceptionOrNull()?.message)
         assertEquals(4, questions.size)
-        // An answer that is refused at once is not asked again forever; an old one is.
-        assertFalse(asked.forget("b"))
+        // A refused answer is asked again once in silence, not forever.
+        assertTrue(asked.forget("b"))
         now = 120_000
         assertTrue(asked.forget("a"))
         assertFalse(asked.forget("a"))
         assertEquals("a 5", asked.of("a").address)
+        assertFalse(asked.forget("a"))
         now += 4 * 3_600_000L
         assertEquals("a 6", asked.of("a").address)
         // What is on air moves on.

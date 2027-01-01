@@ -50,6 +50,8 @@ public sealed class Engine(Tools tools, Shared shared, EngineUpdate update)
             var result = await Run([.. way, "--", link], null, stop);
             if (result.Status == 0 && ParseStream(string.Join('\n', result.Output)) is { } stream) return stream;
             log = result.Errors;
+            // The slower way would hear the same, seconds later.
+            if (shared.Explain(log) is { } why && (why.IsForPage || why.Message == "No connection.")) throw why;
         }
         throw shared.Explain(log);
     }

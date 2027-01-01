@@ -66,6 +66,23 @@ class PlayerTest {
         assertEquals(emptyList<String>(), wrong)
     }
 
+    /** Asks YouTube for real, so only when told to: `-e live 1`. Says in the log where the time goes. */
+    @Test fun aYouTubeVideoStartsFast() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("live") != null)
+        Thread.sleep(4_000) // As when he has looked for a video: the engine is awake.
+        for (id in listOf("aqz-KE-bpKQ", "aircAruvnKk", "eRsGyueVLvQ")) {
+            val from = System.currentTimeMillis()
+            fun since() = System.currentTimeMillis() - from
+            onMain { player.watch("https://www.youtube.com/watch?v=$id", "") }
+            until(40) { !player.isAsking || player.failure != null }
+            val answered = since()
+            until(40) { player.isPlaying && !player.isWaiting && player.time > 0 || player.failure != null }
+            Log.i("OtiumTest", "START $id answered $answered ms, on at ${since()} ms, ${get { "${player.height} ${player.failure}" }}")
+            onMain { player.stop() }
+            Thread.sleep(3_000)
+        }
+    }
+
     /** A picture from inside the file is of another kind than one from the web: both must show. */
     @Test fun showsThePictureInsideHisOwnFile() {
         val uri = put("a.mp4")

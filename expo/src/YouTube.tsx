@@ -121,7 +121,7 @@ export const YouTube = forwardRef<YouTubeHandle, { first: string; isWide: boolea
           onNavigationStateChange={at => { setAddress(at.url); setCanGoBack(at.canGoBack); setPageTitle((at.title ?? '').replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '')); }}
           onError={at => { setBlank(false); const { code, description } = at.nativeEvent; if (code !== -999 && code !== 102) setFailure(code === -1009 ? 'No connection.' : description); }}
           onContentProcessDidTerminate={() => page.current?.reload()} onOpenWindow={at => go(at.nativeEvent.targetUrl)}
-          contentMode={isPad ? 'desktop' : 'mobile'} allowsBackForwardNavigationGestures allowsInlineMediaPlayback mediaPlaybackRequiresUserAction sharedCookiesEnabled pullToRefreshEnabled
+          contentMode={isPad ? 'desktop' : 'mobile'} allowsBackForwardNavigationGestures allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} sharedCookiesEnabled pullToRefreshEnabled
           contentInset={{ bottom: below }} style={{ backgroundColor: look.paper }} />
         {isBlank && <ActivityIndicator color={look.muted} style={{ position: 'absolute', alignSelf: 'center', top: '35%' }} />}
         {failure && (

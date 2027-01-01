@@ -153,6 +153,36 @@ public class LifeTests
         Assert.False(store.IsOffline);
     });
 
+    /// <summary>While he looks, YouTube's robot check sends the video to its own page by itself, at his second. Anything else is said.</summary>
+    [Fact] public void WhatYouTubeRefusesTheAppPlaysInItsPage() => Loop.Run(async () =>
+    {
+        using var desk = new Desk();
+        string Engine(string name, string says)
+        {
+            var file = Path.Combine(desk.Folder, name + (OperatingSystem.IsWindows() ? ".cmd" : ""));
+            File.WriteAllText(file, OperatingSystem.IsWindows() ? $"@echo ERROR: {says} 1>&2\r\n@exit 1\r\n" : $"#!/bin/sh\necho 'ERROR: {says}' >&2\nexit 1\n");
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            return file;
+        }
+        const string link = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+        (string Link, double At)? sent = null;
+        var player = desk.Player(desk.Store(Engine("robot", "Sign in to confirm you are not a bot.")));
+        player.PageAsked += (to, at) => sent = (to, at);
+        _ = player.Watch(link, "One");
+        player.Seek(30);
+        await Loop.Until(() => sent is not null, 20, "the page");
+        Assert.Equal((link, 30d), sent);
+        Assert.Null(player.Now);
+
+        sent = null;
+        player = desk.Player(desk.Store(Engine("private", "Private video.")));
+        player.PageAsked += (to, at) => sent = (to, at);
+        _ = player.Watch(link, "One");
+        await Loop.Until(() => player.Failure is not null, 20, "the reason");
+        Assert.Equal("This video is private.", player.Failure);
+        Assert.Null(sent);
+    });
+
     [Fact] public void APlaylistSaysWhatBecameOfIt() => Loop.Run(async () =>
     {
         using var desk = new Desk();

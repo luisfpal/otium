@@ -59,7 +59,7 @@ class Engine(private val context: Context, private val shared: Shared) {
     /** He will probably want this one next. */
     fun ahead(link: String) = asked.ahead(link)
 
-    /** An answer did not play. True when it was an old one, so that asking again can help. */
+    /** An answer did not play. True when asking again can help: once, and not again within a minute. */
     fun forget(link: String) = asked.forget(link)
 
     private suspend fun ask(link: String): Stream {
@@ -70,6 +70,8 @@ class Engine(private val context: Context, private val shared: Shared) {
                 parseStream(answer)?.let { return it }
             } catch (failure: DownloadFailure) {
                 last = failure
+                // The slower way would hear the same, seconds later.
+                if (failure.isForPage || failure.message == "No connection.") break
             } catch (failure: IOException) {
                 Log.w("Otium", "The opener did not start", failure)
             }

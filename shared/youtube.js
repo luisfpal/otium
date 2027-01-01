@@ -6,7 +6,7 @@
   const css = `ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-in-feed-ad-layout-renderer,ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ad-slot-renderer,#masthead-ad,#player-ads,ytd-display-ad-renderer,ytd-search-pyv-renderer,ytd-companion-slot-renderer,ytm-companion-ad-renderer,ytd-statement-banner-renderer,ytm-statement-banner-renderer,ytd-banner-promo-renderer,
     ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytm-rich-item-renderer:has(ad-slot-renderer),ytd-channel-video-player-renderer,ytm-channel-featured-video-renderer,
     ytd-rich-section-renderer:not(:has(ytd-feed-nudge-renderer)),ytd-reel-shelf-renderer,ytm-reel-shelf-renderer,ytm-rich-section-renderer:not(:has(ytm-feed-nudge-renderer)),grid-shelf-view-model,ytd-video-preview,ytm-app-promo-renderer,.ytm-app-upsell,ytd-mealbar-promo-renderer,ytm-mealbar-promo-renderer,
-    ytm-pivot-bar-renderer,ytd-mini-guide-renderer,#guide-button,tp-yt-app-drawer,ytd-guide-renderer{display:none!important}
+    .mobile-topbar-header-sign-in-button,ytm-pivot-bar-renderer,ytd-mini-guide-renderer,#guide-button,tp-yt-app-drawer,ytd-guide-renderer{display:none!important}
     ytd-app ytd-page-manager.ytd-app{margin-left:0!important}
     .otium-save{all:unset;position:absolute;top:0;left:0;width:48px;height:48px;z-index:900;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .otium-save svg{width:18px;height:18px;padding:7px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgb(0 0 0/.45);fill:none;stroke:#111;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
@@ -48,8 +48,17 @@
   // YouTube's own player is where the ads are, so nothing plays in the page and what tried to goes to the app.
   // The one exception is a video the app could not get, which it opens here on request, marked in the address.
   const here = location.hash === '#otium' ? new URL(location.href).searchParams.get('v') : null;
+  const isHere = () => here && new URL(location.href).searchParams.get('v') === here, began = Date.now();
+  // YouTube starts it without sound, and does so again each time it loads it in the first seconds.
+  if (here) document.addEventListener('playing', e => {
+    const player = document.querySelector('#movie_player');
+    if (!isHere() || Date.now() - began > 10000 || !player?.isMuted?.()) return;
+    player.unMute();
+    // Where the system refuses sound before a touch, it goes on as YouTube started it.
+    setTimeout(() => { if (e.target.paused && e.target.isConnected) { player.mute(); player.playVideo(); } }, 400);
+  }, true);
   document.addEventListener('play', e => {
-    if (here && new URL(location.href).searchParams.get('v') === here) return;
+    if (isHere()) return;
     e.target.muted = true; e.target.pause();
     const link = video(location);
     if (link) { send({ link, title: '' }); if (history.length > 1) history.back(); }

@@ -21,5 +21,10 @@ export function ahead(link: string) {
   const one = { link, stream: ask(link).catch(() => null).finally(() => { if (coming === one) coming = undefined; }) };
   coming = one;
 }
-/** An answer did not play. True when it was an old one, so that asking again can help. */
-export function forget(link: string) { const one = answers.get(link); answers.delete(link); return !!one && Date.now() - one.at > fresh; }
+/** An answer did not play. True when asking again can help: once, and not again within a minute. */
+let forgotten: { link: string; at: number } | undefined;
+export function forget(link: string) {
+  const isFirst = forgotten?.link !== link || Date.now() - forgotten.at > fresh;
+  forgotten = { link, at: Date.now() };
+  return answers.delete(link) && isFirst;
+}

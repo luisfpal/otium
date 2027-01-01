@@ -428,12 +428,12 @@ public partial class YouTubeView : UserControl
         ShowPlace();
     }
 
-    public async Task Watch(string link)
+    public async Task Watch(string link, double at)
     {
         isSent = true;
         await Start();
         allowed = link;
-        Go(link + "#otium");
+        Go($"{link}&t={(int)at}#otium");
     }
 
     private void Go(string address) => page?.Navigate(new(address));

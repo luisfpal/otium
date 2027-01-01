@@ -26,7 +26,7 @@ class Shared(open: (String) -> InputStream) {
     fun explain(log: String): DownloadFailure {
         val text = log.lowercase()
         val hit = failures.known.firstOrNull { known -> known.match.any { it in text } }
-        return if (hit != null) DownloadFailure(hit.say, engineMayBeOld = false) else DownloadFailure(failures.unknown, engineMayBeOld = true)
+        return if (hit != null) DownloadFailure(hit.say, engineMayBeOld = false, isForPage = hit.onPage) else DownloadFailure(failures.unknown, engineMayBeOld = true)
     }
 
     companion object {
@@ -36,7 +36,7 @@ class Shared(open: (String) -> InputStream) {
 
     @Serializable private class FormatsFile(val common: List<String>, val list: List<String>, val stream: List<List<String>>, val formats: List<Format>)
     @Serializable private class Failures(val nothingSaved: String, val unknown: String, val known: List<Known>)
-    @Serializable private class Known(val match: List<String>, val say: String)
+    @Serializable private class Known(val match: List<String>, val say: String, val onPage: Boolean = false)
 }
 
 @Serializable
@@ -45,4 +45,5 @@ data class Format(val id: String, val kind: Kind, val label: String, val extensi
     enum class Kind { @SerialName("video") Video, @SerialName("audio") Audio }
 }
 
-class DownloadFailure(override val message: String, val engineMayBeOld: Boolean) : Exception(message)
+/** [isForPage]: YouTube refuses the app, and its own page still plays the video. */
+class DownloadFailure(override val message: String, val engineMayBeOld: Boolean, val isForPage: Boolean = false) : Exception(message)

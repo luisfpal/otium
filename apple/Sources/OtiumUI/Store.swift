@@ -32,7 +32,7 @@ struct Reading: Identifiable, Equatable {
 
     public let shared: Shared
     public let engine: any MediaEngine
-    let asked: Asked
+    @ObservationIgnored var asked: Asked
     let covers: Covers
     /// Told how many are left and how far they are, so the system lets them finish.
     @ObservationIgnored public var onBusy: (Int, Double) -> Void = { _, _ in }

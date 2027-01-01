@@ -43,6 +43,9 @@ func findsTheLinksInAnyPastedText(_ example: LinkCase) {
 
 @Test func failuresAreExplainedInOneSentence() {
     #expect(shared.failures.explain("ERROR: [youtube] x: Private video. Sign in").message == "This video is private.")
+    // Its own page still plays what YouTube refuses the app. A private video plays nowhere.
+    #expect(shared.failures.explain("ERROR: [youtube] x: Sign in to confirm you’re not a bot.").isForPage)
+    #expect(!shared.failures.explain("ERROR: [youtube] x: Private video.").isForPage)
     let unknown = shared.failures.explain("ERROR: nsig extraction failed")
     #expect(unknown.engineMayBeOld)
 }
@@ -201,12 +204,13 @@ func skipsAnAdOnlyWhenPlayingRunsIntoIt(_ moment: AdsFile.Moment) throws {
     asked.ahead(link("gone"))
     await #expect(throws: DownloadFailure.self) { try await asked.of(link("gone")) }
     #expect(notes.asked.count == 4)
-    // An answer that is refused at once is not asked again forever; an old one is.
-    #expect(!asked.forget(link("b")))
+    // A refused answer is asked again once in silence, not forever.
+    #expect(asked.forget(link("b")))
     notes.now += .seconds(120)
     #expect(asked.forget(link("a")))
     #expect(!asked.forget(link("a")))
     #expect(try await asked.of(link("a")).address == link("a/5"))
+    #expect(!asked.forget(link("a")))
     notes.now += .seconds(4 * 3600)
     #expect(try await asked.of(link("a")).address == link("a/6"))
 }

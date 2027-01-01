@@ -451,9 +451,23 @@ private extension Item {
         try await desk.look(store, player, "refused")
         try await desk.look(store, player, "refused-tall", size: NSSize(width: 640, height: 900))
         var opened: URL?
-        player.onPage = { opened = $0 }
+        var second = 0.0
+        player.onPage = { (opened, second) = ($0, $1) }
         player.watchOnYouTube()
         #expect(opened == link && player.now == nil && !player.isOpen)
+
+        // While he looks, YouTube's robot check goes there by itself, at his second. Anything else is said.
+        opened = nil
+        let reasons = store.shared.failures
+        store.asked = Asked { _ in throw reasons.explain("ERROR: [youtube] x: Sign in to confirm you’re not a bot.") }
+        player.watch(link, title: "One")
+        player.seek(to: 30)
+        try await until(5) { opened != nil }
+        #expect(opened == link && second == 30 && player.now == nil)
+        store.asked = Asked { _ in throw reasons.explain("ERROR: [youtube] x: Private video.") }
+        player.watch(link, title: "One")
+        try await until(5) { player.failure != nil }
+        #expect(player.failure == "This video is private.")
     }
 
     /// The pages where YouTube sells places: first page, search, a channel with a trailer.

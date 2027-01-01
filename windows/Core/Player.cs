@@ -257,7 +257,8 @@ public sealed class Player
             LearnChoices();
         }
         catch (OperationCanceledException) { }
-        catch (DownloadFailure failure) { if (!ask.IsCancellationRequested) StopWaiting(failure.Message); }
+        catch (DownloadFailure failure) when (!ask.IsCancellationRequested) { if (failure.IsForPage && isOpen) WatchOnYouTube(); else StopWaiting(failure.Message); }
+        catch (DownloadFailure) { }
     }
 
     /// <summary>Asks for the next video while this one plays, so that it starts at once.</summary>
@@ -481,14 +482,15 @@ public sealed class Player
     }
 
     /// <summary>Asks for a video to be shown on YouTube's own page.</summary>
-    public event Action<string>? PageAsked;
+    public event Action<string, double>? PageAsked;
 
     /// <summary>The way out when YouTube does not hand the video over: its own page, with its own player.</summary>
     public void WatchOnYouTube()
     {
         if (Now?.Link is not { } link) return;
+        var at = Time;
         Stop();
-        PageAsked?.Invoke(link);
+        PageAsked?.Invoke(link, at);
     }
 
     /// <summary>Closes the player and forgets what was playing.</summary>

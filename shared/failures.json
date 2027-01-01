@@ -5,7 +5,7 @@
     {"match": ["private video"], "say": "This video is private."},
     {"match": ["confirm your age", "age-restricted"], "say": "YouTube asks for a signed-in adult here."},
     {"match": ["members-only", "join this channel"], "say": "Only channel members can watch this."},
-    {"match": ["not a bot", "too many requests", "http error 429"], "say": "YouTube is limiting this connection. Try again later."},
+    {"match": ["not a bot", "too many requests", "http error 429"], "say": "YouTube is limiting this connection. Try again later.", "onPage": true},
     {"match": ["in your country", "in your location"], "say": "This video is blocked in your country."},
     {"match": ["premieres in", "live event will begin"], "say": "This has not aired yet."},
     {"match": ["no space left"], "say": "There is no space left on this device."},

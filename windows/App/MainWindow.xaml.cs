@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         store.Progressed += (id, _) => { library.Progress(id); screen.ShowSaving(); };
         store.ReadSignedIn = youTube.Read;
         player.Changed += ShowPlaying;
-        player.PageAsked += link => { TurnToYouTube(); _ = youTube.Watch(link); };
+        player.PageAsked += (link, at) => { TurnToYouTube(); _ = youTube.Watch(link, at); };
         player.TimeChanged += () => BarLine.ScaleX = player.Length > 0 ? Math.Min(1, player.Time / player.Length) : 0;
 
         library.LinksAsked += () => { OpenSaving(); saving!.TakeCopied(); };

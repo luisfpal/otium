@@ -327,7 +327,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { address = url; canGoBack = view.canGoBack() }
-                override fun onPageStarted(view: WebView, url: String?, icon: Bitmap?) { failure = null; address = url }
+                override fun onPageStarted(view: WebView, url: String?, icon: Bitmap?) { failure = null; address = url; if (url?.endsWith("#otium") != true) view.settings.mediaPlaybackRequiresUserGesture = true }
                 override fun onPageFinished(view: WebView, url: String?) {
                     CookieManager.getInstance().flush()
                     url?.let { arrived(Uri.parse(it)) }
@@ -350,7 +350,7 @@ class YouTube(app: Context, private val onVideo: (String, String?, List<Film>) -
     fun start() { if (page.url == null) goHome(); scope.launch { account.prepare() } }
     fun goHome() { page.loadUrl("https://m.youtube.com/") }
     fun goBack() { page.goBack() }
-    fun watch(link: String) { allowed = link; page.loadUrl(link.replace("www.", "m.") + "#otium") }
+    fun watch(link: String, at: Long) { allowed = link; page.settings.mediaPlaybackRequiresUserGesture = false; page.loadUrl(link.replace("www.", "m.") + "&t=${at / 1000}#otium") }
 
     fun signIn() {
         val from = place.baseContext

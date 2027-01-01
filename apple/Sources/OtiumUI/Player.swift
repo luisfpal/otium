@@ -55,7 +55,7 @@ enum Sleep: Equatable {
     private(set) var length = 0.0
     private(set) var failure: String?
     /// Shows a video on YouTube's own page.
-    @ObservationIgnored var onPage: (URL) -> Void = { _ in }
+    @ObservationIgnored var onPage: (_ link: URL, _ at: Double) -> Void = { _, _ in }
     private(set) var queue = Queue()
     private(set) var sleep: Sleep?
     private(set) var speed = 1.0
@@ -286,6 +286,7 @@ enum Sleep: Equatable {
                 store.asked.ahead(next)
             } catch {
                 guard !Task.isCancelled else { return }
+                if isOpen, (error as? DownloadFailure)?.isForPage == true { return watchOnYouTube() }
                 if let name = await name { now?.title = name.title; now?.channel = name.author_name }
                 stopWaiting((error as? DownloadFailure)?.message ?? error.localizedDescription)
             }
@@ -608,8 +609,9 @@ enum Sleep: Equatable {
     /// The way out when YouTube does not hand the video over: its own page, with its own player.
     func watchOnYouTube() {
         guard let link = now?.link else { return }
+        let at = time
         stop()
-        onPage(link)
+        onPage(link, at)
     }
 
     /// Closes the player and forgets what was playing.

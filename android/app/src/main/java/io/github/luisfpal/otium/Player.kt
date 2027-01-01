@@ -266,7 +266,7 @@ class Player(private val context: Context, val store: Store, private val scope: 
                 delay(10_000)
                 this@Player.film?.let { next -> if (goesOn && store.items.none { it.link == next.link && it.uri != null }) store.engine.ahead(next.link) }
             } catch (wrong: DownloadFailure) {
-                refuse(wrong.message)
+                if (wrong.isForPage && isOpen && isSeen) watchOnYouTube() else refuse(wrong.message)
             }
         }
     }
@@ -525,13 +525,16 @@ class Player(private val context: Context, val store: Store, private val scope: 
     fun addSubtitles(file: Uri) { opened?.let { open(it, time, vlc, file) } }
 
     /** Shows a video on YouTube's own page. */
-    var onPage: (String) -> Unit = {}
+    var onPage: (link: String, at: Long) -> Unit = { _, _ -> }
+    /** Whether the app is on the screen. YouTube's page plays nothing behind another app. */
+    var isSeen = false
 
     /** The way out when YouTube does not hand the video over: its own page, with its own player. */
     fun watchOnYouTube() {
         val link = now?.link ?: return
+        val at = time
         stop()
-        onPage(link)
+        onPage(link, at)
     }
 
     /** Closes the player and forgets what was playing. */

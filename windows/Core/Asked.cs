@@ -11,6 +11,7 @@ public sealed class Asked(Func<string, CancellationToken, Task<Stream>> ask, Fun
     private readonly Lock gate = new();
     private readonly List<(string Link, DateTime At, Stream Stream)> answers = [];
     private (string Link, Task<Stream?> Task, CancellationTokenSource Stop)? coming;
+    private (string? Link, DateTime At) forgotten;
 
     private Stream? Kept(string link) { lock (gate) return answers.Find(one => one.Link == link && clock() - one.At < Good).Stream; }
 
@@ -48,16 +49,14 @@ public sealed class Asked(Func<string, CancellationToken, Task<Stream>> ask, Fun
         }
     }
 
-    /// <summary>An answer did not play. True when it was an old one, so that asking again can help.</summary>
+    /// <summary>An answer did not play. True when asking again can help: once, and not again within a minute.</summary>
     public bool Forget(string link)
     {
         lock (gate)
         {
-            var at = answers.FindIndex(one => one.Link == link);
-            if (at < 0) return false;
-            var age = clock() - answers[at].At;
-            answers.RemoveAt(at);
-            return age > Fresh;
+            var isFirst = forgotten.Link != link || clock() - forgotten.At > Fresh;
+            forgotten = (link, clock());
+            return answers.RemoveAll(one => one.Link == link) > 0 && isFirst;
         }
     }
 }

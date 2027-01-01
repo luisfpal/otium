@@ -81,16 +81,19 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         floating = isInPictureInPictureMode
+        app.player.isSeen = !isInPictureInPictureMode
     }
 
     override fun onStart() {
         super.onStart()
         app.update.came()
+        app.player.isSeen = true
     }
 
     override fun onStop() {
         super.onStop()
         app.player.keepPlace()
         app.update.left()
+        app.player.isSeen = false
     }
 }

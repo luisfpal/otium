@@ -61,6 +61,9 @@ public class CoreTests
     {
         Assert.Equal("This video is private.", shared.Explain("ERROR: Private video. Sign in").Message);
         Assert.True(shared.Explain("ERROR: nsig extraction failed").EngineMayBeOld);
+        // Its own page still plays what YouTube refuses the app. A private video plays nowhere.
+        Assert.True(shared.Explain("ERROR: [youtube] x: Sign in to confirm you’re not a bot.").IsForPage);
+        Assert.False(shared.Explain("ERROR: Private video. Sign in").IsForPage);
     }
 
     /// <summary>As the engine writes them. Windows says it in its own language, and only the number is always the same.</summary>
@@ -125,12 +128,13 @@ public class CoreTests
         asked.Ahead("gone");
         await Assert.ThrowsAsync<DownloadFailure>(() => Of("gone"));
         Assert.Equal(4, questions.Count);
-        // An answer that is refused at once is not asked again forever; an old one is.
-        Assert.False(asked.Forget("b"));
+        // A refused answer is asked again once in silence, not forever.
+        Assert.True(asked.Forget("b"));
         now += TimeSpan.FromMinutes(2);
         Assert.True(asked.Forget("a"));
         Assert.False(asked.Forget("a"));
         Assert.Equal("a 5", await Of("a"));
+        Assert.False(asked.Forget("a"));
         now += TimeSpan.FromHours(4);
         Assert.Equal("a 6", await Of("a"));
     }
